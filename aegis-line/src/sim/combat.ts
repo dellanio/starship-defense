@@ -1,0 +1,466 @@
+import { createSeededRandom } from '../utils/random.ts';
+import {
+  AMP_BONUS, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ORDER,
+  type Difficulty, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel,
+} from './config.ts';
+
+/** The rules both modes share: bugs, towers, projectiles and the artillery strike. Maps and movement differ. */
+
+export interface Enemy {
+  id: number; kind: EnemyKind; dist: number; lane: number;
+  x: number; z: number; dx: number; dz: number;
+  hp: number; maxHp: number; shield: number; maxShield: number;
+  slow: number; slowTime: number; shieldDelay: number; hitFlash: number;
+  age: number; phase: number; alive: boolean;
+  /** Chewing on a structure or on the base (siege), or the Ram hitting the base. */
+  attacking: boolean;
+  /** The Ram's fight machine; only the Ram has one. */
+  boss?: BossState;
+}
+
+/** The Ram walks, warns, charges to the next bend, is stunned there, and on the last straight charges the base. */
+export type BossPhase = 'walk' | 'warn' | 'charge' | 'stun' | 'base';
+export interface BossState {
+  phase: BossPhase;
+  /** Seconds left in warn / stun, seconds since the last charge in walk. */
+  timer: number;
+  /** Path distances of the stretch being warned or charged. */
+  from: number;
+  to: number;
+  armorOff: boolean;
+  /** Health below half: the charges come twice as often. */
+  enraged: boolean;
+  charges: number;
+  /** Base damage owed while it keeps hitting the base, in lives (whole lives are taken). */
+  drain: number;
+}
+
+/** The Ram's rules. Timers run on simulation time only; speed multiples apply to its walking speed. */
+export const RAM = {
+  warn: 2, charge: 3.4, interval: 9, enragedInterval: 4.5, stun: 3,
+  /** The shortest stretch worth a charge: with a bend closer than this ahead it keeps walking. */
+  minRun: 2.5,
+  baseDamage: 4, baseDps: 0.4, armor: ENEMIES.ram.armor,
+};
+
+export interface Tower {
+  id: number; kind: TowerKind; level: number; col: number; row: number; x: number; z: number;
+  cooldown: number; yaw: number; recoil: number; mode: TargetMode; amp: boolean;
+  spent: number; kills: number; age: number;
+}
+
+/** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
+export interface Projectile {
+  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail'; x: number; y: number; z: number;
+  sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
+  target: number; t: number; duration: number; damage: number; splash: number; owner: number; level: number;
+  /** Bugs a ricochet or piercing slug has already struck. */
+  struck: number[];
+  /** Further hops a ricochet slug may still make. */
+  bounces: number;
+}
+
+/** Muzzle velocity in tiles per second; the artillery shell has a fixed flight time instead. */
+export const SPEED = { pulse: 15, arc: 18, rail: 30 } as const;
+const SHELL_FLIGHT = 0.85;
+const HOP_REACH = 1.7;
+const HOP_FALLOFF = 0.78;
+
+export interface Strike { x: number; z: number; time: number }
+
+export type Side = 'N' | 'E' | 'S' | 'W';
+
+export type SimEvent =
+  | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number }
+  | { type: 'hit'; x: number; y: number; z: number; kind: TowerKind; shield: boolean }
+  | { type: 'cryo'; tower: Tower; radius: number }
+  | { type: 'blast'; x: number; z: number; radius: number }
+  | { type: 'kill'; kind: EnemyKind; x: number; y: number; z: number; reward: number }
+  | { type: 'shieldBreak'; x: number; y: number; z: number }
+  | { type: 'spawn'; kind: EnemyKind; x: number; z: number }
+  | { type: 'leak'; kind: EnemyKind; damage: number; x: number; z: number }
+  | { type: 'waveStart'; wave: number; bonus: number; boss: boolean; bossKind?: 'leviathan' | 'ram' }
+  | { type: 'waveClear'; wave: number; bonus: number }
+  | { type: 'place'; tower: Tower; value: number }
+  | { type: 'upgrade'; tower: Tower; value: number }
+  | { type: 'sell'; tower: Tower; value: number }
+  | { type: 'wall'; op: 'place' | 'sell' | 'repair' | 'hit' | 'down'; x: number; z: number }
+  | { type: 'soldier'; op: 'hire' | 'down' | 'return' | 'fall'; x: number; z: number }
+  | { type: 'rifle'; id: number; x: number; y: number; z: number; yaw: number }
+  | { type: 'strikeMark'; x: number; z: number }
+  | { type: 'strikeImpact'; x: number; z: number; radius: number }
+  | { type: 'bossPhase'; x: number; z: number }
+  | { type: 'boss'; op: 'warn' | 'charge' | 'impact' | 'stun' | 'recover' | 'rage' | 'base'; x: number; z: number }
+  | { type: 'end'; victory: boolean };
+
+export type Phase = 'ready' | 'running' | 'won' | 'lost';
+
+export const muzzleHeight = (kind: TowerKind): number => ({ pulse: 0.58, cryo: 0.69, arc: 0.52, nova: 0.71, rail: 0.71 })[kind];
+/** How far in front of the tower's centre each barrel ends. */
+export const muzzleReach = (kind: TowerKind): number => ({ pulse: 0.79, cryo: 0.89, arc: 0.85, nova: 0.8, rail: 0.79 })[kind];
+
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+export interface WavePreview { kind: EnemyKind; count: number; side?: Side }
+
+export abstract class CombatSim {
+  abstract readonly mode: 'lane' | 'siege';
+  readonly difficulty: Difficulty;
+  phase: Phase = 'ready';
+  credits = 0;
+  lives = 0;
+  maxLives = 0;
+  wave = 0;
+  nextWaveIn = Infinity;
+  strikeCooldown = 0;
+  time = 0;
+  kills = 0;
+  leaked = 0;
+  score = 0;
+  enemies: Enemy[] = [];
+  towers: Tower[] = [];
+  projectiles: Projectile[] = [];
+  strikes: Strike[] = [];
+  events: SimEvent[] = [];
+  protected nextId = 1;
+  protected rng: () => number;
+  /** Towers that may be built in this run, and whether the artillery strike is available. */
+  arsenal: readonly TowerKind[] = TOWER_ORDER;
+  strikeEnabled = true;
+
+  constructor(difficulty: Difficulty, seed: number) {
+    this.difficulty = difficulty;
+    this.rng = createSeededRandom(seed);
+  }
+
+  abstract get totalWaves(): number;
+  /** Seconds of the countdown between waves. */
+  abstract get breakLength(): number;
+  /** Whether the player may start the next wave now. */
+  abstract get canCallWave(): boolean;
+  /** Credits paid for calling now. */
+  abstract get earlyBonus(): number;
+  abstract callWave(): boolean;
+  abstract canBuild(col: number, row: number): boolean;
+  abstract place(kind: TowerKind, col: number, row: number): Tower | null;
+  abstract sell(id: number): boolean;
+  abstract step(dt: number): void;
+  /** What the wave with this zero-based index brings. */
+  abstract preview(waveIndex: number): WavePreview[];
+  /** Higher means closer to doing harm; decides the 'first' target. */
+  protected abstract progress(e: Enemy): number;
+  /** Where a bug will be after this many seconds, for unguided rounds. */
+  protected abstract predict(e: Enemy, seconds: number, out: { x: number; z: number }): void;
+  /** The Queen releases hatchlings when badly hurt. */
+  protected abstract brood(e: Enemy): void;
+  protected reward(kind: EnemyKind): number { return ENEMIES[kind].reward; }
+
+  canUse(kind: TowerKind): boolean { return this.arsenal.includes(kind); }
+
+  get over(): boolean { return this.phase === 'won' || this.phase === 'lost'; }
+
+  stats(tower: Tower, level = tower.level): TowerLevel {
+    const base = TOWERS[tower.kind].levels[level];
+    return tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
+  }
+
+  towerAt(col: number, row: number): Tower | undefined {
+    return this.towers.find((t) => t.col === col && t.row === row);
+  }
+
+  /** Adds a paid-for tower to the field; each mode decides where that is allowed. */
+  protected createTower(kind: TowerKind, col: number, row: number, x: number, z: number, amp: boolean): Tower {
+    const cost = TOWERS[kind].levels[0].cost;
+    this.credits -= cost;
+    const tower: Tower = {
+      id: this.nextId++, kind, level: 0, col, row, x, z,
+      cooldown: 0.25, yaw: -Math.PI / 2, recoil: 0, mode: kind === 'rail' ? 'strong' : 'first',
+      amp, spent: cost, kills: 0, age: 0,
+    };
+    this.towers.push(tower);
+    this.events.push({ type: 'place', tower, value: cost });
+    return tower;
+  }
+
+  upgradeCost(tower: Tower): number | null {
+    return tower.level >= 2 ? null : TOWERS[tower.kind].levels[tower.level + 1].cost;
+  }
+
+  upgrade(id: number): boolean {
+    const tower = this.towers.find((t) => t.id === id);
+    if (!tower || this.over) return false;
+    const cost = this.upgradeCost(tower);
+    if (cost === null || this.credits < cost) return false;
+    this.credits -= cost;
+    tower.spent += cost;
+    tower.level += 1;
+    this.events.push({ type: 'upgrade', tower, value: cost });
+    return true;
+  }
+
+  sellValue(tower: Tower): number { return Math.floor(tower.spent * SELL_REFUND); }
+
+  strike(x: number, z: number): boolean {
+    if (!this.strikeEnabled || this.phase !== 'running' || this.strikeCooldown > 0) return false;
+    this.strikeCooldown = STRIKE.cooldown;
+    this.strikes.push({ x, z, time: STRIKE.delay });
+    this.events.push({ type: 'strikeMark', x, z });
+    return true;
+  }
+
+  /** A new bug with full health, already scaled; the caller places it. */
+  protected createEnemy(kind: EnemyKind, scale: number, dist: number, lane: number): Enemy {
+    const spec = ENEMIES[kind];
+    return {
+      id: this.nextId++, kind, dist, lane,
+      x: 0, z: 0, dx: 1, dz: 0,
+      hp: spec.hp * scale, maxHp: spec.hp * scale, shield: spec.shield * scale, maxShield: spec.shield * scale,
+      slow: 0, slowTime: 0, shieldDelay: 0, hitFlash: 0, age: 0, phase: 0, alive: true, attacking: false,
+      ...(kind === 'ram' ? { boss: { phase: 'walk', timer: 0, from: 0, to: 0, armorOff: false, enraged: false, charges: 0, drain: 0 } satisfies BossState } : {}),
+    };
+  }
+
+  /** Armor against ordinary rounds: the Ram loses it while stunned. */
+  protected armorOf(e: Enemy): number { return e.boss?.armorOff ? 0 : ENEMIES[e.kind].armor; }
+
+  /** Hit flash, slow wearing off and shields recharging; the same in both modes. */
+  protected recover(e: Enemy, dt: number): void {
+    e.age += dt;
+    e.hitFlash = Math.max(0, e.hitFlash - dt * 7);
+    if (e.slowTime > 0) { e.slowTime -= dt; if (e.slowTime <= 0) e.slow = 0; }
+    if (e.maxShield > 0) {
+      e.shieldDelay -= dt;
+      if (e.shieldDelay <= 0) e.shield = Math.min(e.maxShield, e.shield + e.maxShield * 0.12 * dt);
+    }
+  }
+
+  /** How much of its speed a bug keeps while slowed; the Queen shrugs off half. */
+  protected pace(e: Enemy): number { return 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' ? 0.5 : 1); }
+
+  protected finish(victory: boolean): void {
+    this.phase = victory ? 'won' : 'lost';
+    if (victory) this.score += this.lives * 250 + this.credits;
+    this.events.push({ type: 'end', victory });
+  }
+
+  private pickTarget(t: Tower, range: number): Enemy | null {
+    let best: Enemy | null = null;
+    let bestScore = -Infinity;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.x - t.x, e.z - t.z);
+      if (d > range + ENEMIES[e.kind].radius * 0.5) continue;
+      const score = t.mode === 'first' ? this.progress(e) : t.mode === 'strong' ? e.hp + e.shield + this.progress(e) * 0.001 : -d;
+      if (score > bestScore) { best = e; bestScore = score; }
+    }
+    return best;
+  }
+
+  protected stepTowers(dt: number): void {
+    const aim = { x: 0, z: 0 };
+    for (const t of this.towers) {
+      t.age += dt;
+      t.cooldown -= dt;
+      t.recoil = Math.max(0, t.recoil - dt * 5);
+      // Fresh towers deploy before they can fire.
+      if (t.age < 0.4) continue;
+      const s = this.stats(t);
+      const target = this.pickTarget(t, s.range);
+      if (!target) continue;
+      aim.x = target.x; aim.z = target.z;
+      const gap = Math.hypot(target.x - t.x, target.z - t.z);
+      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' ? 'pulse' : t.kind];
+      // Unguided rounds lead the target.
+      if (t.kind === 'nova' || t.kind === 'rail') this.predict(target, duration, aim);
+      if (t.kind !== 'cryo' && t.kind !== 'arc') {
+        const want = Math.atan2(aim.x - t.x, aim.z - t.z);
+        const maxTurn = (t.kind === 'rail' ? 6 : 12) * dt;
+        t.yaw += Math.max(-maxTurn, Math.min(maxTurn, wrapAngle(want - t.yaw)));
+        if (Math.abs(wrapAngle(want - t.yaw)) > 0.3) continue;
+      }
+      if (t.cooldown > 0) continue;
+      t.cooldown = 1 / s.rate;
+      t.recoil = 1;
+      this.fire(t, s, target, aim.x, aim.z, duration);
+    }
+  }
+
+  private fire(t: Tower, s: TowerLevel, target: Enemy, ax: number, az: number, duration: number): void {
+    const h = muzzleHeight(t.kind);
+    const ay = ENEMIES[target.kind].hover;
+    this.events.push({ type: 'shoot', tower: t, tx: ax, ty: ay, tz: az });
+    const launch = (kind: Projectile['kind'], sx: number, sz: number, tx: number, ty: number, tz: number, flight: number) => {
+      this.projectiles.push({
+        id: this.nextId++, kind, x: sx, y: h, z: sz, sx, sy: h, sz, tx, ty, tz, target: target.id, t: 0,
+        duration: Math.max(0.06, flight), damage: s.damage, splash: s.splash ?? 0, owner: t.id, level: t.level,
+        struck: [], bounces: kind === 'arc' ? (s.chain ?? 1) - 1 : 0,
+      });
+    };
+    if (t.kind === 'pulse' || t.kind === 'nova') {
+      // Never start a round beyond its own target.
+      const lead = Math.min(muzzleReach(t.kind), Math.hypot(ax - t.x, az - t.z) * 0.7);
+      launch(t.kind, t.x + Math.sin(t.yaw) * lead, t.z + Math.cos(t.yaw) * lead, ax, t.kind === 'nova' ? 0.12 : ay, az, duration);
+    } else if (t.kind === 'cryo') {
+      this.events.push({ type: 'cryo', tower: t, radius: s.range });
+      for (const e of this.enemies) {
+        if (!e.alive || Math.hypot(e.x - t.x, e.z - t.z) > s.range + ENEMIES[e.kind].radius * 0.5) continue;
+        e.slow = Math.max(e.slow, s.slow ?? 0);
+        e.slowTime = 1.4;
+        this.damage(e, s.damage, t, false);
+      }
+    } else if (t.kind === 'arc') {
+      t.yaw = Math.atan2(target.x - t.x, target.z - t.z);
+      const lead = Math.min(muzzleReach('arc'), Math.hypot(target.x - t.x, target.z - t.z) * 0.7);
+      launch('arc', t.x + Math.sin(t.yaw) * lead, t.z + Math.cos(t.yaw) * lead, target.x, ay, target.z, duration);
+    } else {
+      const dx = ax - t.x, dz = az - t.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = dx / len, nz = dz / len;
+      const reach = s.range + 0.6;
+      t.yaw = Math.atan2(nx, nz);
+      launch('rail', t.x, t.z, t.x + nx * reach, ay, t.z + nz * reach, reach / SPEED.rail);
+    }
+  }
+
+  /** A single rifle round from someone on foot or on a wall; it flies like a machine-gun bullet. */
+  protected shoot(from: { x: number; y: number; z: number }, target: Enemy, damage: number): void {
+    const { x, y, z } = from;
+    this.projectiles.push({
+      id: this.nextId++, kind: 'pulse', x, y, z, sx: x, sy: y, sz: z, tx: target.x, ty: ENEMIES[target.kind].hover, tz: target.z,
+      target: target.id, t: 0, duration: Math.max(0.06, Math.hypot(target.x - x, target.z - z) / SPEED.pulse), damage,
+      splash: 0, owner: 0, level: 0, struck: [], bounces: 0,
+    });
+  }
+
+  protected damage(e: Enemy, amount: number, source: Tower | null, ignoreArmor: boolean): void {
+    if (!e.alive) return;
+    const spec = ENEMIES[e.kind];
+    e.hitFlash = 1;
+    e.shieldDelay = 3;
+    let remaining = amount;
+    if (e.shield > 0) {
+      const absorbed = Math.min(e.shield, remaining);
+      e.shield -= absorbed;
+      remaining -= absorbed;
+      if (e.shield <= 0) this.events.push({ type: 'shieldBreak', x: e.x, y: spec.hover, z: e.z });
+    }
+    if (remaining <= 0) return;
+    if (!ignoreArmor) remaining = Math.max(remaining * 0.2, remaining - this.armorOf(e));
+    e.hp -= remaining;
+    if (e.kind === 'leviathan' && e.hp > 0) {
+      const phase = e.hp < e.maxHp / 3 ? 2 : e.hp < (e.maxHp * 2) / 3 ? 1 : 0;
+      if (phase > e.phase) {
+        e.phase = phase;
+        this.brood(e);
+        this.events.push({ type: 'bossPhase', x: e.x, z: e.z });
+      }
+    }
+    if (e.hp <= 0) {
+      const reward = this.reward(e.kind);
+      e.alive = false;
+      this.credits += reward;
+      this.kills += 1;
+      this.score += reward * 10;
+      if (source) source.kills += 1;
+      this.events.push({ type: 'kill', kind: e.kind, x: e.x, y: spec.hover, z: e.z, reward });
+    }
+  }
+
+  protected stepProjectiles(dt: number): void {
+    const keep: Projectile[] = [];
+    for (const p of this.projectiles) {
+      const before = Math.min(1, p.t);
+      p.t += dt / p.duration;
+      const homing = p.kind === 'pulse' || p.kind === 'arc';
+      const target = homing ? this.enemies.find((e) => e.id === p.target && e.alive) : undefined;
+      if (target) { p.tx = target.x; p.tz = target.z; p.ty = ENEMIES[target.kind].hover; }
+      const k = Math.min(1, p.t);
+      p.x = p.sx + (p.tx - p.sx) * k;
+      p.z = p.sz + (p.tz - p.sz) * k;
+      p.y = p.sy + (p.ty - p.sy) * k + (p.kind === 'nova' ? Math.sin(k * Math.PI) * 2.2 : 0);
+      const owner = this.towers.find((t) => t.id === p.owner) ?? null;
+      if (p.kind === 'rail') {
+        this.pierce(p, before, k, owner);
+        if (p.t < 1) keep.push(p);
+        continue;
+      }
+      if (p.t < 1) { keep.push(p); continue; }
+      if (p.kind === 'nova') {
+        this.events.push({ type: 'blast', x: p.tx, z: p.tz, radius: p.splash });
+        for (const e of this.enemies) {
+          const d = Math.hypot(e.x - p.tx, e.z - p.tz);
+          const reach = p.splash + ENEMIES[e.kind].radius * 0.5;
+          if (e.alive && d <= reach) this.damage(e, p.damage * (1 - 0.45 * (d / reach)), owner, false);
+        }
+        continue;
+      }
+      if (target) {
+        const shield = target.shield > 0;
+        this.events.push({ type: 'hit', x: p.x, y: p.y, z: p.z, kind: p.kind, shield });
+        this.damage(target, p.kind === 'arc' && shield ? p.damage * 2 : p.damage, owner, false);
+      }
+      if (p.kind === 'arc' && this.ricochet(p)) keep.push(p);
+    }
+    this.projectiles = keep;
+  }
+
+  /** Damages every bug the piercing slug crossed during this step, each only once. */
+  private pierce(p: Projectile, from: number, to: number, owner: Tower | null): void {
+    const dx = p.tx - p.sx, dz = p.tz - p.sz;
+    const length = Math.hypot(dx, dz) || 1;
+    const nx = dx / length, nz = dz / length;
+    for (const e of this.enemies) {
+      if (!e.alive || p.struck.includes(e.id)) continue;
+      const along = (e.x - p.sx) * nx + (e.z - p.sz) * nz;
+      const off = Math.abs((e.x - p.sx) * nz - (e.z - p.sz) * nx);
+      const slack = ENEMIES[e.kind].radius * 0.5;
+      if (off > ENEMIES[e.kind].radius + 0.12 || along < Math.max(0, from * length - slack) || along > to * length + slack) continue;
+      p.struck.push(e.id);
+      this.events.push({ type: 'hit', x: e.x, y: ENEMIES[e.kind].hover, z: e.z, kind: 'rail', shield: e.shield > 0 });
+      this.damage(e, p.damage, owner, true);
+    }
+  }
+
+  /** Redirects a ricochet slug to the nearest bug it has not struck yet. */
+  private ricochet(p: Projectile): boolean {
+    p.struck.push(p.target);
+    if (p.bounces <= 0) return false;
+    let next: Enemy | null = null;
+    let best = HOP_REACH;
+    for (const e of this.enemies) {
+      if (!e.alive || p.struck.includes(e.id)) continue;
+      const d = Math.hypot(e.x - p.tx, e.z - p.tz);
+      if (d < best) { best = d; next = e; }
+    }
+    if (!next) return false;
+    p.bounces -= 1;
+    p.damage *= HOP_FALLOFF;
+    p.target = next.id;
+    p.sx = p.tx; p.sy = p.ty; p.sz = p.tz;
+    p.tx = next.x; p.ty = ENEMIES[next.kind].hover; p.tz = next.z;
+    p.t = 0;
+    p.duration = Math.max(0.06, best / SPEED.arc);
+    return true;
+  }
+
+  protected stepStrikes(dt: number): void {
+    for (const s of this.strikes) {
+      s.time -= dt;
+      if (s.time > 0) continue;
+      this.events.push({ type: 'strikeImpact', x: s.x, z: s.z, radius: STRIKE.radius });
+      for (const e of this.enemies) {
+        if (e.alive && Math.hypot(e.x - s.x, e.z - s.z) <= STRIKE.radius + ENEMIES[e.kind].radius * 0.5) {
+          this.damage(e, STRIKE.damage + STRIKE.damagePerWave * this.wave, null, true);
+        }
+      }
+    }
+    this.strikes = this.strikes.filter((s) => s.time > 0);
+  }
+
+  /** Base integrity and starting money for this difficulty; the siege mode uses its own table. */
+  protected provision(table: { credits: number; lives: number } = DIFFICULTY[this.difficulty]): void {
+    this.credits = table.credits;
+    this.lives = table.lives;
+    this.maxLives = table.lives;
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "01a22ce5-0ca7-73c9-b10f-a15149a0625e",
+  "type": "image-to-image",
+  "ai_model": "nano-banana-pro",
+  "prompt": "Photorealistic 3D product render of one military defense turret from a gritty science fiction war. Worn olive-drab and gunmetal painted steel, scratches, dirt, rivets, glossy metal highlights, physically based materials. The turret head sits on a low round armored rotating pedestal, clearly separate from the base. Whole object visible and centred with margin, three-quarter view from slightly above, barrel pointing to the lower left. Plain dark studio background, soft contact shadow. No outlines, no wireframe lines, no cartoon shading, no axis gizmo, no text, no letters, no insignia, no other objects. Keep the shape of the reference weapon, but it sprays freezing coolant: one wide perforated nozzle and large pressure tanks on the back painted pale ice blue and white, frost on the nozzle and tanks, no flame markings.",
+  "status": "SUCCEEDED",
+  "progress": 100,
+  "created_at": 1796049538907,
+  "started_at": 1796049538917,
+  "finished_at": 1796049563124,
+  "expires_at": 1796308763124,
+  "image_urls": [
+    "https://assets.meshy.ai/5ecacbd1-0b87-44b3-8fb2-191eb1b055bb/uploads/image_01a22ce5-0ca7-73c9-b10f-a15149a0625e_0.png?Expires=1796308763&Signature=Wqnc7svF3r9Fhsp1Uxi50QH38MHA89Yf048i7-XMxNaE2TygboqWXny873hUyj-I4-625oJJ6Av6FvqAIVFPU9YXfYCP1iavMI4aPwSynkLa~OOqLyy-c27WGXgZEmGClL0HTwmEr2qrGzJg~Cum0AJ9s6EaKjs6Bys-Gxj2JSDWUYTX6QAbIZ-ZP-t3ug76XUzUKf1PSuKPZNL-pxDhGHCCqvxQfnsLxAB2mmFjiixLoEjRQBuitbNB0Q7WkXZR~OayIwko03APbIjMZ5oOCtRbKp76nCoWbOwRccL2YmHWKWdiGRAB5bveCUtHvibG3RknbmzKMMV-xjgy4l5udw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+  ],
+  "consumed_credits": 9
+}

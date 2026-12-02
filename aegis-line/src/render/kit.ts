@@ -1,0 +1,185 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+type V3 = [number, number, number];
+
+export interface ModelPart {
+  hull: THREE.BufferGeometry | null;
+  glow: THREE.BufferGeometry | null;
+}
+
+/**
+ * Collects bevelled primitives into two merged geometries (lit hull + unlit HDR glow)
+ * so an entire authored model costs at most two draw calls per animated part.
+ */
+export class Builder {
+  private hulls: THREE.BufferGeometry[] = [];
+  private glows: THREE.BufferGeometry[] = [];
+
+  add(geometry: THREE.BufferGeometry, color: number, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], glow = 0, scale: V3 = [1, 1, 1]): this {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    geometry.dispose();
+    for (const name of Object.keys(g.attributes)) {
+      if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+    }
+    const matrix = new THREE.Matrix4().compose(
+      new THREE.Vector3(...pos),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)),
+      new THREE.Vector3(...scale),
+    );
+    g.applyMatrix4(matrix);
+    const c = new THREE.Color(color);
+    if (glow > 0) c.multiplyScalar(glow);
+    const count = g.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) c.toArray(colors, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    (glow > 0 ? this.glows : this.hulls).push(g);
+    return this;
+  }
+
+  box(size: V3, color: number, pos?: V3, rot?: V3, bevel = 0.025, glow = 0): this {
+    const radius = Math.min(bevel, Math.min(...size) * 0.45);
+    const geometry = radius > 0.004 ? new RoundedBoxGeometry(size[0], size[1], size[2], 1, radius) : new THREE.BoxGeometry(...size);
+    return this.add(geometry, color, pos, rot, glow);
+  }
+
+  cyl(rTop: number, rBottom: number, height: number, sides: number, color: number, pos?: V3, rot?: V3, glow = 0, open = false): this {
+    return this.add(new THREE.CylinderGeometry(rTop, rBottom, height, sides, 1, open), color, pos, rot, glow);
+  }
+
+  torus(radius: number, tube: number, color: number, pos?: V3, rot: V3 = [Math.PI / 2, 0, 0], glow = 0, arc = Math.PI * 2, seg = 32): this {
+    return this.add(new THREE.TorusGeometry(radius, tube, 6, seg, arc), color, pos, rot, glow);
+  }
+
+  orb(radius: number, color: number, pos?: V3, glow = 0, detail = 1, scale?: V3, rot?: V3): this {
+    return this.add(new THREE.IcosahedronGeometry(radius, detail), color, pos, rot, glow, scale);
+  }
+
+  cone(radius: number, height: number, sides: number, color: number, pos?: V3, rot?: V3, glow = 0): this {
+    return this.add(new THREE.ConeGeometry(radius, height, sides), color, pos, rot, glow);
+  }
+
+  /** Extruded side profile in the Z/Y plane, centred on X: used for angled armour plates. */
+  wedge(profile: [number, number][], width: number, color: number, pos?: V3, rot?: V3, bevel = 0.015): this {
+    const shape = new THREE.Shape(profile.map(([z, y]) => new THREE.Vector2(z, y)));
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: width, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, bevelOffset: -bevel,
+    });
+    geometry.translate(0, 0, -width / 2);
+    geometry.rotateY(-Math.PI / 2);
+    return this.add(geometry, color, pos, rot);
+  }
+
+  /** Repeats a callback around the Y axis. */
+  radial(count: number, radius: number, fn: (x: number, z: number, angle: number) => void, offset = 0): this {
+    for (let i = 0; i < count; i++) {
+      const angle = offset + (i / count) * Math.PI * 2;
+      fn(Math.sin(angle) * radius, Math.cos(angle) * radius, angle);
+    }
+    return this;
+  }
+
+  build(): ModelPart {
+    const merge = (list: THREE.BufferGeometry[]) => {
+      if (!list.length) return null;
+      const merged = mergeGeometries(list, false);
+      list.forEach((g) => g.dispose());
+      merged?.computeBoundingSphere();
+      return merged;
+    };
+    const part = { hull: merge(this.hulls), glow: merge(this.glows) };
+    this.hulls = [];
+    this.glows = [];
+    return part;
+  }
+}
+
+function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D, size: number) => void, srgb = false): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  draw(ctx, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Panel lines, rivets and wear, used as roughness and bump variation. */
+export function createPanelTexture(rng: () => number, srgb = false): THREE.CanvasTexture {
+  return canvasTexture(256, (ctx, s) => {
+    ctx.fillStyle = srgb ? '#e8e8e8' : '#9a9a9a';
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 70; i++) {
+      const v = Math.floor((srgb ? 200 : 110) + rng() * (srgb ? 55 : 110));
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      const w = 16 + rng() * 80, h = 8 + rng() * 52;
+      const x = Math.floor(rng() * 16) * 16, y = Math.floor(rng() * 16) * 16;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = srgb ? 'rgba(30,34,44,0.45)' : 'rgba(20,20,20,0.8)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    for (let i = 0; i < 220; i++) {
+      const x = rng() * s, y = rng() * s;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (rng() - 0.5) * 18, y + (rng() - 0.5) * 4);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(40,40,40,0.7)';
+    for (let i = 0; i < 90; i++) ctx.fillRect(Math.floor(rng() * 32) * 8 + 2, Math.floor(rng() * 32) * 8 + 2, 2, 2);
+  }, srgb);
+}
+
+export interface Materials {
+  hull: THREE.MeshStandardMaterial;
+  glow: THREE.MeshBasicMaterial;
+  textures: THREE.Texture[];
+}
+
+export function createMaterials(rng: () => number): Materials {
+  const rough = createPanelTexture(rng);
+  const albedo = createPanelTexture(rng, true);
+  const hull = new THREE.MeshStandardMaterial({
+    vertexColors: true, map: albedo, roughnessMap: rough, roughness: 0.72, metalness: 0.68,
+  });
+  const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true });
+  return { hull, glow, textures: [rough, albedo] };
+}
+
+/** Textured painted steel for the turrets. */
+export function createGearMaterial(maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    // Lifted above 1 so olive paint stays readable on the dark pads.
+    color: new THREE.Color(1.7, 1.66, 1.5), map: maps.color, normalMap: maps.normal,
+    roughnessMap: maps.orm, metalnessMap: maps.orm, roughness: 0.9, metalness: 0.28,
+  });
+}
+
+/** Textured chitin for the bugs. A warm rim keeps dark shells readable against the dark lane. */
+export function createShellMaterial(
+  maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; glow?: THREE.Texture },
+  twoSided: boolean,
+): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    map: maps.color, normalMap: maps.normal, roughnessMap: maps.orm, metalnessMap: maps.orm,
+    roughness: 0.85, metalness: 0.6, side: twoSided ? THREE.DoubleSide : THREE.FrontSide,
+  });
+  if (maps.glow) {
+    material.emissiveMap = maps.glow;
+    material.emissive.setScalar(1);
+    material.emissiveIntensity = 0.75;
+  }
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+      float rimTerm = pow(max(0.0001, 1.0 - abs(dot(normal, normalize(vViewPosition + vec3(1e-5))))), 3.0);
+      totalEmissiveRadiance += vec3(1.0, 0.34, 0.06) * rimTerm * 0.18;`);
+  };
+  material.customProgramCacheKey = () => 'bug-shell';
+  return material;
+}

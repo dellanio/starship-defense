@@ -1,0 +1,66 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { TowerKind } from '../sim/config.ts';
+import type { BaseArt } from './baseModel.ts';
+import type { BugSet } from './bugModels.ts';
+import type { SoldierArt } from './soldierModel.ts';
+
+/** The Meshy turrets: see tools/blender/meshy_towers.py. */
+
+export const SKINNED = ['pulse', 'cryo', 'arc', 'nova', 'rail'] as const;
+
+export interface TowerSkin {
+  base: THREE.BufferGeometry;
+  /** Turns toward the target. */
+  head: THREE.BufferGeometry;
+  /** Slides back on recoil; the coolant sprayer has none. */
+  barrel: THREE.BufferGeometry | null;
+}
+
+export type TowerSkins = Partial<Record<TowerKind, TowerSkin>>;
+
+/** All turrets share one set of textures. */
+export interface TowerArt { skins: TowerSkins; maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture } }
+
+export interface Art { bugs: BugSet; towers: TowerArt; base: BaseArt; soldier: SoldierArt }
+
+export async function parseTowers(buffer: ArrayBuffer): Promise<TowerSkins> {
+  const gltf = await new GLTFLoader().parseAsync(buffer, '');
+  gltf.scene.updateMatrixWorld(true);
+  const parts = new Map<string, THREE.BufferGeometry>();
+  for (const node of gltf.scene.children) {
+    const mesh = node as THREE.Mesh;
+    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    geometry.computeBoundingSphere();
+    mesh.geometry.dispose();
+    parts.set(node.name, geometry);
+  }
+  const skins: TowerSkins = {};
+  for (const kind of SKINNED) {
+    const base = parts.get(`${kind}__base`), head = parts.get(`${kind}__head`);
+    if (!base || !head) throw new Error(`Bug model set is incomplete: missing turret ${kind}`);
+    skins[kind] = { base, head, barrel: parts.get(`${kind}__barrel`) ?? null };
+  }
+  return skins;
+}
+
+export interface TowerUrls { model: string; color: string; normal: string; orm: string }
+
+export async function loadTowers(urls: TowerUrls): Promise<TowerArt> {
+  const loader = new THREE.TextureLoader();
+  // The boot screen reports any failure to load models, hence the shared wording.
+  const texture = async (url: string, colour = false): Promise<THREE.Texture> => {
+    const map = await loader.loadAsync(url).catch(() => { throw new Error('Bug model set failed to load: turret texture'); });
+    map.flipY = false; // glTF texture coordinates.
+    map.anisotropy = 4;
+    if (colour) map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  };
+  const model = async () => {
+    const response = await fetch(urls.model);
+    if (!response.ok) throw new Error(`Bug model set failed to load: turrets ${response.status}`);
+    return parseTowers(await response.arrayBuffer());
+  };
+  const [skins, color, normal, orm] = await Promise.all([model(), texture(urls.color, true), texture(urls.normal), texture(urls.orm)]);
+  return { skins, maps: { color, normal, orm } };
+}

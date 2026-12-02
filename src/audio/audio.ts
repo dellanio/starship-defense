@@ -10,6 +10,14 @@ interface NoiseOptions {
   type?: BiquadFilterType; delay?: number; attack?: number; bus?: GainNode;
 }
 
+/** Real recordings (public domain, see public/sfx/CREDITS.md). Anything that fails to load falls back to the synthesized sound. */
+const SAMPLES = {
+  mg: 'mg.ogg', hmg: 'hmg.ogg', biggun: 'biggun.ogg', abrams: 'abrams.ogg',
+  howitzer: 'howitzer.ogg', tank: 'tank.ogg', boom: 'boom.ogg', blast: 'blast.ogg',
+} as const;
+type SampleName = keyof typeof SAMPLES;
+interface SampleOptions { gain: number; rate?: number; offset?: number; length?: number; delay?: number }
+
 const midi = (note: number) => 440 * 2 ** ((note - 69) / 12);
 // D minor progression: Dm, Bb, F, C.
 const CHORDS = [[50, 57, 62, 65], [46, 53, 58, 62], [41, 53, 57, 60], [48, 55, 60, 64]];
@@ -24,6 +32,7 @@ export class AudioEngine {
   private echo!: DelayNode;
   private noiseBuffer!: AudioBuffer;
   private readonly last = new Map<string, number>();
+  private readonly samples = new Map<SampleName, AudioBuffer>();
   private readonly rng = createSeededRandom(31);
   private timer = 0;
   private nextStep = 0;
@@ -63,6 +72,7 @@ export class AudioEngine {
       const data = this.noiseBuffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = this.rng() * 2 - 1;
       this.applyVolumes();
+      this.loadSamples(c);
       // The sound bed of the scenery: wind (filtered noise) and a low hum, both under the music control.
       const wind = c.createGain(), hum = c.createGain();
       wind.gain.value = 0; hum.gain.value = 0;
@@ -116,6 +126,36 @@ export class AudioEngine {
     this.master.gain.setTargetAtTime(this.muted ? 0 : 0.85, now, 0.03);
     this.sfx.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
     this.music.gain.setTargetAtTime(this.musicVolume * 0.55, now, 0.1);
+  }
+
+  private loadSamples(c: AudioContext): void {
+    for (const [name, file] of Object.entries(SAMPLES) as [SampleName, string][]) {
+      fetch(`${import.meta.env.BASE_URL}sfx/${file}`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((data) => c.decodeAudioData(data))
+        .then((buffer) => { this.samples.set(name, buffer); })
+        .catch(() => { /* keeps the synthesized fallback */ });
+    }
+  }
+
+  /** Plays a recording (a slice of it when offset/length are given); false when it is not loaded, so the caller can synthesize. */
+  private sample(name: SampleName, o: SampleOptions): boolean {
+    const buffer = this.samples.get(name);
+    if (!buffer || !this.context) return false;
+    const c = this.context;
+    const start = c.currentTime + (o.delay ?? 0);
+    const rate = o.rate ?? 1;
+    const offset = Math.min(o.offset ?? 0, Math.max(0, buffer.duration - 0.05));
+    const length = Math.min(o.length ?? buffer.duration - offset, buffer.duration - offset);
+    const source = c.createBufferSource(), gain = c.createGain();
+    source.buffer = buffer; source.playbackRate.value = rate;
+    const span = length / rate;
+    gain.gain.setValueAtTime(o.gain, start);
+    gain.gain.setValueAtTime(o.gain, start + Math.max(0, span - 0.03));
+    gain.gain.linearRampToValueAtTime(0, start + span);
+    source.connect(gain).connect(this.sfx);
+    source.start(start, offset, length);
+    return true;
   }
 
   private tone(o: ToneOptions): void {
@@ -184,19 +224,23 @@ export class AudioEngine {
     switch (event.type) {
       case 'shoot':
         if (event.tower.kind === 'pulse' && this.gate('pulse', 0.065)) {
-          // Machine gun: a dry crack over a short body thump.
+          // Machine gun: a slice of a real burst, a different one each shot.
+          if (this.sample('mg', { gain: 0.55, rate: jitter, offset: this.rng() * 1.3, length: 0.11 })) return;
           this.noise({ duration: 0.07, gain: 0.17, from: 3600 * jitter, to: 900, type: 'lowpass', attack: 0.002 });
           this.noise({ duration: 0.025, gain: 0.07, from: 4200, type: 'highpass', attack: 0.001 });
           this.tone({ type: 'triangle', from: 170 * jitter, to: 62, duration: 0.06, gain: 0.13, attack: 0.002 });
         } else if (event.tower.kind === 'arc' && this.gate('arc', 0.1)) {
           // Single heavy shot.
+          if (this.sample('abrams', { gain: 0.5, rate: 1.3 * jitter, length: 0.5 })) return;
           this.noise({ duration: 0.14, gain: 0.24, from: 2600 * jitter, to: 420, type: 'lowpass', attack: 0.002 });
           this.tone({ type: 'triangle', from: 130 * jitter, to: 48, duration: 0.13, gain: 0.22, attack: 0.002 });
         } else if (event.tower.kind === 'nova' && this.gate('nova', 0.12)) {
+          if (this.sample('howitzer', { gain: 0.7, rate: jitter })) return;
           this.tone({ from: 150 * jitter, to: 46, duration: 0.28, gain: 0.34 });
           this.noise({ duration: 0.18, gain: 0.16, from: 900, to: 200, type: 'lowpass' });
         } else if (event.tower.kind === 'rail' && this.gate('rail', 0.1)) {
           // Anti-armour gun: crack, boom and a rolling tail.
+          if (this.sample('tank', { gain: 0.8, rate: 0.95 * jitter })) return;
           this.noise({ duration: 0.09, gain: 0.34, from: 6000, to: 1500, type: 'lowpass', attack: 0.001 });
           this.noise({ duration: 0.65, gain: 0.26, from: 900 * jitter, to: 80, type: 'lowpass', delay: 0.02 });
           this.tone({ from: 105 * jitter, to: 30, duration: 0.45, gain: 0.45, attack: 0.002 });
@@ -205,6 +249,7 @@ export class AudioEngine {
       case 'rifle':
         // A lighter cousin of the Sentinel's machine gun.
         if (this.gate('rifle', 0.09)) {
+          if (this.sample('hmg', { gain: 0.3, rate: 1.15 * jitter, offset: this.rng() * 2.6, length: 0.09 })) return;
           this.noise({ duration: 0.05, gain: 0.09, from: 4200 * jitter, to: 1100, type: 'lowpass', attack: 0.002 });
           this.tone({ type: 'triangle', from: 210 * jitter, to: 80, duration: 0.045, gain: 0.06, attack: 0.002 });
         }
@@ -231,11 +276,13 @@ export class AudioEngine {
         break;
       case 'blast':
         if (!this.gate('blast', 0.09)) return;
+        if (this.sample('blast', { gain: 0.6, rate: 1.25 * jitter, length: 0.9 })) return;
         this.noise({ duration: 0.55, gain: 0.32, from: 1500 * jitter, to: 110, type: 'lowpass' });
         this.tone({ from: 110, to: 34, duration: 0.4, gain: 0.34 });
         break;
       case 'kill':
         if (event.kind === 'leviathan') {
+          if (this.sample('boom', { gain: 0.9, rate: 0.8 })) { this.chime([62, 69, 74, 81], 0.12, 0.14, 0.7); return; }
           this.noise({ duration: 1.8, gain: 0.5, from: 2200, to: 60, type: 'lowpass' });
           this.tone({ type: 'sawtooth', from: 220, to: 28, duration: 1.7, gain: 0.35, filter: 700 });
           this.chime([62, 69, 74, 81], 0.12, 0.14, 0.7);
@@ -259,6 +306,7 @@ export class AudioEngine {
           this.noise({ duration: 0.9, gain: 0.18, from: 500, to: 1800, type: 'lowpass', attack: 0.4 });
           this.tone({ type: 'sawtooth', from: 70, to: 150, duration: 0.8, gain: 0.16, filter: 500 });
         } else if (event.op === 'impact') {
+          if (this.sample('boom', { gain: 0.9, rate: 0.7 })) return;
           this.noise({ duration: 0.8, gain: 0.45, from: 1800, to: 70, type: 'lowpass' });
           this.tone({ from: 120, to: 30, duration: 0.6, gain: 0.5 });
         } else if (event.op === 'stun') {
@@ -298,6 +346,7 @@ export class AudioEngine {
           if (this.gate('chew', 0.16)) this.noise({ duration: 0.09, gain: 0.1, from: 900 * jitter, to: 220, type: 'lowpass', attack: 0.002 });
         } else if (event.op === 'down') {
           if (this.gate('collapse', 0.15)) {
+            if (this.sample('blast', { gain: 0.6, rate: 0.8 * jitter })) return;
             this.noise({ duration: 0.8, gain: 0.34, from: 1500 * jitter, to: 70, type: 'lowpass' });
             this.tone({ from: 90, to: 30, duration: 0.5, gain: 0.3 });
           }
@@ -313,6 +362,7 @@ export class AudioEngine {
         this.tone({ type: 'sine', from: 2300, to: 640, duration: 0.7, gain: 0.07, attack: 0.4, delay: 0.14 });
         break;
       case 'strikeImpact':
+        if (this.sample('boom', { gain: 0.9, rate: jitter }) && this.sample('blast', { gain: 0.5, rate: 0.9, delay: 0.18 })) return;
         for (let i = 0; i < 4; i++) {
           this.noise({ duration: 0.7, gain: 0.4 - i * 0.05, from: 2600 * jitter, to: 70, type: 'lowpass', delay: i * 0.07, attack: 0.002 });
           this.tone({ from: 115 - i * 8, to: 26, duration: 0.55, gain: 0.34, delay: i * 0.07, attack: 0.002 });
