@@ -1,0 +1,137 @@
+export type TowerKind = 'pulse' | 'cryo' | 'arc' | 'nova' | 'rail';
+export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram';
+export type TargetMode = 'first' | 'strong' | 'close';
+export type Difficulty = 'cadet' | 'commander' | 'ace';
+
+export interface TowerLevel {
+  cost: number;
+  damage: number;
+  range: number;
+  rate: number;
+  splash?: number;
+  chain?: number;
+  slow?: number;
+}
+
+export interface TowerSpec {
+  name: string;
+  role: string;
+  color: number;
+  levels: [TowerLevel, TowerLevel, TowerLevel];
+}
+
+export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail'];
+
+export const TOWERS: Record<TowerKind, TowerSpec> = {
+  pulse: {
+    name: 'Sentinel', role: 'Twin machine guns against light targets', color: 0xffc457,
+    levels: [
+      { cost: 70, damage: 11, range: 2.6, rate: 2.8 },
+      { cost: 80, damage: 18, range: 2.8, rate: 3.4 },
+      { cost: 140, damage: 31, range: 3.1, rate: 4.2 },
+    ],
+  },
+  cryo: {
+    name: 'Cryo', role: 'Slows everything in its field', color: 0xa8e4ff,
+    levels: [
+      { cost: 90, damage: 5, range: 2.0, rate: 0.9, slow: 0.35 },
+      { cost: 90, damage: 9, range: 2.25, rate: 1.0, slow: 0.45 },
+      { cost: 150, damage: 16, range: 2.6, rate: 1.1, slow: 0.55 },
+    ],
+  },
+  arc: {
+    name: 'Ricochet', role: 'Bouncing slugs, double vs shields', color: 0xc9d65c,
+    levels: [
+      { cost: 120, damage: 24, range: 2.5, rate: 1.1, chain: 3 },
+      { cost: 120, damage: 40, range: 2.7, rate: 1.2, chain: 4 },
+      { cost: 210, damage: 66, range: 2.9, rate: 1.35, chain: 6 },
+    ],
+  },
+  nova: {
+    name: 'Artillery', role: 'Long-range shells with blast damage', color: 0xff8a3a,
+    levels: [
+      { cost: 150, damage: 46, range: 4.2, rate: 0.55, splash: 1.1 },
+      { cost: 140, damage: 82, range: 4.6, rate: 0.6, splash: 1.25 },
+      { cost: 250, damage: 145, range: 5.0, rate: 0.68, splash: 1.5 },
+    ],
+  },
+  rail: {
+    name: 'Piercer', role: 'Heavy slug through the line, ignores armor', color: 0xff5a4a,
+    levels: [
+      { cost: 200, damage: 150, range: 5.0, rate: 0.4 },
+      { cost: 190, damage: 290, range: 5.6, rate: 0.45 },
+      { cost: 320, damage: 560, range: 6.4, rate: 0.52 },
+    ],
+  },
+};
+
+export interface EnemySpec {
+  name: string;
+  trait: string;
+  hp: number;
+  shield: number;
+  armor: number;
+  speed: number;
+  reward: number;
+  leak: number;
+  radius: number;
+  hover: number;
+}
+
+export const ENEMIES: Record<EnemyKind, EnemySpec> = {
+  skitter: { name: 'Scout', trait: 'Fast', hp: 42, shield: 0, armor: 0, speed: 1.75, reward: 6, leak: 1, radius: 0.24, hover: 0.3 },
+  strider: { name: 'Strider', trait: 'Line unit', hp: 105, shield: 0, armor: 1, speed: 1.05, reward: 10, leak: 1, radius: 0.32, hover: 0.36 },
+  mite: { name: 'Hatchling', trait: 'Swarm', hp: 22, shield: 0, armor: 0, speed: 1.45, reward: 2, leak: 1, radius: 0.16, hover: 0.18 },
+  bulwark: { name: 'Bulwark', trait: 'Armored', hp: 380, shield: 0, armor: 8, speed: 0.65, reward: 24, leak: 3, radius: 0.42, hover: 0.34 },
+  warden: { name: 'Flyer', trait: 'Shielded', hp: 150, shield: 160, armor: 0, speed: 0.9, reward: 18, leak: 2, radius: 0.34, hover: 0.5 },
+  leviathan: { name: 'Queen', trait: 'Titan', hp: 3600, shield: 900, armor: 5, speed: 0.46, reward: 220, leak: 10, radius: 0.75, hover: 0.7 },
+  // The campaign's first boss. Its fight rules (warning, charge, stun) live in combat.ts under RAM; it never leaks, it stays at the base.
+  ram: { name: 'Ram', trait: 'Boss', hp: 2600, shield: 0, armor: 6, speed: 0.5, reward: 300, leak: 12, radius: 0.8, hover: 0.55 },
+};
+
+export interface WaveGroup {
+  kind: EnemyKind;
+  count: number;
+  gap: number;
+  delay: number;
+  hpScale: number;
+}
+
+const g = (kind: EnemyKind, count: number, gap: number, delay = 0, hpScale = 1): WaveGroup => ({ kind, count, gap, delay, hpScale });
+
+export const WAVES: WaveGroup[][] = [
+  [g('skitter', 8, 0.9)],
+  [g('skitter', 8, 0.7), g('strider', 4, 1.4, 4)],
+  [g('mite', 24, 0.28), g('strider', 4, 1.3, 3)],
+  [g('strider', 12, 0.9), g('skitter', 10, 0.5, 5)],
+  [g('bulwark', 3, 2.6), g('skitter', 12, 0.55, 2)],
+  [g('mite', 36, 0.22), g('strider', 10, 0.8, 4)],
+  [g('warden', 7, 1.5), g('skitter', 14, 0.45, 4)],
+  [g('leviathan', 1, 1, 3, 0.55), g('strider', 8, 1.2)],
+  [g('bulwark', 6, 1.8), g('mite', 30, 0.22, 3)],
+  [g('warden', 10, 1.1), g('strider', 14, 0.65, 3)],
+  [g('skitter', 36, 0.28), g('bulwark', 5, 1.6, 4)],
+  [g('mite', 60, 0.16), g('warden', 8, 1.2, 5)],
+  [g('bulwark', 10, 1.2), g('warden', 8, 1.2, 2)],
+  [g('strider', 24, 0.4), g('skitter', 24, 0.35, 3), g('bulwark', 8, 1.1, 7), g('warden', 8, 1.0, 9)],
+  [g('warden', 8, 1.2), g('leviathan', 1, 1, 6, 0.5), g('bulwark', 6, 2.0, 12), g('mite', 40, 0.25, 16)],
+];
+
+/** `hp` scales every bug; `ramp` is how sharply health climbs towards the last waves. */
+export const DIFFICULTY: Record<Difficulty, { label: string; hp: number; ramp: number; credits: number; lives: number }> = {
+  cadet: { label: 'Cadet', hp: 1.1, ramp: 0.026, credits: 320, lives: 25 },
+  commander: { label: 'Commander', hp: 1.2, ramp: 0.034, credits: 260, lives: 20 },
+  ace: { label: 'Ace', hp: 1.2, ramp: 0.043, credits: 260, lives: 15 },
+};
+
+/** Per-wave hit point growth, tuned against the targets in tests/difficulty.spec.ts. */
+export const WAVE_GROWTH = { linear: 0.1 };
+export const waveHpScale = (wave: number, difficulty: Difficulty): number =>
+  1 + WAVE_GROWTH.linear * (wave - 1) + DIFFICULTY[difficulty].ramp * (wave - 1) ** 2;
+/** Credits paid for clearing a wave. */
+export const CLEAR_BONUS = { base: 30, perWave: 5 };
+
+export const STRIKE = { cooldown: 40, delay: 0.85, radius: 1.7, damage: 200, damagePerWave: 40 };
+export const SELL_REFUND = 0.7;
+export const WAVE_BREAK = 16;
+export const AMP_BONUS = 1.3;

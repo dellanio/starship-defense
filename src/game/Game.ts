@@ -1,0 +1,1048 @@
+import * as THREE from 'three';
+import { AudioEngine } from '../audio/audio.ts';
+import { Loop } from '../core/Loop.ts';
+import type { Art } from '../render/towerModels.ts';
+import type { Quality } from '../render/post.ts';
+import { FOCUS, FocusPlanner, sideCenter, sidePressure, type Focus, type FocusBug, type FocusInput } from '../render/focus.ts';
+import { PHASES, endingOf, isOpen, medalFor, recordResult, type Phase } from './campaign.ts';
+import type { Difficulty } from '../sim/config.ts';
+import { FREE_LANE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
+import { PIECE_HALF, PIECE_HEIGHT, pickPiece, type PieceBox } from '../render/picking.ts';
+import { View } from '../render/view.ts';
+import { TOWERS, TOWER_ORDER, type TargetMode } from '../sim/config.ts';
+import * as lane from '../sim/map.ts';
+import { RAM, type CombatSim, type Side, type SimEvent } from '../sim/combat.ts';
+import { WALL } from '../sim/siege/config.ts';
+import * as siegeMap from '../sim/siege/map.ts';
+import { SiegeSim } from '../sim/siege/siege.ts';
+import { Sim } from '../sim/sim.ts';
+import { Ui, type AlertView, type BuildKind, type Screen, type UiAction } from '../ui/ui.ts';
+import { Input } from './input.ts';
+import { loadSave, writeSave } from './storage.ts';
+import { buildScenario, crowd, TEST_STATES } from './scenarios.ts';
+import { PHASE2 } from './stages/phase2.ts';
+import { PHASE3 } from './stages/phase3.ts';
+import { LOOKS, type Look } from '../render/looks.ts';
+import type { LaneMap } from '../sim/laneMap.ts';
+import type { SiegeMap } from '../sim/siege/siegeMap.ts';
+
+const STEP = 1 / 60;
+const MODES: TargetMode[] = ['first', 'strong', 'close'];
+type Tile = { col: number; row: number };
+const SIDE_NAMES: Record<Side, string> = { N: 'north', E: 'east', S: 'south', W: 'west' };
+
+export class Game {
+  private readonly save = loadSave();
+  private readonly view: View;
+  private readonly ui: Ui;
+  private readonly audio = new AudioEngine();
+  private readonly input: Input;
+  private readonly loop = new Loop((dt) => this.update(dt), () => this.render());
+  private sim: CombatSim;
+  private screen: Screen = 'menu';
+  /** The campaign phase being played, or null in free play. */
+  private campaign: { phase: Phase; difficulty: Difficulty } | null = null;
+  private returnScreen: Screen = 'menu';
+  private build: BuildKind | null = null;
+  private selectedId: number | null = null;
+  /** Siege: the wall piece picked for repair or sale. */
+  private pickedId: number | null = null;
+  /** Siege: where the wall run being drawn started, and the run itself. */
+  private rowStart: Tile | null = null;
+  private row: Tile[] | null = null;
+  /** Touch: a drawn run waiting for Deploy. */
+  private pendingRow: Tile[] | null = null;
+  /** What was on screen when a stroke began, given back if it turns out to be a camera gesture. */
+  private beforeStroke: { pendingRow: Tile[] | null; pendingTile: Tile | null; selectedId: number | null; pickedId: number | null } | null = null;
+  /** Siege: credits earned since the last floating total, and where the latest kill was. */
+  private earned = { credits: 0, x: 0, y: 0, z: 0, wait: 0 };
+  /** Seconds since the siege base was last bitten. */
+  private quietSinceBite = Infinity;
+  private hoverTile: Tile | null = null;
+  private pendingTile: Tile | null = null;
+  private strikeAim: { x: number; z: number } | null = null;
+  private striking = false;
+  private speed = 1;
+  private accumulator = 0;
+  private seed = 1;
+  private frame = 0;
+  private resultDelay = 0;
+  private frozen = false;
+  private freeCamera = false;
+  /** Scene held still from the free camera, to look around a single moment. */
+  private held = false;
+  private frameDt = 0;
+  private readonly frameTimes: number[] = [];
+  private touch = window.matchMedia('(pointer: coarse)').matches;
+  private readonly scratch = new THREE.Vector3();
+  private readonly abort = new AbortController();
+  private readonly resizeObserver: ResizeObserver;
+  private layoutDirty = true;
+  private readonly planner = new FocusPlanner();
+  private focus: Focus = { kind: 'base', x: 0, z: 0, zoom: 1, side: null };
+  private readonly focusBugs: FocusBug[] = [];
+  private readonly focusPool: FocusBug[] = [];
+  /** Accumulated real frame time: the clock of the automatic camera. */
+  private clock = 0;
+  private lastMouseMove = -Infinity;
+  private heldNow = false;
+  /** Seconds until the camera decision runs again (about 12 times a second is plenty). */
+  private decideIn = 0;
+  private decisions = 0;
+  private alertsShown = false;
+  private insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+  constructor(private readonly canvas: HTMLCanvasElement, uiRoot: HTMLElement, art: Art) {
+    const params = new URLSearchParams(window.location.search);
+    const forced = params.get('quality');
+    const preference = forced === 'high' || forced === 'low' ? forced : this.save.settings.quality;
+    const quality: Quality = preference !== 'auto' ? preference
+      : this.touch && Math.min(window.innerWidth, window.innerHeight) < 900 ? 'low' : 'high';
+    this.view = new View(canvas, quality, art);
+    this.ui = new Ui(uiRoot, (action) => this.dispatch(action));
+    this.sim = this.createAttractSim();
+    this.input = new Input(canvas, {
+      hover: (x, y) => this.hover(x, y),
+      leave: () => { this.hoverTile = null; this.strikeAim = null; },
+      tap: (x, y, touch) => this.tap(x, y, touch),
+      cancel: () => this.cancelTools(),
+      pan: (dx, dy, secondary) => {
+        if (this.screen !== 'playing') return;
+        if (!this.freeCamera) this.view.rig.panByPixels(dx, dy);
+        else if (secondary) this.view.rig.orbitPan(dx, dy);
+        else this.view.rig.orbitBy(dx, dy);
+      },
+      zoom: (f, x, y) => {
+        if (this.screen !== 'playing') return;
+        if (this.freeCamera) this.view.rig.orbitZoom(f);
+        else this.view.rig.zoomBy(f, x, y);
+      },
+      freeLook: () => this.freeCamera,
+      painting: () => this.screen === 'playing' && !this.freeCamera && this.build === 'wall' && !!this.siege,
+      paintStart: (x, y, touch) => this.paintStart(x, y, touch),
+      paintMove: (x, y) => this.paintMove(x, y),
+      paintEnd: (x, y, touch) => this.paintEnd(x, y, touch),
+      paintCancel: () => this.paintCancel(),
+      key: (code, event) => this.key(code, event),
+    });
+    const signal = this.abort.signal;
+    window.addEventListener('pointerdown', () => this.audio.unlock(), { signal, capture: true });
+    window.addEventListener('keydown', () => this.audio.unlock(), { signal, capture: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.screen === 'playing') this.setScreen('paused');
+      this.audio.setSuspended(document.hidden);
+    }, { signal });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.screen === 'playing') this.setScreen('paused'); }, { signal });
+    canvas.addEventListener('webglcontextrestored', () => this.view.restore(), { signal });
+    this.resizeObserver = new ResizeObserver(() => { this.layoutDirty = true; });
+    this.resizeObserver.observe(canvas);
+    this.resizeObserver.observe(uiRoot.querySelector('#console')!);
+
+    this.applySettings();
+    this.setScreen('menu');
+    // Test hooks and the tuning panel exist only in development builds.
+    if (import.meta.env.DEV) {
+      this.installTestHooks();
+      if (params.has('debug')) void this.installDebug();
+    }
+  }
+
+  start(): void { this.loop.start(); }
+
+  /** The menu and the journey play a defended field behind their panels. */
+  private get attract(): boolean { return this.screen === 'menu' || this.screen === 'journey'; }
+
+  private get siege(): SiegeSim | null { return this.sim instanceof SiegeSim ? this.sim : null; }
+
+  /** A defended field that plays itself behind the main menu, in the mode chosen there. */
+  private createAttractSim(): CombatSim {
+    const sim = buildScenario(this.save.settings.mode === 'siege' ? 'siege-battle' : 'active-play', 'commander', 5);
+    sim.events.length = 0;
+    return sim;
+  }
+
+  private setScreen(screen: Screen): void {
+    this.screen = screen;
+    if (screen === 'menu') { this.campaign = null; this.clearStage(); }
+    if (screen !== 'playing') this.setFreeCamera(false);
+    const overMenu = screen === 'menu' || screen === 'journey' || screen === 'briefing' || ((screen === 'settings' || screen === 'help') && this.returnScreen === 'menu');
+    this.ui.setScreen(screen);
+    document.body.classList.toggle('over-menu', overMenu);
+    this.view.rig.setCinematic(overMenu);
+    this.layoutDirty = true;
+    if (screen !== 'playing') { this.hoverTile = null; this.strikeAim = null; }
+  }
+
+  /** The phase whose briefing is on screen. */
+  private briefing: Phase | null = null;
+
+  private makeStageSim(phase: Phase): CombatSim {
+    const difficulty = this.save.settings.difficulty;
+    return phase.mode === 'siege' ? new SiegeSim(difficulty, this.seed, phase.stage as SiegeStage) : new Sim(difficulty, this.seed, phase.stage as LaneStage);
+  }
+
+  /** Puts the scenery of the phase on show, with the camera angle its mode asks for. */
+  private showPhase(phase: Phase, sim: CombatSim): void {
+    const map = sim instanceof SiegeSim ? sim.map : (sim as Sim).map;
+    const look = LOOKS[phase.look];
+    this.view.applyStage(phase.mode, look, map, phase.mode === 'lane');
+    this.audio.setAmbience(look.ambience);
+  }
+
+  private showJourney(): void {
+    this.campaign = null;
+    this.briefing = null;
+    this.clearStage();
+    this.sim = this.createAttractSim();
+    this.resetRunState();
+    this.ui.renderJourney(this.save.campaign, this.save.settings.difficulty);
+    this.setScreen('journey');
+  }
+
+  private openBriefing(phase: Phase): void {
+    this.campaign = null;
+    this.briefing = phase;
+    this.seed += 1;
+    this.sim = this.makeStageSim(phase);
+    this.resetRunState();
+    this.showPhase(phase, this.sim);
+    this.ui.setBriefing(phase);
+    this.setScreen('briefing');
+  }
+
+  private startCampaignRun(phase: Phase): void {
+    this.seed += 1;
+    this.briefing = null;
+    this.campaign = { phase, difficulty: this.save.settings.difficulty };
+    this.sim = this.makeStageSim(phase);
+    this.resetRunState();
+    this.showPhase(phase, this.sim);
+    this.setScreen('playing');
+    this.ui.banner(`Phase ${phase.n}`, phase.name);
+  }
+
+  /** A won phase earns its medal, kept if it is the best on that difficulty. */
+  private recordCampaignResult(): void {
+    if (!this.campaign || this.sim.phase !== 'won') return;
+    recordResult(this.save.campaign, this.campaign.phase, this.campaign.difficulty, medalFor(this.sim.lives, this.sim.maxLives, true));
+    writeSave(this.save);
+  }
+
+  /** Shows the scenery of a stage: its field, haze, lights and the sound bed under the music. */
+  private showStage(layout: 'lane' | 'siege', look: Look, map: LaneMap | SiegeMap): void {
+    this.view.applyStage(layout, look, map);
+    this.audio.setAmbience(look.ambience);
+  }
+
+  /** Back to the built-in night desert of free play. */
+  private clearStage(): void {
+    this.view.clearStage();
+    this.audio.setAmbience(LOOKS.aurora.ambience);
+  }
+
+  private startRun(): void {
+    this.clearStage();
+    this.campaign = null;
+    this.seed += 1;
+    const siege = this.save.settings.mode === 'siege';
+    this.sim = siege ? new SiegeSim(this.save.settings.difficulty, this.seed) : new Sim(this.save.settings.difficulty, this.seed);
+    this.resetRunState();
+    this.setScreen('playing');
+    if (siege) this.ui.banner('Outpost perimeter', 'Reinforce the wall, then start the wave');
+    else this.ui.banner('Sector 01', 'Build your defense, then start the wave');
+  }
+
+  private setFreeCamera(on: boolean): void {
+    if (on === this.freeCamera || (on && (this.screen !== 'playing' || this.sim.over))) return;
+    if (on) this.cancelTools();
+    this.freeCamera = on;
+    this.held = false;
+    this.hoverTile = null;
+    this.strikeAim = null;
+    this.view.setFreeLook(on);
+    this.ui.setFreeCamera(on);
+    this.layoutDirty = true;
+  }
+
+  private resetRunState(): void {
+    this.setFreeCamera(false);
+    this.build = null;
+    this.selectedId = null;
+    this.pendingTile = null;
+    this.hoverTile = null;
+    this.pickedId = null;
+    this.row = this.rowStart = this.pendingRow = null;
+    this.earned.credits = 0;
+    this.striking = false;
+    this.strikeAim = null;
+    this.accumulator = 0;
+    this.speed = 1;
+    this.resultDelay = 0;
+    this.view.reset();
+    this.view.rig.resetView();
+    this.planner.reset();
+    this.focus = { kind: 'base', x: 0, z: 0, zoom: 1, side: null };
+    this.ui.clearBanner();
+  }
+
+  private cancelTools(): boolean {
+    const had = this.build !== null || this.striking || this.selectedId !== null || this.pendingTile !== null || this.pickedId !== null;
+    this.pickedId = null;
+    this.row = this.rowStart = this.pendingRow = null;
+    this.beforeStroke = null;
+    this.build = null;
+    this.striking = false;
+    this.strikeAim = null;
+    this.selectedId = null;
+    this.pendingTile = null;
+    return had;
+  }
+
+  private get selected() { return this.sim.towers.find((t) => t.id === this.selectedId) ?? null; }
+
+  private get picked() { return this.siege?.structures.find((s) => s.id === this.pickedId) ?? null; }
+
+  private pickTile(x: number, y: number): Tile | null {
+    const p = this.view.rig.pick(x, y, this.scratch);
+    if (!p) return null;
+    if (this.siege) {
+      const col = siegeMap.colAt(p.x), row = siegeMap.rowAt(p.z);
+      return siegeMap.inside(col, row) ? { col, row } : null;
+    }
+    // The lane of the stage on show: its own pads and path, not those of free play.
+    const map = (this.sim as Sim).map;
+    const col = Math.round(p.x + (map.cols - 1) / 2), row = Math.round(p.z + (map.rows - 1) / 2);
+    return map.tileType(col, row) ? { col, row } : null;
+  }
+
+  private readonly pickRay = new THREE.Ray();
+
+  /** Siege: tells the camera where to look and whether the player is busy with something else. */
+  private updateCamera(dt: number): void {
+    this.clock += dt;
+    const siege = this.siege;
+    const rig = this.view.rig;
+    this.heldNow = false;
+    if ((!siege || this.screen !== 'playing') && this.alertsShown) { this.ui.setAlerts([]); this.alertsShown = false; }
+    if (!siege || this.attract || this.screen === 'briefing') return;
+    if (this.screen === 'victory' || this.screen === 'defeat') { rig.setFollow(null); return; }
+    if (this.screen !== 'playing') { this.heldNow = true; rig.hold(true); return; }
+    this.decideIn -= dt;
+    if (this.decideIn <= 0) { this.decideIn = 0.08; this.decide(siege); }
+    this.heldNow = this.cameraHeld();
+    rig.hold(this.heldNow);
+  }
+
+  /** Reads the fight and picks the focus and the edge alerts. */
+  private decide(siege: SiegeSim): void {
+    this.decisions++;
+    const bugs = this.focusBugs;
+    const enemies = siege.enemies;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      const b = this.focusPool[i] ??= { x: 0, z: 0, kind: e.kind, attacking: false, atBase: false };
+      b.x = e.x; b.z = e.z; b.kind = e.kind; b.attacking = e.attacking; b.atBase = siege.atBase(e);
+      bugs[i] = b;
+    }
+    bugs.length = enemies.length;
+    const input: FocusInput = { time: this.clock, calm: siege.phase !== 'running' || enemies.length === 0, bugs, standing: siege.structures };
+    this.focus = this.planner.decide(input);
+    this.updateAlerts(input);
+    this.view.rig.setFollow(this.focus.kind === 'base' ? null : this.focus);
+  }
+
+  /** Arrows on the edge of the field toward a side under heavy pressure, or the Queen, when they are out of sight. */
+  private updateAlerts(input: FocusInput): void {
+    const rig = this.view.rig;
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight, inset = 30;
+    const left = this.insets.left + inset, top = this.insets.top + inset;
+    const right = w - this.insets.right - inset, bottom = h - this.insets.bottom - inset;
+    const list: AlertView[] = [];
+    const add = (id: string, text: string, label: string, x: number, z: number): void => {
+      const p = rig.project(x, 0.5, z);
+      if (p.x >= left && p.x <= right && p.y >= top && p.y <= bottom) return;
+      const cx = (left + right) / 2, cy = (top + bottom) / 2, dx = p.x - cx, dy = p.y - cy;
+      const k = Math.min((right - left) / 2 / Math.max(1e-6, Math.abs(dx)), (bottom - top) / 2 / Math.max(1e-6, Math.abs(dy)));
+      list.push({ id, text, label, x: cx + dx * k, y: cy + dy * k, angle: (Math.atan2(dx, -dy) * 180) / Math.PI, wx: x, wz: z });
+    };
+    const pressure = sidePressure(input);
+    const NAME = { N: 'north', E: 'east', S: 'south', W: 'west' } as const;
+    for (const side of ['N', 'E', 'S', 'W'] as const) {
+      if (pressure[side] < FOCUS.sideEnter) continue;
+      const c = sideCenter(input, side), n = Math.round(pressure[side]);
+      add(side, String(n), `Show the ${NAME[side]} side, ${n} bugs`, c.x, c.z);
+    }
+    const queen = input.bugs.find((b) => b.kind === 'leviathan');
+    if (queen) add('queen', 'Queen', 'Show the Queen', queen.x, queen.z);
+    this.ui.setAlerts(list);
+    this.alertsShown = list.length > 0;
+  }
+
+  /** The player is aiming, building or looking at something: the camera stays exactly where it is. */
+  private cameraHeld(): boolean {
+    if (this.striking || this.selectedId !== null || this.pickedId !== null || this.row || this.pendingRow || (this.pendingTile && this.build !== null)) return true;
+    if (this.input.pressed) return true;
+    return this.clock - this.lastMouseMove < (this.build !== null ? 3 : 1);
+  }
+
+  /**
+   * Siege, empty hands: the tile of the piece whose body is under the pointer, so a tower or wall that hides the
+   * ground behind it is what gets selected. With a tool in hand the ground tile is used, as before.
+   */
+  private bodyTile(x: number, y: number): Tile | null {
+    const siege = this.siege;
+    if (!siege || this.build !== null) return null;
+    const boxes: PieceBox[] = [];
+    for (const s of siege.structures) {
+      const height = s.kind === 'tower' ? PIECE_HEIGHT.base : PIECE_HEIGHT[s.kind];
+      boxes.push({ id: s.id, kind: 'structure', x: s.x, z: s.z, half: PIECE_HALF, height });
+    }
+    for (const t of siege.towers) boxes.push({ id: t.id, kind: 'tower', x: t.x, z: t.z, half: PIECE_HALF, height: PIECE_HEIGHT.turret });
+    const hit = pickPiece(this.view.rig.rayAt(x, y, this.pickRay), boxes);
+    return hit ? { col: siegeMap.colAt(hit.x), row: siegeMap.rowAt(hit.z) } : null;
+  }
+
+  private paintStart(x: number, y: number, touch: boolean): void {
+    this.touch = touch;
+    this.beforeStroke = { pendingRow: this.pendingRow, pendingTile: this.pendingTile, selectedId: this.selectedId, pickedId: this.pickedId };
+    this.rowStart = this.pickTile(x, y);
+    this.row = this.rowStart ? [this.rowStart] : null;
+    this.pendingRow = null;
+    this.pendingTile = null;
+    this.selectedId = null;
+    this.pickedId = null;
+  }
+
+  /** A second finger turned the stroke into a camera move: forget it, keep what was there before. */
+  private paintCancel(): void {
+    this.row = this.rowStart = null;
+    if (this.beforeStroke) Object.assign(this, this.beforeStroke);
+    this.beforeStroke = null;
+  }
+
+  private paintMove(x: number, y: number): void {
+    const tile = this.pickTile(x, y);
+    if (this.rowStart && tile) this.row = SiegeSim.row(this.rowStart, tile);
+  }
+
+  /** Mouse users build the run on release; touch users see it and confirm with Deploy. */
+  private paintEnd(x: number, y: number, touch: boolean): void {
+    this.paintMove(x, y);
+    const siege = this.siege, run = this.row;
+    this.row = this.rowStart = null;
+    this.beforeStroke = null;
+    // The wall may have been put away while the button was still down.
+    if (!siege || !run || this.screen !== 'playing' || this.build !== 'wall') return;
+    if (run.length === 1) {
+      // A single tap on something already built picks it instead.
+      const there = siege.structureAt(run[0].col, run[0].row);
+      if (there && !there.starting) { this.build = null; this.pick(there.id, there.tower); return; }
+    }
+    if (touch) { this.pendingRow = run; this.audio.ui('tick'); return; }
+    this.placeRow(run);
+  }
+
+  private placeRow(run: Tile[]): void {
+    const siege = this.siege;
+    if (!siege) return;
+    if (!siege.placeRow(run)) this.audio.ui('deny');
+    this.pendingRow = null;
+    if (siege.credits < WALL.cost) this.build = null;
+  }
+
+  /** Selects a tower or, in the siege, a wall piece. */
+  private pick(structure: number | null, tower: number | null): void {
+    const same = tower !== null ? this.selectedId === tower : this.pickedId === structure;
+    this.selectedId = same ? null : tower;
+    this.pickedId = same || tower !== null ? null : structure;
+    this.audio.ui('select');
+  }
+
+  private hover(x: number, y: number): void {
+    if (this.screen !== 'playing' || this.freeCamera) return;
+    this.touch = false;
+    this.lastMouseMove = this.clock;
+    if (this.striking) {
+      const p = this.view.rig.pick(x, y, this.scratch);
+      this.strikeAim = p ? { x: p.x, z: p.z } : null;
+    } else {
+      this.hoverTile = this.pickTile(x, y);
+      if (this.build) this.pendingTile = null;
+    }
+  }
+
+  private tap(x: number, y: number, touch: boolean): void {
+    if (this.screen !== 'playing' || this.freeCamera) return;
+    this.touch = touch;
+    if (this.striking) {
+      const p = this.view.rig.pick(x, y, this.scratch);
+      if (p && this.sim.strike(p.x, p.z)) { this.striking = false; this.strikeAim = null; }
+      return;
+    }
+    const tile = this.bodyTile(x, y) ?? this.pickTile(x, y);
+    if (!tile) { this.cancelTools(); return; }
+    const tower = this.sim.towerAt(tile.col, tile.row);
+    if (tower) {
+      this.build = null;
+      this.pendingTile = null;
+      this.pendingRow = null;
+      this.pick(null, tower.id);
+      return;
+    }
+    const piece = this.siege?.structureAt(tile.col, tile.row);
+    // With a tower in hand a starting piece is ground to build on; otherwise it can be picked.
+    if (piece && !(this.build && piece.starting)) {
+      this.build = null;
+      this.pendingTile = null;
+      this.pick(piece.id, null);
+      return;
+    }
+    this.selectedId = null;
+    this.pickedId = null;
+    if (!this.sim.canBuild(tile.col, tile.row)) {
+      this.pendingTile = null;
+      if (this.build) this.audio.ui('deny');
+      return;
+    }
+    if (touch) {
+      // Touch: first tap previews, a second tap on the same pad (or Deploy) confirms.
+      const repeat = this.pendingTile?.col === tile.col && this.pendingTile.row === tile.row;
+      this.pendingTile = tile;
+      this.hoverTile = null;
+      if (this.build && repeat) this.placeAt(tile);
+      else this.audio.ui('tick');
+    } else if (this.build) {
+      this.placeAt(tile);
+    } else {
+      this.pendingTile = tile;
+      this.audio.ui('tick');
+    }
+  }
+
+  private placeAt(tile: Tile): void {
+    if (!this.build) return;
+    if (this.build === 'wall') { this.placeRow([tile]); this.pendingTile = null; return; }
+    if (!this.sim.place(this.build, tile.col, tile.row)) { this.audio.ui('deny'); return; }
+    this.pendingTile = null;
+    if (this.touch || this.sim.credits < TOWERS[this.build].levels[0].cost) this.build = null;
+  }
+
+  private chooseBuild(kind: BuildKind): void {
+    if (kind === 'wall' ? !this.siege : !this.sim.canUse(kind)) return;
+    this.striking = false;
+    this.strikeAim = null;
+    this.selectedId = null;
+    this.pickedId = null;
+    this.row = this.rowStart = this.pendingRow = null;
+    this.beforeStroke = null;
+    if (this.build === kind) { this.build = null; return; }
+    this.build = kind;
+    this.audio.ui('select');
+    // Pad already chosen: mouse users place at once, touch users confirm.
+    if (this.pendingTile && !this.touch) this.placeAt(this.pendingTile);
+  }
+
+  private dispatch(action: UiAction): void {
+    this.audio.unlock();
+    switch (action.type) {
+      case 'start': this.audio.ui('click'); this.campaign = null; this.startRun(); break;
+      case 'restart': this.audio.ui('click'); if (this.campaign) this.startCampaignRun(this.campaign.phase); else this.startRun(); break;
+      case 'campaign': case 'journey': this.audio.ui('click'); this.showJourney(); break;
+      case 'phase': {
+        const phase = PHASES[action.n - 1];
+        if (phase?.playable && isOpen(this.save.campaign, phase.n)) { this.audio.ui('click'); this.openBriefing(phase); } else this.audio.ui('deny');
+        break;
+      }
+      case 'deploy': if (this.briefing) { this.audio.ui('click'); this.startCampaignRun(this.briefing); } break;
+      case 'next': {
+        // The last phase of an act ends on its closing before the journey goes on.
+        const ending = this.campaign && this.sim.phase === 'won' ? endingOf(this.campaign.phase) : undefined;
+        if (ending) { this.audio.ui('click'); this.ui.setEnding(this.campaign!.phase, ending); this.setScreen('closing'); break; }
+        const next = this.campaign ? PHASES[this.campaign.phase.n] : undefined;
+        if (next?.playable && isOpen(this.save.campaign, next.n)) { this.audio.ui('click'); this.openBriefing(next); }
+        break;
+      }
+      case 'continue': if (this.screen === 'closing') { this.audio.ui('click'); this.showJourney(); } break;
+      case 'menu': this.audio.ui('click'); this.sim = this.createAttractSim(); this.resetRunState(); this.setScreen('menu'); break;
+      case 'pause': if (this.screen === 'playing') { this.audio.ui('click'); this.setScreen('paused'); } break;
+      case 'resume': this.audio.ui('click'); this.setScreen('playing'); break;
+      case 'settings': case 'help': this.audio.ui('click'); this.returnScreen = this.screen; this.setScreen(action.type); break;
+      case 'back': this.audio.ui('click'); this.setScreen(this.returnScreen); break;
+      case 'build': if (this.screen === 'playing') this.chooseBuild(action.kind); break;
+      case 'upgrade': if (this.selectedId !== null && !this.sim.upgrade(this.selectedId)) this.audio.ui('deny'); break;
+      case 'sell':
+        if (this.selectedId !== null && this.sim.sell(this.selectedId)) this.selectedId = null;
+        else if (this.pickedId !== null && this.siege?.sellStructure(this.pickedId)) this.pickedId = null;
+        break;
+      case 'hire': if (this.screen === 'playing' && this.siege && !this.siege.hireSoldier()) this.audio.ui('deny'); break;
+      case 'repair': {
+        if (this.screen !== 'playing' || !this.siege) break;
+        const tower = this.selected;
+        const piece = this.picked ?? (tower ? this.siege.structureAt(tower.col, tower.row) : null);
+        if (piece && !this.siege.repair(piece.id)) this.audio.ui('deny');
+        break;
+      }
+      case 'repairAll': if (this.screen === 'playing' && this.siege && !this.siege.repairAll()) this.audio.ui('deny'); break;
+      case 'target': {
+        const t = this.selected;
+        if (t && t.kind !== 'cryo') { t.mode = MODES[(MODES.indexOf(t.mode) + 1) % MODES.length]; this.audio.ui('click'); }
+        break;
+      }
+      case 'deselect': this.selectedId = null; this.pickedId = null; break;
+      case 'wave': if (this.screen === 'playing' && !this.sim.callWave()) this.audio.ui('deny'); break;
+      case 'strike': {
+        if (this.screen !== 'playing') break;
+        if (this.sim.phase !== 'running' || this.sim.strikeCooldown > 0) { this.audio.ui('deny'); break; }
+        const next = !this.striking;
+        this.cancelTools();
+        this.striking = next;
+        this.audio.ui('select');
+        break;
+      }
+      case 'speed': this.speed = this.speed >= 3 ? 1 : this.speed + 1; this.audio.ui('click'); break;
+      case 'mute': this.save.settings.muted = !this.save.settings.muted; this.applySettings(); break;
+      case 'follow': this.audio.ui('click'); this.view.rig.follow(); break;
+      case 'alert': this.audio.ui('click'); this.view.rig.glideTo(action.x, action.z, FOCUS.zoom.side); break;
+      case 'freecam': this.audio.ui('click'); this.setFreeCamera(!this.freeCamera); break;
+      case 'freeze': if (this.freeCamera) { this.audio.ui('click'); this.held = !this.held; } break;
+      case 'recenter': if (this.freeCamera) { this.audio.ui('click'); this.view.rig.orbitReset(); } break;
+      case 'confirm':
+        if (this.pendingRow) this.placeRow(this.pendingRow);
+        else if (this.pendingTile) this.placeAt(this.pendingTile);
+        break;
+      case 'cancel': this.cancelTools(); break;
+      case 'setting': {
+        const previousQuality = this.save.settings.quality;
+        (this.save.settings as unknown as Record<string, unknown>)[action.key] = action.value;
+        this.applySettings();
+        if (action.key === 'quality' && previousQuality !== action.value) window.location.reload();
+        break;
+      }
+    }
+  }
+
+  private applySettings(): void {
+    const s = this.save.settings;
+    this.audio.setVolumes(s.sfx, s.music, s.muted);
+    this.view.rig.shakeScale = s.shake ? 1 : 0;
+    this.view.rig.autoEnabled = s.autoCamera;
+    this.view.setReducedMotion(!s.shake);
+    document.body.classList.toggle('reduced-motion', !s.shake);
+    this.ui.syncSettings(s);
+    writeSave(this.save);
+    // The menu backdrop follows the chosen mode.
+    if (this.screen === 'menu' && this.sim.mode !== s.mode) { this.sim = this.createAttractSim(); this.resetRunState(); }
+  }
+
+  /** Keys while looking around: camera only, so nothing is built or sold by accident. */
+  private freeCameraKey(code: string, event: KeyboardEvent): void {
+    if ((code === 'Space' || code === 'Enter') && event.target instanceof HTMLButtonElement) return;
+    const rig = this.view.rig;
+    if (code === 'Escape' || code === 'KeyC') this.dispatch({ type: 'freecam' });
+    else if (code === 'KeyP' || code === 'Space') this.dispatch({ type: 'freeze' });
+    else if (code === 'KeyR') this.dispatch({ type: 'recenter' });
+    else if (code === 'KeyF') this.dispatch({ type: 'speed' });
+    else if (code === 'KeyW') rig.orbitPan(0, 50);
+    else if (code === 'KeyS') rig.orbitPan(0, -50);
+    else if (code === 'KeyA') rig.orbitPan(50, 0);
+    else if (code === 'KeyD') rig.orbitPan(-50, 0);
+    else if (code === 'ArrowLeft') rig.orbitBy(30, 0);
+    else if (code === 'ArrowRight') rig.orbitBy(-30, 0);
+    else if (code === 'ArrowUp') rig.orbitBy(0, 24);
+    else if (code === 'ArrowDown') rig.orbitBy(0, -24);
+    else if (code === 'Equal' || code === 'NumpadAdd') rig.orbitZoom(1.15);
+    else if (code === 'Minus' || code === 'NumpadSubtract') rig.orbitZoom(1 / 1.15);
+    else return;
+    event.preventDefault();
+  }
+
+  private key(code: string, event: KeyboardEvent): void {
+    if (this.freeCamera) { this.freeCameraKey(code, event); return; }
+    if (this.screen === 'briefing') {
+      if (code === 'Enter' && !(event.target instanceof HTMLButtonElement)) this.dispatch({ type: 'deploy' });
+      else if (code === 'Escape') this.dispatch({ type: 'journey' });
+      return;
+    }
+    if (this.screen === 'closing') {
+      // Always skippable; a key held down from the result screen must not skip it in the same breath.
+      if (code === 'Escape' || (code === 'Enter' && !event.repeat && !(event.target instanceof HTMLButtonElement))) this.dispatch({ type: 'continue' });
+      return;
+    }
+    if (this.screen === 'journey') { if (code === 'Escape') this.dispatch({ type: 'menu' }); return; }
+    if (code === 'Escape' || code === 'KeyP') {
+      event.preventDefault();
+      if (this.screen === 'playing') { if (code === 'KeyP' || !this.cancelTools()) this.setScreen('paused'); }
+      else if (this.screen === 'paused') this.setScreen('playing');
+      else if (this.screen === 'settings' || this.screen === 'help') this.setScreen(this.returnScreen);
+      return;
+    }
+    if (this.screen !== 'playing') return;
+    // Let a focused button handle its own activation keys.
+    if ((code === 'Space' || code === 'Enter') && event.target instanceof HTMLButtonElement) return;
+    const digit = /^(?:Digit|Numpad)([1-6])$/.exec(code);
+    if (code === 'Digit7' || code === 'Numpad7') this.dispatch({ type: 'hire' });
+    else if (digit) this.chooseBuild(digit[1] === '6' ? 'wall' : TOWER_ORDER[Number(digit[1]) - 1]);
+    else if (code === 'KeyE') this.dispatch({ type: this.selectedId !== null || this.pickedId !== null ? 'repair' : 'repairAll' });
+    else if (code === 'KeyU') this.dispatch({ type: 'upgrade' });
+    else if (code === 'KeyX') this.dispatch({ type: 'sell' });
+    else if (code === 'KeyT') this.dispatch({ type: 'target' });
+    else if (code === 'KeyQ') this.dispatch({ type: 'strike' });
+    else if (code === 'KeyF') this.dispatch({ type: 'speed' });
+    else if (code === 'KeyC') this.dispatch({ type: 'freecam' });
+    else if (code === 'Space' || code === 'KeyN') { event.preventDefault(); this.dispatch({ type: 'wave' }); }
+    else if (code === 'KeyR') { if (this.siege) this.view.rig.follow(); else this.view.rig.resetView(); }
+    else if (code === 'KeyW' || code === 'ArrowUp') this.view.rig.panByPixels(0, 60);
+    else if (code === 'KeyS' || code === 'ArrowDown') this.view.rig.panByPixels(0, -60);
+    else if (code === 'KeyA' || code === 'ArrowLeft') this.view.rig.panByPixels(60, 0);
+    else if (code === 'KeyD' || code === 'ArrowRight') this.view.rig.panByPixels(-60, 0);
+  }
+
+  private react(event: SimEvent): void {
+    this.view.handle(event);
+    if (this.attract) return;
+    this.audio.handle(event);
+    // Leave free look so the outcome is seen with the HUD back.
+    if (event.type === 'end') this.setFreeCamera(false);
+    switch (event.type) {
+      case 'kill': {
+        if (this.freeCamera || event.reward <= 0) break;
+        // In a swarm the gains are shown summed, not one per bug.
+        if (this.siege) {
+          this.earned = { credits: this.earned.credits + event.reward, x: event.x, y: event.y, z: event.z, wait: this.earned.wait };
+          break;
+        }
+        const p = this.view.rig.project(event.x, event.y + 0.5, event.z);
+        this.ui.floater(p.x, p.y, `+${event.reward}`);
+        break;
+      }
+      case 'leak': {
+        if (this.freeCamera) break;
+        const p = this.view.rig.project(event.x, 1.4, event.z);
+        this.ui.floater(p.x, p.y, `−${event.damage} base`, 'loss');
+        this.ui.pulse('core');
+        // The siege base is bitten every second; the phone only buzzes when an attack begins.
+        if (!this.siege || this.quietSinceBite > 5) navigator.vibrate?.(60);
+        this.quietSinceBite = 0;
+        break;
+      }
+      case 'waveStart': {
+        const sides = [...new Set(this.sim.preview(event.wave - 1).flatMap((p) => (p.side ? [SIDE_NAMES[p.side]] : [])))];
+        const from = sides.length ? `From the ${sides.join(', ')}` : '';
+        const bonus = event.bonus ? `Early call +${event.bonus}` : '';
+        this.ui.banner(event.boss ? `${event.bossKind === 'ram' ? 'Ram' : 'Queen'} inbound` : `Wave ${event.wave}`, [from, bonus].filter(Boolean).join(' · '), event.boss ? 'danger' : 'info');
+        break;
+      }
+      case 'waveClear':
+        if (event.wave < this.sim.totalWaves) { this.ui.banner('Wave cleared', `+${event.bonus} credits`, 'good'); this.ui.pulse('credits'); }
+        break;
+      case 'bossPhase': this.ui.banner('Brood released', '', 'danger'); break;
+      case 'sell': if (event.tower.id === this.selectedId) this.selectedId = null; break;
+      case 'end': {
+        // A won phase earns its medal at once: pausing and leaving before the result appears must not lose it.
+        this.recordCampaignResult();
+        const key = this.siege ? `siege:${this.sim.difficulty}` as const : this.sim.difficulty;
+        const best = this.save.best[key] ?? 0;
+        if (!this.campaign && this.sim.score > best) { this.save.best[key] = this.sim.score; writeSave(this.save); }
+        this.cancelTools();
+        this.resultDelay = 1.6;
+        const title = this.siege ? (event.victory ? 'Outpost holds' : 'Base overrun') : (event.victory ? 'Nests sealed' : 'Base breached');
+        this.ui.banner(title, '', event.victory ? 'good' : 'danger');
+        break;
+      }
+    }
+  }
+
+  private drainEvents(): void {
+    if (!this.sim.events.length) return;
+    const events = this.sim.events.splice(0);
+    for (const event of events) this.react(event);
+  }
+
+  private update(dt: number): void {
+    this.frame += 1;
+    this.quietSinceBite += dt;
+    this.earned.wait -= dt;
+    if (this.earned.credits > 0 && this.earned.wait <= 0 && this.screen === 'playing' && !this.freeCamera) {
+      const p = this.view.rig.project(this.earned.x, this.earned.y + 0.5, this.earned.z);
+      this.ui.floater(p.x, p.y, `+${this.earned.credits}`);
+      this.earned.credits = 0;
+      this.earned.wait = 0.7;
+    }
+    if (this.layoutDirty) {
+      const root = document.documentElement;
+      const consoleEl = document.querySelector('#console')!.getBoundingClientRect();
+      const column = consoleEl.left > window.innerWidth / 2;
+      root.style.setProperty('--console-h', `${column ? 8 : Math.round(window.innerHeight - consoleEl.top)}px`);
+    }
+    // The inspector must not re-frame the board, so insets are only sampled without a selection.
+    const inspecting = this.selectedId !== null || this.pickedId !== null;
+    if (!inspecting) this.insets = this.ui.insets();
+    this.view.resize(this.insets, this.layoutDirty && this.screen === 'playing' && !inspecting && !this.freeCamera);
+    // A piece destroyed or sold while selected closes its panel.
+    if (this.pickedId !== null && !this.picked) this.pickedId = null;
+    if (this.selectedId !== null && !this.selected) this.selectedId = null;
+    this.layoutDirty = false;
+    this.updateCamera(dt);
+    if (this.frozen) { this.frameDt = 0; return; }
+    const live = this.screen === 'playing' || this.attract;
+    let effectDt = live || this.screen === 'victory' || this.screen === 'defeat' ? dt : 0;
+    if (this.held) effectDt = 0;
+    if (this.view.hitStop > 0) {
+      this.view.hitStop -= dt;
+      effectDt *= 0.12;
+    }
+    if (live) {
+      const speed = this.attract ? 1 : this.speed;
+      this.accumulator += effectDt * speed;
+      let steps = 0;
+      while (this.accumulator >= STEP && steps++ < 12) {
+        this.sim.step(STEP);
+        this.accumulator -= STEP;
+        this.drainEvents();
+      }
+      this.drainEvents();
+      if (this.accumulator >= STEP) this.accumulator = 0;
+      if (this.attract && (this.sim.over || this.sim.enemies.length === 0)) this.sim = this.createAttractSim();
+      effectDt *= speed;
+    }
+    if (this.sim.over && this.screen === 'playing') {
+      this.resultDelay -= dt;
+      if (this.resultDelay <= 0) this.setScreen(this.sim.phase === 'won' ? 'victory' : 'defeat');
+    }
+    this.frameDt = effectDt;
+    this.view.adapt(dt);
+    this.frameTimes.push(dt);
+    if (this.frameTimes.length > 120) this.frameTimes.shift();
+    this.audio.setIntensity(this.screen === 'playing' && this.sim.enemies.length ? (this.sim.enemies.some((e) => e.kind === 'leviathan') ? 2 : 1) : 0);
+  }
+
+  private render(): void {
+    const playing = this.screen === 'playing';
+    const run = this.row ?? this.pendingRow;
+    // While a run is drawn or pending, the single-tile cursor stays out of the way.
+    const tile = run ? null : this.pendingTile ?? this.hoverTile;
+    this.view.render(this.sim, {
+      tile: playing ? tile : null,
+      build: playing ? this.build : null,
+      selected: playing ? this.selected : null,
+      strike: playing && this.striking ? this.strikeAim : null,
+      row: playing ? run : null,
+      picked: playing ? this.picked : null,
+    }, this.frameDt);
+    const settings = this.save.settings;
+    this.ui.update({
+      sim: this.sim, screen: this.screen, build: this.build, selected: this.selected, striking: this.striking,
+      speed: this.speed, held: this.held, pendingTile: !!this.pendingTile && !!this.build, touch: this.touch,
+      picked: this.picked, pendingRow: this.build === 'wall' ? this.pendingRow : null,
+      best: this.save.best[settings.mode === 'siege' ? `siege:${settings.difficulty}` as const : settings.difficulty] ?? 0,
+      menuMode: settings.mode,
+      cameraManual: !!this.siege && this.view.rig.manual,
+      campaign: this.campaign ? { medal: medalFor(this.sim.lives, this.sim.maxLives, this.sim.phase === 'won'), hasNext: !!PHASES[this.campaign.phase.n]?.playable || !!endingOf(this.campaign.phase) } : null,
+    });
+    this.publishDiagnostics();
+  }
+
+  private publishDiagnostics(): void {
+    const info = this.view.renderer.info;
+    const sorted = [...this.frameTimes].sort((a, b) => a - b);
+    const siege = this.siege;
+    const diagnostics: NonNullable<Window['__THREE_GAME_DIAGNOSTICS__']> = {
+      frame: this.frame,
+      screen: this.screen,
+      mode: this.sim.mode,
+      // Listed only when read: a field full of walls would otherwise allocate every frame.
+      structures: [],
+      soldiers: siege?.squad.soldiers.map((s) => ({ x: s.x, z: s.z, hp: s.hp, stance: s.stance })) ?? [],
+      phase: this.sim.phase,
+      wave: this.sim.wave,
+      lives: this.sim.lives,
+      credits: this.sim.credits,
+      score: this.sim.score,
+      kills: this.sim.kills,
+      enemies: this.sim.enemies.length,
+      towers: this.sim.towers.map((t) => ({ kind: t.kind, level: t.level, col: t.col, row: t.row, mode: t.mode })),
+      strikeCooldown: this.sim.strikeCooldown,
+      speed: this.speed,
+      simTime: this.sim.time,
+      freeCamera: this.freeCamera,
+      look: this.view.lookId,
+      campaign: this.campaign?.phase.n ?? 0,
+      stageBuilds: this.view.stageBuilds,
+      fieldPath: this.view.fieldPath,
+      boss: this.view.bossInfo,
+      shakes: this.view.shakes,
+      field: this.view.fieldInfo,
+      camera: { mode: this.view.rig.manual ? 'manual' : 'auto', focus: this.focus.kind, zoom: this.view.rig.zoom, distance: this.view.rig.currentDistance, held: this.heldNow, decisions: this.decisions, elevation: this.view.rig.elevation },
+      quality: this.view.quality,
+      resolutionScale: this.view.resolutionScale,
+      frameMs: { median: (sorted[sorted.length >> 1] ?? 0) * 1000, p95: (sorted[Math.floor(sorted.length * 0.95)] ?? 0) * 1000 },
+      renderer: {
+        calls: info.render.calls, triangles: info.render.triangles,
+        geometries: info.memory.geometries, textures: info.memory.textures,
+      },
+      canvas: {
+        clientWidth: this.canvas.clientWidth, clientHeight: this.canvas.clientHeight,
+        width: this.canvas.width, height: this.canvas.height, dpr: this.view.renderer.getPixelRatio(),
+      },
+    };
+    Object.defineProperty(diagnostics, 'structures', {
+      enumerable: true,
+      get: () => siege?.structures.map((s) => ({ kind: s.kind, col: s.col, row: s.row, hp: s.hp, maxHp: s.maxHp })) ?? [],
+    });
+    window.__THREE_GAME_DIAGNOSTICS__ = diagnostics;
+  }
+
+  /** Deterministic hooks for visual tests, bot playtests and the canvas inspector. */
+  private installTestHooks(): void {
+    if (!import.meta.env.DEV) return;
+    window.__THREE_GAME_TEST_HOOKS__ = {
+      seed: (value: number) => { this.seed = value; },
+      setState: (name: string) => {
+        if (!(TEST_STATES as readonly string[]).includes(name)) throw new Error(`Unknown test state: ${name}`);
+        this.clearStage();
+        this.sim = name === 'menu' ? this.createAttractSim() : buildScenario(name as Exclude<(typeof TEST_STATES)[number], 'menu'>, this.save.settings.difficulty, this.seed);
+        this.resetRunState();
+        const screen: Screen = name === 'menu' ? 'menu' : name === 'victory' ? 'victory' : name === 'defeat' ? 'defeat' : name === 'paused' ? 'paused' : 'playing';
+        this.setScreen(screen);
+        if (name === 'tower-selected') this.selectedId = this.sim.towers.find((t) => t.kind === 'arc')?.id ?? null;
+        if (name === 'building') { this.build = 'rail'; this.pendingTile = { col: 11, row: 5 }; }
+        if (name.startsWith('siege')) this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
+        this.view.rig.snap();
+        // Let in-flight effects populate before freezing.
+        for (let i = 0; i < 20; i++) {
+          if (screen === 'playing' || screen === 'menu') this.sim.step(STEP);
+          this.drainEvents();
+          this.view.resize(this.ui.insets());
+          this.view.render(this.sim, { tile: this.pendingTile, build: this.build, selected: this.selected, strike: null }, STEP);
+        }
+        this.ui.clearBanner();
+        this.frameDt = 0;
+        this.render();
+        return { state: name };
+      },
+      /** Starts a stage of the campaign by id, as a run in progress (development builds only). */
+      startStage: (id: string, crowded = false) => {
+        if (id === 'canyon') {
+          this.seed += 1;
+          const lane = new Sim(this.save.settings.difficulty, this.seed, PHASE3);
+          this.campaign = null;
+          this.sim = lane;
+          this.resetRunState();
+          this.showPhase(PHASES[2], lane);
+          this.setScreen('playing');
+          this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
+          this.view.rig.snap();
+          this.ui.clearBanner();
+          this.frameDt = 0;
+          this.render();
+          return { state: id };
+        }
+        if (id !== 'salt') throw new Error(`Unknown stage: ${id}`);
+        this.seed += 1;
+        const sim = new SiegeSim(this.save.settings.difficulty, this.seed, PHASE2);
+        this.sim = crowded ? crowd(sim) : sim;
+        this.resetRunState();
+        this.showStage('siege', LOOKS.salt, sim.map);
+        this.setScreen('playing');
+        this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
+        this.view.rig.snap();
+        this.ui.clearBanner();
+        this.frameDt = 0;
+        this.render();
+        return { state: id };
+      },
+      /** Starts a one-wave lane stage with these waypoints (development builds only). */
+      startLaneStage: (waypoints: [number, number][]) => {
+        this.seed += 1;
+        const stage: LaneStage = { ...FREE_LANE_STAGE, id: 'test-lane', waypoints, waves: [[{ kind: 'skitter', count: 3, gap: 1, delay: 0, hpScale: 1 }]] };
+        const sim = new Sim(this.save.settings.difficulty, this.seed, stage);
+        this.campaign = null;
+        this.sim = sim;
+        this.resetRunState();
+        this.showStage('lane', LOOKS.aurora, sim.map);
+        this.setScreen('playing');
+        this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
+        this.view.rig.snap();
+        this.ui.clearBanner();
+        this.frameDt = 0;
+        this.render();
+      },
+      /** Puts a boss on the lane now: the Ram can be made ready to warn at once, and start on the last straight (development builds only). */
+      spawnBoss: (kind: 'leviathan' | 'ram', ready = false, at: 'start' | 'last' = 'start') => {
+        const sim = this.sim as Sim | SiegeSim;
+        if (sim.phase === 'ready') sim.phase = 'running';
+        const boss = sim.spawn(kind, 1);
+        if (kind === 'ram' && this.sim instanceof Sim) {
+          if (at === 'last') boss.dist = this.sim.map.bends().at(-1)!.distance + 0.05;
+          if (ready) boss.boss!.timer = RAM.interval;
+        }
+      },
+      /** Starts wave n of the stage on show now, skipping the ones before it (development builds only). */
+      jumpToWave: (n: number) => { this.sim.wave = n - 1; this.sim.callWave(); },
+      finishRun: (won: boolean, integrity = 1) => {
+        if (this.screen !== 'playing' || this.sim.over) return;
+        this.sim.lives = Math.max(won ? 1 : 0, Math.round(this.sim.maxLives * integrity));
+        (this.sim as unknown as { finish(victory: boolean): void }).finish(won);
+      },
+      setPausedForScreenshot: (paused: boolean) => { this.frozen = paused; if (paused) this.frameDt = 0; },
+      setReducedMotion: (enabled: boolean) => { this.view.setReducedMotion(enabled); this.view.rig.shakeScale = enabled ? 0 : 1; document.body.classList.toggle('reduced-motion', enabled); },
+      hideDebugUi: (hidden: boolean) => { document.querySelector<HTMLElement>('.lil-gui')?.style.setProperty('display', hidden ? 'none' : ''); },
+      /** Screen position of a board tile, so automated playtests can click through real input. */
+      tileToScreen: (col: number, row: number, keepCamera = false) => {
+        const map = this.siege ? siegeMap : lane;
+        const x = map.tileX(col), z = map.tileZ(row);
+        // Tests aim at far tiles the way a player would: take the camera and bring the tile into view first.
+        if (!keepCamera) this.view.rig.reveal(x, z);
+        return this.view.rig.project(x, 0.05, z);
+      },
+      /** Screen position of a point a metre above the tile, on the body of whatever stands there. */
+      /** Zooms the siege camera as a player's wheel would (it becomes manual). */
+      zoomCamera: (factor: number) => this.view.rig.zoomBy(factor),
+      bodyToScreen: (col: number, row: number) => this.view.rig.project(siegeMap.tileX(col), 1, siegeMap.tileZ(row)),
+      /** Advances the simulation quickly for long playtests; only moves time, never grants anything. */
+      fastForward: (seconds: number) => {
+        if (this.screen !== 'playing') return;
+        for (let i = 0; i < seconds / STEP && !this.sim.over; i++) { this.sim.step(STEP); this.sim.events.length > 40 ? this.sim.events.splice(0, 20) : undefined; this.drainEvents(); }
+      },
+    };
+  }
+
+  private async installDebug(): Promise<void> {
+    if (!import.meta.env.DEV) return;
+    const { default: GUI } = await import('lil-gui');
+    const gui = new GUI({ title: 'Starship debug' });
+    gui.domElement.style.top = '70px';
+    const actions = {
+      credits: () => { this.sim.credits += 1000; },
+      wave: () => { this.sim.callWave(); },
+      boss: () => { (this.sim as Sim | SiegeSim).spawn('leviathan', 1); },
+      heal: () => { this.sim.lives = this.sim.maxLives; },
+    };
+    gui.add(actions, 'credits').name('+1000 credits');
+    gui.add(actions, 'wave').name('call wave');
+    gui.add(actions, 'boss').name('spawn queen');
+    gui.add(actions, 'heal').name('restore core');
+    gui.add(this.view.renderer, 'toneMappingExposure', 0.5, 2, 0.01).name('exposure');
+    const stats = { fps: 0, calls: 0, triangles: 0 };
+    for (const key of ['fps', 'calls', 'triangles'] as const) gui.add(stats, key).listen().disable();
+    window.setInterval(() => {
+      const d = window.__THREE_GAME_DIAGNOSTICS__;
+      if (!d) return;
+      stats.fps = Math.round(1000 / Math.max(1, d.frameMs.median));
+      stats.calls = d.renderer.calls;
+      stats.triangles = d.renderer.triangles;
+    }, 500);
+  }
+
+  dispose(): void {
+    this.loop.stop();
+    this.abort.abort();
+    this.resizeObserver.disconnect();
+    this.input.dispose();
+    this.ui.dispose();
+    this.audio.dispose();
+    this.view.dispose();
+    window.__THREE_GAME_DIAGNOSTICS__ = undefined;
+    window.__THREE_GAME_TEST_HOOKS__ = undefined;
+  }
+}

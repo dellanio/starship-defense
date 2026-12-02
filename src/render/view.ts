@@ -1,0 +1,527 @@
+import * as THREE from 'three';
+import { ENEMIES, STRIKE, TOWERS, type TowerKind } from '../sim/config.ts';
+import * as lane from '../sim/map.ts';
+import type { CombatSim, SimEvent, Tower } from '../sim/combat.ts';
+import { WALL } from '../sim/siege/config.ts';
+import * as siegeMap from '../sim/siege/map.ts';
+import type { SiegeSim } from '../sim/siege/siege.ts';
+import { LANE_BOARD, LANE_CAMPAIGN_BOARD, SIEGE_BOARD } from './board.ts';
+import { SoldierView } from './soldiers.ts';
+import { Structures } from './structures.ts';
+import { createSeededRandom } from '../utils/random.ts';
+import type { Art } from './towerModels.ts';
+import { TacticalCamera, type Insets } from './camera.ts';
+import { Environment } from './environment.ts';
+import { FREE_LANE_MAP, type LaneMap } from '../sim/laneMap.ts';
+import { FREE_SIEGE_MAP, type SiegeMap } from '../sim/siege/siegeMap.ts';
+import { LOOKS, type Look } from './looks.ts';
+import { createMaterials, type Materials } from './kit.ts';
+import { PostPipeline, type Quality } from './post.ts';
+import { Units } from './units.ts';
+import { Vfx } from './vfx.ts';
+
+export interface Cursor {
+  /** Tile under the pointer or pending touch confirmation. */
+  tile: { col: number; row: number } | null;
+  build: TowerKind | 'wall' | null;
+  selected: Tower | null;
+  strike: { x: number; z: number } | null;
+  /** Siege: the wall run being drawn. */
+  row?: readonly { col: number; row: number }[] | null;
+  /** Siege: the wall piece picked for repair or sale. */
+  picked?: { col: number; row: number } | null;
+}
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly rig = new TacticalCamera();
+  private readonly scene = new THREE.Scene();
+  private readonly materials: Materials;
+  private readonly environment: Environment;
+  /** Built the first time the siege mode is shown. */
+  private siege: { environment: Environment; structures: Structures; soldiers: SoldierView } | null = null;
+  private mode: 'lane' | 'siege' = 'lane';
+  private look: Look = LOOKS.aurora;
+  /** The lane board in use: the campaign sees it lower than free play does. */
+  private laneBoard = LANE_BOARD;
+  /** A stage's own field (its look or its map differ from free play); null while the built-in fields are shown. */
+  private stage: { environment: Environment; layout: 'lane' | 'siege'; look: Look; map: LaneMap | SiegeMap } | null = null;
+  /** How many stage fields have been built: a stage already on show is not built again. */
+  stageBuilds = 0;
+  private hemi!: THREE.HemisphereLight;
+  private rim!: THREE.DirectionalLight;
+  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  private revision = -1;
+  private readonly rowGhost: THREE.InstancedMesh;
+  private readonly units: Units;
+  private readonly vfx: Vfx;
+  private readonly post: PostPipeline;
+  private readonly sun = new THREE.DirectionalLight(0xffd2a4, 3);
+  private readonly marker = new THREE.Group();
+  private readonly rangeRing: THREE.Mesh;
+  private readonly rangeMaterial: THREE.ShaderMaterial;
+  private readonly tileFrame: THREE.Mesh;
+  private readonly ghosts = new Map<TowerKind, THREE.Group>();
+  private readonly ghostMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
+  private envTarget: THREE.WebGLRenderTarget | null = null;
+  private time = 0;
+  private danger = 0;
+  /** When the siege base was last bitten, so a long attack warns once instead of throbbing. */
+  private bittenAt = -Infinity;
+  private portalPulse = 0;
+  private width = 0;
+  private height = 0;
+  private dpr = 1;
+  hitStop = 0;
+  reducedMotion = false;
+  /** Camera shakes applied so far, for the diagnostics. */
+  shakes = 0;
+  private stripAmount = 0;
+  private stripFrom = 0;
+  private stripTo = 0;
+  private readonly boss = { on: false, phase: '', strip: 0, charges: 0 };
+  /** Dynamic resolution: lowered when frames run long, restored when there is headroom. */
+  resolutionScale = 1;
+  private slowTime = 0;
+  private fastTime = 0;
+  private frameAverage = 16;
+
+  constructor(private readonly canvas: HTMLCanvasElement, readonly quality: Quality, private readonly art: Art) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.22;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.info.autoReset = false;
+
+    const rng = createSeededRandom(7);
+    this.materials = createMaterials(rng);
+    this.environment = new Environment(this.materials, rng, quality === 'low');
+    // Low tier: enemies rely on contact blobs and the shadow map only re-renders when the board changes.
+    this.units = new Units(this.materials, art.bugs, art.towers, quality === 'high');
+    // Upload the shared textures while the loading screen is still up, not on first sight.
+    for (const maps of [art.towers.maps, art.bugs.mite.maps!]) for (const map of Object.values(maps)) this.renderer.initTexture(map);
+    if (quality === 'low') this.renderer.shadowMap.autoUpdate = false;
+    this.vfx = new Vfx(createSeededRandom(99), {
+      shake: (a) => { if (!this.reducedMotion) { this.shakes += 1; this.rig.addShake(a); } },
+      shockwave: (p, s) => this.post.shockwave(p, s),
+      flash: (c, a) => { if (!this.reducedMotion) this.post.flash(c, a); },
+      hitStop: (s) => { if (!this.reducedMotion) this.hitStop = Math.max(this.hitStop, s); },
+    }, quality === 'low');
+    this.vfx.setPortal(this.environment.portalPosition);
+    this.scene.add(this.environment.group, this.units.group, this.vfx.group);
+    this.scene.background = this.environment.bakeBackdrop(this.renderer);
+    // Distance haze: the desert fades into the same dust that fills the horizon.
+    this.scene.fog = new THREE.Fog(new THREE.Color(...LOOKS.aurora.fog.color), 30, 74);
+    this.createLights();
+    this.createEnvironmentMap();
+    this.post = new PostPipeline(this.renderer, this.scene, this.rig.camera, quality);
+
+    this.rangeMaterial = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false,
+      uniforms: { uColor: { value: new THREE.Color() }, uTime: { value: 0 }, uRadius: { value: 1 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor; uniform float uTime; uniform float uRadius; varying vec2 vUv;
+        void main() {
+          float r = length(vUv); if (r > 1.0) discard;
+          float edge = smoothstep(1.0 - 0.06 / uRadius, 1.0 - 0.025 / uRadius, r);
+          float dash = step(0.35, fract(atan(vUv.y, vUv.x + 1e-5) * uRadius * 2.2 - uTime * 0.6));
+          float inner = smoothstep(0.4, 1.0, r) * 0.13 + 0.035;
+          gl_FragColor = vec4(uColor, max(edge * (0.45 + dash * 0.5), inner));
+        }`,
+    });
+    this.rangeRing = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), this.rangeMaterial);
+    this.rangeRing.renderOrder = 8;
+    const frame = new THREE.RingGeometry(0.6, 0.68, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);
+    this.tileFrame = new THREE.Mesh(frame, new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }));
+    this.tileFrame.renderOrder = 9;
+    this.marker.add(this.rangeRing, this.tileFrame);
+    this.scene.add(this.marker);
+    this.rowGhost = new THREE.InstancedMesh(new THREE.BoxGeometry(0.88, 0.5, 0.88).translate(0, 0.25, 0),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }), 30);
+    this.rowGhost.setColorAt(0, new THREE.Color());
+    this.rowGhost.count = 0;
+    this.rowGhost.frustumCulled = false;
+    this.scene.add(this.rowGhost);
+  }
+
+  /** Swaps scenery, framing and light rig to the field of this mode. */
+  private setMode(mode: 'lane' | 'siege'): void {
+    if (mode === 'siege' && !this.siege) {
+      const environment = new Environment(this.materials, createSeededRandom(11), this.quality === 'low', 'siege');
+      const structures = new Structures(this.materials, this.art.base);
+      // Moving shadows only where the shadow map is redrawn every frame.
+      const soldiers = new SoldierView(this.art.soldier.parts, this.art.soldier.maps, this.quality === 'high');
+      this.scene.add(environment.group, structures.group, soldiers.group);
+      this.siege = { environment, structures, soldiers };
+    }
+    this.mode = mode;
+    const siege = mode === 'siege';
+    this.environment.group.visible = !siege && !this.stage;
+    if (this.siege) { this.siege.environment.group.visible = siege && !this.stage; this.siege.structures.group.visible = siege; this.siege.soldiers.group.visible = siege; }
+    if (this.stage) this.stage.environment.group.visible = this.stage.layout === mode;
+    this.vfx.setPortal(siege ? null : (this.stage?.environment ?? this.environment).portalPosition);
+    const cam = this.sun.shadow.camera;
+    cam.left = siege ? -16 : -12; cam.right = siege ? 16 : 12; cam.top = siege ? 13 : 9; cam.bottom = siege ? -13 : -9;
+    cam.far = siege ? 48 : 34;
+    this.sun.position.set(...this.look.lights.key.pos).multiplyScalar(siege ? 1.35 : 1);
+    cam.updateProjectionMatrix();
+    this.rig.setBoard(siege ? SIEGE_BOARD : this.laneBoard);
+    if (this.width) this.frame();
+    this.occupancyDirty = true;
+    this.revision = -1;
+    this.shadowRefresh = 1;
+  }
+
+  private frame(): void {
+    this.rig.setViewport(this.width, this.height, this.insets);
+    // The siege camera stands farther back, so the haze starts farther out.
+    const near = this.mode === 'siege' ? Math.max(30, this.rig.framingDistance * this.look.fog.nearScale) : 30;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = near;
+    fog.far = near + 44;
+  }
+
+  private createLights(): void {
+    // Night sky above, warm bounce off the sand below, a low warm key and a cold moon rim.
+    // Small screens get more fill: dark gun metal must still stand off the plates.
+    const phone = this.quality === 'low';
+    this.hemi = new THREE.HemisphereLight(0x9aa8d8, 0x8a5a36, phone ? 1.9 : 1.15);
+    this.scene.add(this.hemi);
+    this.sun.position.set(-8, 11, 7);
+    if (phone) this.sun.intensity = 3.7;
+    this.sun.castShadow = true;
+    const size = this.quality === 'high' ? 2048 : 1024;
+    this.sun.shadow.mapSize.set(size, size);
+    const cam = this.sun.shadow.camera;
+    cam.left = -12; cam.right = 12; cam.top = 9; cam.bottom = -9; cam.near = 4; cam.far = 34;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.025;
+    this.scene.add(this.sun);
+    this.rim = new THREE.DirectionalLight(0x7f9dff, 1.5);
+    this.rim.position.set(7, 5, -10);
+    this.scene.add(this.rim);
+  }
+
+  /** The scenery of the stage on show: haze, the three lights and the exposure. */
+  private applyLook(look: Look): void {
+    this.look = look;
+    const phone = this.quality === 'low';
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.setRGB(...look.fog.color);
+    this.renderer.toneMappingExposure = look.exposure;
+    this.hemi.color.setHex(look.lights.hemiSky);
+    this.hemi.groundColor.setHex(look.lights.hemiGround);
+    this.hemi.intensity = look.lights.hemi[phone ? 1 : 0];
+    this.sun.color.setHex(look.lights.key.color);
+    this.sun.intensity = look.lights.key.intensity[phone ? 1 : 0];
+    this.sun.position.set(...look.lights.key.pos).multiplyScalar(this.mode === 'siege' ? 1.35 : 1);
+    this.rim.color.setHex(look.lights.rim.color);
+    this.rim.intensity = look.lights.rim.intensity;
+    this.rim.position.set(...look.lights.rim.pos);
+    this.shadowRefresh = 1;
+  }
+
+  get lookId(): string { return this.look.id; }
+
+  /** The Ram's phase and what is drawn for it, or null while there is none. */
+  get bossInfo(): { phase: string; strip: number; charges: number } | null {
+    return this.boss.on ? { phase: this.boss.phase, strip: this.boss.strip, charges: this.boss.charges } : null;
+  }
+
+  /** Length of the lane route the field on show draws (0 for a siege field). */
+  get fieldPath(): number {
+    return (this.stage?.environment ?? (this.mode === 'siege' && this.siege ? this.siege.environment : this.environment)).drawnPath;
+  }
+
+  /** What the field on show holds: burrows, rock outcrops and the landmark. */
+  get fieldInfo(): { burrows: number; rocks: number; landmark: string } {
+    return (this.stage?.environment ?? (this.mode === 'siege' && this.siege ? this.siege.environment : this.environment)).info;
+  }
+
+  /**
+   * Shows the scenery of a stage. The built-in field is used while the look is `aurora` and the map is the free-play
+   * one; otherwise the stage gets a field of its own, built once and thrown away when another stage is shown.
+   */
+  applyStage(layout: 'lane' | 'siege', look: Look, map: LaneMap | SiegeMap, low = false): void {
+    this.laneBoard = low ? LANE_CAMPAIGN_BOARD : LANE_BOARD;
+    const builtIn = look === LOOKS.aurora && (map === FREE_LANE_MAP || map === FREE_SIEGE_MAP);
+    const same = !!this.stage && this.stage.layout === layout && this.stage.look === look && this.stage.map === map;
+    if (this.stage && (builtIn || !same)) {
+      this.scene.remove(this.stage.environment.group);
+      this.stage.environment.dispose();
+      this.stage = null;
+    }
+    if (!builtIn && !this.stage) {
+      const environment = new Environment(this.materials, createSeededRandom(layout === 'lane' ? 7 : 11), this.quality === 'low', layout, look, map);
+      this.scene.add(environment.group);
+      this.stage = { environment, layout, look, map };
+      this.stageBuilds += 1;
+    }
+    this.applyLook(look);
+    this.scene.background = (this.stage?.environment ?? this.environment).bakeBackdrop(this.renderer);
+    if (this.width) this.frame();
+    this.setMode(this.mode);
+  }
+
+  /** Back to the built-in night desert of free play. */
+  clearStage(): void {
+    if (!this.stage && this.look === LOOKS.aurora && this.laneBoard === LANE_BOARD) return;
+    this.applyStage(this.mode, LOOKS.aurora, this.mode === 'lane' ? FREE_LANE_MAP : FREE_SIEGE_MAP);
+  }
+
+  /** Studio-style IBL made from emissive softboxes, so metals have something to reflect. */
+  private createEnvironmentMap(): void {
+    this.envTarget?.dispose();
+    const room = new THREE.Scene();
+    room.background = new THREE.Color(0x140e0c);
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    const panel = (color: number, intensity: number, x: number, y: number, z: number, w: number, h: number) => {
+      const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.scale.set(w, h, 1);
+      mesh.lookAt(0, 0, 0);
+      room.add(mesh);
+    };
+    panel(0xb9c8f0, 2.4, 0, 9, 1, 9, 5);
+    panel(0xff9a4c, 2.2, 10, 2, -3, 3, 7);
+    panel(0x6684ff, 1.2, -10, 1, -2, 3, 5);
+    panel(0xffd9a8, 2.4, -6, 5, 8, 5, 3);
+    panel(0x6b3a1c, 1.1, 0, -8, 0, 14, 14);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envTarget = pmrem.fromScene(room, 0.04);
+    this.scene.environment = this.envTarget.texture;
+    this.scene.environmentIntensity = 0.85;
+    pmrem.dispose();
+    geometry.dispose();
+    room.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose());
+  }
+
+  resize(insets: Insets, force = false): void {
+    this.insets = insets;
+    const width = Math.max(1, this.canvas.clientWidth), height = Math.max(1, this.canvas.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 1.75 : 1.5) * this.resolutionScale;
+    if (!force && width === this.width && height === this.height && dpr === this.dpr) return;
+    this.width = width; this.height = height; this.dpr = dpr;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(width, height, false);
+    this.post.setSize(width, height, dpr);
+    this.frame();
+  }
+
+  /** Re-renders GPU-only content (baked sky and reflections) after a lost WebGL context. */
+  restore(): void {
+    this.scene.background = (this.stage?.environment ?? this.environment).bakeBackdrop(this.renderer);
+    this.createEnvironmentMap();
+    this.shadowRefresh = 1;
+  }
+
+  /** Call once per live frame with the real frame time in seconds. */
+  adapt(dt: number): void {
+    this.frameAverage += (Math.min(dt * 1000, 60) - this.frameAverage) * 0.05;
+    this.slowTime = this.frameAverage > 20.5 ? this.slowTime + dt : 0;
+    this.fastTime = this.frameAverage < 14 ? this.fastTime + dt : 0;
+    if (this.slowTime > 1.5 && this.resolutionScale > 0.66) { this.resolutionScale = Math.max(0.65, this.resolutionScale - 0.1); this.slowTime = 0; }
+    if (this.fastTime > 6 && this.resolutionScale < 1) { this.resolutionScale = Math.min(1, this.resolutionScale + 0.1); this.fastTime = 0; }
+  }
+
+  handle(event: SimEvent): void {
+    this.vfx.handle(event);
+    if (event.type === 'spawn') this.portalPulse = 1;
+    if (event.type === 'leak') {
+      if (this.mode === 'lane') this.danger = 1;
+      else {
+        if (this.time - this.bittenAt > 5) this.danger = 0.8;
+        this.bittenAt = this.time;
+      }
+    }
+    if (event.type === 'place' || event.type === 'sell') this.occupancyDirty = true;
+    const built = event.type === 'place' || event.type === 'sell' || event.type === 'upgrade';
+    if (built || (event.type === 'wall' && event.op !== 'hit')) this.shadowRefresh = 0.7;
+  }
+
+  private occupancyDirty = true;
+  private shadowRefresh = 1;
+
+  /** Translucent blocks along the wall run: amber where it will be built, red where it will not. */
+  private updateRow(sim: CombatSim, cursor: Cursor): void {
+    let count = 0;
+    if (sim.mode === 'siege' && cursor.build === 'wall') {
+      const tiles = cursor.row?.length ? cursor.row : cursor.tile ? [cursor.tile] : [];
+      let funds = Math.floor(sim.credits / WALL.cost);
+      const m = new THREE.Matrix4(), color = new THREE.Color();
+      for (const t of tiles.slice(0, 30)) {
+        const ok = funds > 0 && sim.canBuild(t.col, t.row);
+        if (ok) funds--;
+        this.rowGhost.setMatrixAt(count, m.makeTranslation(siegeMap.tileX(t.col), 0, siegeMap.tileZ(t.row)));
+        this.rowGhost.setColorAt(count++, color.setHex(ok ? 0xffc457 : 0xff3355));
+      }
+    }
+    this.rowGhost.count = count;
+    this.rowGhost.visible = count > 0;
+    this.rowGhost.instanceMatrix.needsUpdate = true;
+    this.rowGhost.instanceColor!.needsUpdate = true;
+  }
+
+  private updateCursor(sim: CombatSim, cursor: Cursor): void {
+    for (const ghost of this.ghosts.values()) ghost.visible = false;
+    this.marker.visible = false;
+    this.updateRow(sim, cursor);
+    const { tileX, tileZ } = sim.mode === 'siege' ? siegeMap : lane;
+    let x = 0, z = 0, radius = 0, color = 0xffffff, showFrame = false;
+    if (cursor.strike) {
+      x = cursor.strike.x; z = cursor.strike.z; radius = STRIKE.radius; color = 0xffa63d;
+    } else if (cursor.build && cursor.build !== 'wall' && cursor.tile) {
+      const { col, row } = cursor.tile;
+      const spec = TOWERS[cursor.build];
+      const valid = sim.canBuild(col, row);
+      const affordable = sim.credits >= spec.levels[0].cost;
+      x = tileX(col); z = tileZ(row);
+      color = valid && affordable ? spec.color : 0xff3355;
+      radius = valid ? spec.levels[0].range : 0;
+      showFrame = true;
+      if (valid) {
+        let ghost = this.ghosts.get(cursor.build);
+        if (!ghost) {
+          ghost = this.units.buildGhost(cursor.build, this.ghostMaterial);
+          this.ghosts.set(cursor.build, ghost);
+          this.scene.add(ghost);
+        }
+        ghost.visible = true;
+        ghost.position.set(x, 0.04, z);
+        this.ghostMaterial.color.setHex(color);
+      }
+    } else if (cursor.selected) {
+      x = cursor.selected.x; z = cursor.selected.z;
+      radius = sim.stats(cursor.selected).range;
+      color = TOWERS[cursor.selected.kind].color;
+      showFrame = true;
+    } else if (cursor.picked) {
+      x = tileX(cursor.picked.col); z = tileZ(cursor.picked.row);
+      showFrame = true;
+      color = 0xffc457;
+    } else if (cursor.tile && cursor.build !== 'wall') {
+      if (!sim.canBuild(cursor.tile.col, cursor.tile.row)) return;
+      x = tileX(cursor.tile.col); z = tileZ(cursor.tile.row);
+      showFrame = true;
+      color = 0xe6e2a6;
+    } else return;
+    this.marker.visible = true;
+    this.marker.position.set(x, 0.09, z);
+    this.rangeRing.visible = radius > 0;
+    this.rangeRing.scale.setScalar(radius || 1);
+    this.rangeMaterial.uniforms.uRadius.value = radius || 1;
+    this.rangeMaterial.uniforms.uColor.value.setHex(color);
+    this.tileFrame.visible = showFrame;
+    this.tileFrame.scale.setScalar(1 + Math.sin(this.time * 5) * 0.03);
+    (this.tileFrame.material as THREE.MeshBasicMaterial).color.setHex(color);
+  }
+
+  /** @param dt effect time step; 0 freezes all animation for screenshots. */
+  render(sim: CombatSim, cursor: Cursor, dt: number, extraTower: Tower | null = null): void {
+    if (sim.mode !== this.mode) this.setMode(sim.mode);
+    this.time += dt;
+    this.danger = Math.max(0, this.danger - dt * 1.4);
+    this.portalPulse = Math.max(0, this.portalPulse - dt * 2);
+    const lowLives = sim.lives > 0 && sim.lives <= sim.maxLives * 0.3 && !sim.over ? 0.25 + Math.sin(this.time * 4) * 0.1 : 0;
+    const danger = Math.max(this.danger, sim.phase === 'lost' ? 0.55 : lowLives);
+    const field = this.stage?.environment ?? (this.mode === 'siege' ? this.siege!.environment : this.environment);
+    const siegeSim = sim.mode === 'siege' ? sim as SiegeSim : null;
+    if (this.occupancyDirty || (siegeSim && siegeSim.revision !== this.revision)) {
+      const taken = siegeSim ? siegeSim.structures : sim.towers;
+      field.setOccupied(new Set(taken.map((t) => `${t.col},${t.row}`)));
+      if (siegeSim && siegeSim.revision !== this.revision) { this.revision = siegeSim.revision; this.shadowRefresh = Math.max(this.shadowRefresh, 0.2); }
+      this.occupancyDirty = false;
+    }
+    field.update(this.time, danger, this.portalPulse);
+    // The Ram's warning: the stretch it is about to run glows on the lane until it has run it.
+    const ram = sim.mode === 'lane' ? sim.enemies.find((e) => e.boss) : undefined;
+    const warning = !!ram && (ram.boss!.phase === 'warn' || ram.boss!.phase === 'charge');
+    if (warning) {
+      this.stripFrom = ram!.boss!.from;
+      this.stripTo = ram!.boss!.to;
+      this.stripAmount = Math.max(this.stripAmount, 0.15);
+    }
+    this.stripAmount += ((warning ? 1 : 0) - this.stripAmount) * Math.min(1, dt * (warning ? 8 : 14));
+    if (!warning && this.stripAmount < 0.01) this.stripAmount = 0;
+    field.setBossStrip(this.stripFrom, this.stripTo, this.stripAmount, !this.reducedMotion);
+    this.boss.on = !!ram;
+    if (ram) { this.boss.phase = ram.boss!.phase; this.boss.charges = ram.boss!.charges; this.boss.strip = field.bossStripLit; }
+    if (siegeSim) {
+      this.siege!.structures.update(siegeSim, this.time, danger);
+      this.siege!.soldiers.update(siegeSim, this.time, this.rig.camera.position, this.quality === 'high' ? 9 : 6);
+    }
+    this.units.update(sim, this.time, extraTower, this.rig.camera.position);
+    this.rig.update(dt, this.time);
+    if (this.mode === 'siege') {
+      // The haze follows the distance the camera has now, so zooming out does not wash the picture out
+      // and zooming in does not darken it.
+      const fog = this.scene.fog as THREE.Fog;
+      fog.near = Math.max(30, this.rig.currentDistance * this.look.fog.nearScale);
+      fog.far = fog.near + 44;
+    }
+    this.vfx.update(dt, this.rig.camera, sim.projectiles);
+    this.rangeMaterial.uniforms.uTime.value = this.time;
+    this.updateCursor(sim, cursor);
+    if (this.shadowRefresh > 0) {
+      this.shadowRefresh -= Math.max(dt, 1 / 60);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.renderer.info.reset();
+    this.post.render(dt, this.rig.camera, danger * 0.6, !this.reducedMotion);
+  }
+
+  enemyScreenPosition(kind: keyof typeof ENEMIES, x: number, z: number): { x: number; y: number } {
+    return this.rig.project(x, ENEMIES[kind].hover, z);
+  }
+
+  reset(): void {
+    this.vfx.clear();
+    this.siege?.soldiers.reset();
+    this.post.clear();
+    this.danger = 0;
+    this.bittenAt = -Infinity;
+    this.hitStop = 0;
+    this.occupancyDirty = true;
+    this.shadowRefresh = 1;
+  }
+
+  /** Free look: the camera orbits and enemy health bars step out of the picture. */
+  setFreeLook(on: boolean): void {
+    if (on) this.rig.startFreeLook(); else this.rig.endFreeLook();
+    this.units.setBarsVisible(!on);
+    this.siege?.structures.setBarsVisible(!on);
+    this.siege?.soldiers.setBarsVisible(!on);
+  }
+
+  setReducedMotion(on: boolean): void {
+    this.reducedMotion = on;
+    this.vfx.reducedMotion = on;
+  }
+
+  dispose(): void {
+    this.environment.dispose();
+    this.siege?.environment.dispose();
+    this.stage?.environment.dispose();
+    this.siege?.structures.dispose();
+    this.siege?.soldiers.dispose();
+    this.rowGhost.geometry.dispose();
+    (this.rowGhost.material as THREE.Material).dispose();
+    this.units.dispose();
+    this.vfx.dispose();
+    this.post.dispose();
+    this.rangeRing.geometry.dispose();
+    this.rangeMaterial.dispose();
+    this.tileFrame.geometry.dispose();
+    (this.tileFrame.material as THREE.Material).dispose();
+    this.ghostMaterial.dispose();
+    this.materials.hull.dispose();
+    this.materials.glow.dispose();
+    this.materials.textures.forEach((t) => t.dispose());
+    this.envTarget?.dispose();
+    this.renderer.dispose();
+  }
+}

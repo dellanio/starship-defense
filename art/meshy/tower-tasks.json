@@ -1,0 +1,18 @@
+{
+ "project": "C:\\Users\\della\\AppData\\Local\\Claude-Data\\claude_pzs8sxrjxfjjc\\scratch-workspaces\\fbb31ccc-a8f2-4545-8d37-7abc3a51102f\\9104542b-434e-463c-b828-6aa46047ea4d\\scratch-2026-11-28-0f4835\\aegis-line\\art\\meshy\\meshy_output\\20261130_113854_towers_01a22ce4",
+ "images": {
+  "sentinel": "01a22ce4-eb2a-7555-b3f9-2851ebd30020",
+  "cryo": "01a22ce5-0ca7-73c9-b10f-a15149a0625e",
+  "artillery": "01a22ce5-2010-746f-bc9d-542834199876",
+  "plasma": "01a22ce5-33a7-727f-919d-43b41a03c07b",
+  "emp": "01a22ce5-4700-7348-b665-86545553278b",
+  "ricochet": "01a22d17-3803-7329-841f-0f8b27c4c7d0"
+ },
+ "models": {
+  "sentinel": "01a22ce6-8aa8-7335-94b4-a4c63ae291e2",
+  "cryo": "01a22ce6-a2ae-70ee-a315-9fa7d3c9ef77",
+  "artillery": "01a22ce6-b8be-75e1-aea3-661d6b74debd",
+  "plasma": "01a22ce6-d25e-737c-9130-907c5131cf53",
+  "ricochet": "01a22d18-5671-750e-85f6-b58c6212f6ca"
+ }
+}

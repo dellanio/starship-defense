@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.superpowers/
+artifacts/*
+!artifacts/game-progress.md

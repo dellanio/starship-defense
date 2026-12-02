@@ -1,0 +1,706 @@
+import * as THREE from 'three';
+import { ENEMIES, TOWERS } from '../sim/config.ts';
+import { muzzleHeight, muzzleReach, type Projectile, type SimEvent, type Tower } from '../sim/sim.ts';
+import { createOrdnance, Rounds, type Ordnance } from './ballistics.ts';
+
+const TAU = Math.PI * 2;
+
+/**
+ * GPU-simulated particle ring buffer. CPU only writes spawn data.
+ * Soft ground contact is analytic (the deck is flat at y=0), so no depth pre-pass is needed.
+ */
+class Particles {
+  readonly mesh: THREE.Mesh;
+  private readonly start: THREE.InstancedBufferAttribute;
+  private readonly velocity: THREE.InstancedBufferAttribute;
+  private readonly color: THREE.InstancedBufferAttribute;
+  private readonly shape: THREE.InstancedBufferAttribute;
+  private cursor = 0;
+  private dirtyFrom = -1;
+  private dirtyCount = 0;
+  private readonly uniforms = { uTime: { value: 0 } };
+
+  constructor(private readonly capacity: number, additive: boolean) {
+    const geometry = new THREE.InstancedBufferGeometry();
+    const quad = new THREE.PlaneGeometry(1, 1);
+    geometry.index = quad.index;
+    geometry.setAttribute('position', quad.attributes.position);
+    geometry.setAttribute('uv', quad.attributes.uv);
+    const attr = (size: number, name: string) => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size);
+      a.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute(name, a);
+      return a;
+    };
+    this.start = attr(4, 'aStart'); // xyz, birth
+    this.velocity = attr(4, 'aVelocity'); // xyz, life
+    this.color = attr(4, 'aColor'); // rgb, gravity
+    this.shape = attr(4, 'aShape'); // size0, size1, stretch, drag
+    geometry.instanceCount = capacity;
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: this.uniforms,
+      defines: additive ? {} : { SMOKE: 1 },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        attribute vec4 aStart; attribute vec4 aVelocity; attribute vec4 aColor; attribute vec4 aShape;
+        varying vec2 vUv; varying vec3 vColor; varying float vLife; varying float vHeight; varying float vSeed;
+        void main() {
+          float age = uTime - aStart.w;
+          float life = age / max(aVelocity.w, 0.001);
+          if (age < 0.0 || life >= 1.0 || aVelocity.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          float drag = max(aShape.w, 0.001);
+          float travel = (1.0 - exp(-drag * age)) / drag;
+          vec3 p = aStart.xyz + aVelocity.xyz * travel;
+          p.y -= 0.5 * aColor.w * age * age;
+          if (aColor.w > 0.0) p.y = max(p.y, 0.05);
+          vec3 vel = aVelocity.xyz * exp(-drag * age); vel.y -= aColor.w * age;
+          float size = mix(aShape.x, aShape.y, 1.0 - (1.0 - life) * (1.0 - life));
+          vec4 mv = viewMatrix * vec4(p, 1.0);
+          vec2 corner = position.xy * size;
+          if (aShape.z > 0.0) {
+            vec3 viewVel = mat3(viewMatrix) * vel;
+            vec2 dir = normalize(viewVel.xy + vec2(1e-5));
+            float len = 1.0 + length(viewVel.xy) * aShape.z;
+            corner = dir * position.x * size * len + vec2(-dir.y, dir.x) * position.y * size * 0.35;
+          } else {
+            float spin = aStart.w * 13.0 + age * 0.7;
+            corner = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * corner;
+          }
+          mv.xy += corner;
+          vUv = uv * 2.0 - 1.0; vColor = aColor.rgb; vLife = life; vSeed = fract(aStart.w * 7.31);
+          vHeight = p.y + (viewMatrix[1].x * corner.x + viewMatrix[1].y * corner.y);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv; varying vec3 vColor; varying float vLife; varying float vHeight; varying float vSeed;
+        void main() {
+          float r = length(vUv);
+          if (r > 1.0) discard;
+          float ground = smoothstep(-0.02, 0.16, vHeight);
+        #ifdef SMOKE
+          float lobes = 0.74 + 0.26 * sin(atan(vUv.y, vUv.x + 1e-5) * 5.0 + vSeed * 20.0 + r * 4.0);
+          float alpha = (1.0 - smoothstep(0.25, lobes, r)) * smoothstep(0.0, 0.18, vLife) * (1.0 - vLife) * 0.62;
+          gl_FragColor = vec4(vColor, alpha * ground);
+        #else
+          float core = pow(max(0.0001, 1.0 - r), 2.2);
+          float fade = (1.0 - vLife) * (1.0 - vLife);
+          gl_FragColor = vec4(vColor * (core * fade + pow(max(0.0001, 1.0 - r), 7.0) * fade) * ground, 1.0);
+        #endif
+        }`,
+    });
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = additive ? 12 : 11;
+    this.velocity.array.fill(0);
+  }
+
+  emit(time: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number,
+    color: THREE.Color, intensity: number, size0: number, size1: number, gravity = 0, stretch = 0, drag = 1.5): void {
+    const i = this.cursor;
+    this.cursor = (this.cursor + 1) % this.capacity;
+    this.start.setXYZW(i, x, y, z, time);
+    this.velocity.setXYZW(i, vx, vy, vz, life);
+    this.color.setXYZW(i, color.r * intensity, color.g * intensity, color.b * intensity, gravity);
+    this.shape.setXYZW(i, size0, size1, stretch, drag);
+    if (this.dirtyFrom < 0) this.dirtyFrom = i;
+    this.dirtyCount++;
+  }
+
+  update(time: number): void {
+    this.uniforms.uTime.value = time;
+    if (this.dirtyFrom < 0) return;
+    const wraps = this.dirtyFrom + this.dirtyCount > this.capacity;
+    for (const a of [this.start, this.velocity, this.color, this.shape]) {
+      a.clearUpdateRanges();
+      if (!wraps) a.addUpdateRange(this.dirtyFrom * 4, this.dirtyCount * 4);
+      a.needsUpdate = true;
+    }
+    this.dirtyFrom = -1;
+    this.dirtyCount = 0;
+  }
+
+  clear(): void {
+    this.velocity.array.fill(0);
+    this.velocity.clearUpdateRanges();
+    this.velocity.needsUpdate = true;
+  }
+}
+
+type DecalStyle = 'wave' | 'frost' | 'scorch' | 'reticle';
+const STYLE_INDEX: Record<DecalStyle, number> = { wave: 0, frost: 1, scorch: 2, reticle: 3 };
+
+interface Decal { mesh: THREE.Mesh; material: THREE.ShaderMaterial; age: number; life: number; from: number; to: number }
+
+/** Flat ground effects: shockwaves, frost, scorch marks and strike reticles. */
+class Decals {
+  readonly group = new THREE.Group();
+  private readonly pool: Decal[] = [];
+  private readonly geometry = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+
+  constructor(count: number) {
+    for (let i = 0; i < count; i++) {
+      const material = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { uColor: { value: new THREE.Color() }, uT: { value: 0 }, uStyle: { value: 0 }, uSeed: { value: i * 1.7 } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor; uniform float uT; uniform int uStyle; uniform float uSeed; varying vec2 vUv;
+          float band(float x, float c, float w) { return 1.0 - smoothstep(0.0, w, abs(x - c)); }
+          void main() {
+            float r = length(vUv); if (r > 1.0) discard;
+            float a = atan(vUv.y, vUv.x + 1e-5);
+            float fade = 1.0 - uT;
+            float v = 0.0;
+            if (uStyle == 0) {
+              v = (band(r, 0.9, 0.09) + smoothstep(0.35, 0.9, r) * (1.0 - smoothstep(0.9, 0.93, r)) * 0.3) * fade * fade;
+            } else if (uStyle == 1) {
+              float spoke = band(abs(fract(a * 0.95493 + 0.5) - 0.5) * r, 0.0, 0.016);
+              float barbs = band(fract(r * 4.0 - abs(fract(a * 0.95493 + 0.5) - 0.5) * r * 6.0), 0.5, 0.09) * step(abs(fract(a * 0.95493 + 0.5) - 0.5) * r, 0.09);
+              v = (spoke + barbs * 0.65) * step(r, 0.25 + uT * 1.5) * fade;
+              v += band(r, 0.96, 0.035) * fade;
+            } else if (uStyle == 2) {
+              float rough = 0.72 + 0.14 * sin(a * 7.0 + uSeed) + 0.1 * sin(a * 13.0 - uSeed);
+              float cracks = band(sin(a * 9.0 + sin(r * 9.0 + uSeed) * 1.4), 0.0, 0.16) * (1.0 - smoothstep(0.2, rough, r));
+              v = (cracks * 1.2 + (1.0 - smoothstep(0.0, rough * 0.7, r)) * 0.35) * fade * fade;
+            } else {
+              float spin = a + uT * 4.0;
+              v = band(r, 0.95, 0.025) + band(r, mix(1.0, 0.08, uT), 0.03);
+              v += step(0.55, sin(spin * 8.0)) * band(r, 0.78, 0.03);
+              v += step(r, 0.95) * step(0.5, r) * band(abs(sin(a * 2.0)) * r, 0.0, 0.025);
+              v *= 0.55 + uT * 0.9;
+              v += (1.0 - r) * uT * 0.35;
+            }
+            gl_FragColor = vec4(uColor * v, 1.0);
+          }`,
+      });
+      const mesh = new THREE.Mesh(this.geometry, material);
+      mesh.visible = false;
+      mesh.renderOrder = 10;
+      this.group.add(mesh);
+      this.pool.push({ mesh, material, age: 0, life: 0, from: 0, to: 0 });
+    }
+  }
+
+  add(style: DecalStyle, x: number, z: number, from: number, to: number, life: number, color: THREE.Color, intensity: number, y = 0.06): void {
+    let slot = this.pool.find((d) => !d.mesh.visible);
+    if (!slot) slot = this.pool.reduce((a, b) => (a.life - a.age < b.life - b.age ? a : b));
+    slot.age = 0; slot.life = life; slot.from = from; slot.to = to;
+    slot.mesh.visible = true;
+    slot.mesh.position.set(x, y + (STYLE_INDEX[style] * 0.002), z);
+    slot.mesh.scale.setScalar(from);
+    slot.material.uniforms.uColor.value.copy(color).multiplyScalar(intensity);
+    slot.material.uniforms.uStyle.value = STYLE_INDEX[style];
+    slot.material.uniforms.uT.value = 0;
+  }
+
+  update(dt: number): void {
+    for (const d of this.pool) {
+      if (!d.mesh.visible) continue;
+      d.age += dt;
+      const t = d.age / d.life;
+      if (t >= 1) { d.mesh.visible = false; continue; }
+      const eased = 1 - (1 - t) ** 3;
+      d.mesh.scale.setScalar(d.from + (d.to - d.from) * eased);
+      d.material.uniforms.uT.value = t;
+    }
+  }
+
+  clear(): void { for (const d of this.pool) d.mesh.visible = false; }
+
+  dispose(): void { this.geometry.dispose(); for (const d of this.pool) d.material.dispose(); }
+}
+
+/** Green gore left on the deck: one instanced draw, aged on the GPU, oldest recycled first. */
+class Splats {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly data: THREE.InstancedBufferAttribute;
+  private readonly uniforms = { uTime: { value: 0 } };
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly p = new THREE.Vector3();
+  private readonly s = new THREE.Vector3();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private next = 0;
+
+  constructor(private readonly capacity: number) {
+    const geometry = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    this.data = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3); // born, life, seed
+    this.data.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('aSplat', this.data);
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: this.uniforms,
+      vertexShader: /* glsl */ `
+        attribute vec3 aSplat; uniform float uTime; varying vec2 vUv; varying vec2 vSplat;
+        void main() {
+          vUv = uv * 2.0 - 1.0;
+          vSplat = vec2((uTime - aSplat.x) / aSplat.y, aSplat.z);
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv; varying vec2 vSplat;
+        void main() {
+          float t = vSplat.x; float seed = vSplat.y;
+          float r = length(vUv);
+          if (t >= 1.0 || r > 1.0) discard;
+          float a = atan(vUv.y, vUv.x + 1e-5);
+          float edge = 0.43 + 0.13 * sin(a * 3.0 + seed * 7.0) + 0.09 * sin(a * 7.0 - seed * 3.0) + 0.06 * sin(a * 13.0 + seed);
+          float pool = 1.0 - smoothstep(edge - 0.05, edge + 0.02, r);
+          vec2 grid = vUv * 5.0 + seed * 17.0;
+          float h = fract(sin(dot(floor(grid), vec2(12.9898, 78.233))) * 43758.5453);
+          float drop = step(0.68, h) * (1.0 - smoothstep(0.1 + h * 0.15, 0.17 + h * 0.16, length(fract(grid) - 0.5))) * (1.0 - smoothstep(0.65, 0.98, r));
+          float mask = max(pool, drop);
+          if (mask < 0.02) discard;
+          float depth = clamp(pool * (1.0 - r / max(edge, 0.1)) + drop * 0.35, 0.0, 1.0);
+          vec3 color = mix(vec3(0.045, 0.17, 0.004), vec3(0.24, 0.66, 0.025), depth);
+          color += vec3(0.25, 0.5, 0.08) * smoothstep(0.72, 1.0, sin(vUv.x * 9.0 + seed * 5.0) * sin(vUv.y * 8.0 - seed * 2.0)) * pool;
+          gl_FragColor = vec4(color, mask * (1.0 - smoothstep(0.55, 1.0, t)) * 0.9);
+        }`,
+    });
+    this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    this.mesh.name = 'goo';
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 9;
+    this.mesh.count = 0;
+    this.mesh.visible = false;
+  }
+
+  add(x: number, z: number, size: number, life: number, time: number, turn: number): void {
+    const i = this.next++ % this.capacity;
+    // Staggered heights stop overlapping splats from flickering.
+    this.m.compose(this.p.set(x, 0.05 + (i % 8) * 0.0007, z), this.q.setFromAxisAngle(this.up, turn), this.s.setScalar(size));
+    this.mesh.setMatrixAt(i, this.m);
+    this.data.setXYZ(i, time, life, turn);
+    this.mesh.count = Math.max(this.mesh.count, i + 1);
+    this.mesh.visible = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.data.needsUpdate = true;
+  }
+
+  update(time: number): void { this.uniforms.uTime.value = time; }
+
+  clear(): void {
+    this.next = 0;
+    this.mesh.count = 0;
+    this.mesh.visible = false;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
+  }
+}
+
+interface Flash { light: THREE.PointLight; age: number; life: number; peak: number }
+
+export interface Feedback {
+  shake(amount: number): void;
+  shockwave(position: THREE.Vector3, strength: number): void;
+  flash(color: THREE.Color, amount: number): void;
+  hitStop(seconds: number): void;
+}
+
+const color = (hex: number) => new THREE.Color(hex);
+
+export class Vfx {
+  readonly group = new THREE.Group();
+  private readonly sparks: Particles;
+  private readonly smoke: Particles;
+  private readonly decals = new Decals(28);
+  private readonly splats: Splats;
+  private readonly flashes: Flash[] = [];
+  private readonly rounds = new Rounds();
+  private readonly ordnance: Ordnance;
+  private time = 0;
+  private emitClock = 0;
+  reducedMotion = false;
+
+  private readonly colors = {
+    pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color),
+    muzzle: color(0xffb45a), spark: color(0xffd49a),
+    enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
+    goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
+  };
+  private readonly v = new THREE.Vector3();
+
+  constructor(private readonly rng: () => number, private readonly feedback: Feedback, private readonly lowQuality: boolean) {
+    this.sparks = new Particles(lowQuality ? 1400 : 3600, true);
+    this.smoke = new Particles(lowQuality ? 180 : 500, false);
+    this.splats = new Splats(lowQuality ? 32 : 60);
+    this.ordnance = createOrdnance(lowQuality);
+    this.group.add(this.splats.mesh, this.smoke.mesh, this.sparks.mesh, this.decals.group, this.rounds.group,
+      ...Object.values(this.ordnance).map((pool) => pool.mesh));
+    for (let i = 0; i < (lowQuality ? 0 : 2); i++) {
+      const light = new THREE.PointLight(0xffffff, 0, 6, 1.6);
+      this.group.add(light);
+      this.flashes.push({ light, age: 1, life: 1, peak: 0 });
+    }
+  }
+
+  private rand(a: number, b: number): number { return a + this.rng() * (b - a); }
+
+  private light(x: number, y: number, z: number, tint: THREE.Color, peak: number, life: number): void {
+    if (this.lowQuality) return;
+    let slot = this.flashes[0];
+    for (const f of this.flashes) if (f.life - f.age < slot.life - slot.age) slot = f;
+    if (slot.life - slot.age > 0 && slot.peak > peak * 1.5) return;
+    slot.light.position.set(x, y, z);
+    slot.light.color.copy(tint);
+    slot.age = 0; slot.life = life; slot.peak = peak;
+  }
+
+  private burst(x: number, y: number, z: number, tint: THREE.Color, count: number, speed: number, life: number, size: number, intensity = 2.4, gravity = 5, stretch = 0.35): void {
+    const n = Math.ceil(count * (this.lowQuality ? 0.55 : 1) * (this.reducedMotion ? 0.5 : 1));
+    for (let i = 0; i < n; i++) {
+      const a = this.rng() * TAU, up = this.rand(-0.2, 1), v = this.rand(0.35, 1) * speed, h = Math.sqrt(Math.max(0, 1 - up * up));
+      this.sparks.emit(this.time, x, y, z, Math.cos(a) * h * v, up * v, Math.sin(a) * h * v, life * this.rand(0.6, 1.25), tint, intensity, size, size * 0.3, gravity, stretch, 2.2);
+    }
+  }
+
+  private flare(x: number, y: number, z: number, tint: THREE.Color, size: number, life: number, intensity = 2): void {
+    this.sparks.emit(this.time, x, y, z, 0, 0, 0, life, tint, intensity, size * 0.5, size, 0, 0, 1);
+  }
+
+  private puff(x: number, y: number, z: number, count: number, spread: number, size: number, life: number): void {
+    const n = Math.ceil(count * (this.lowQuality ? 0.5 : 1));
+    for (let i = 0; i < n; i++) {
+      this.smoke.emit(this.time, x + this.rand(-spread, spread) * 0.4, y + this.rand(0, spread * 0.4), z + this.rand(-spread, spread) * 0.4,
+        this.rand(-spread, spread), this.rand(0.2, 0.8), this.rand(-spread, spread), life * this.rand(0.7, 1.2), this.colors.smoke, 1, size * 0.4, size * this.rand(1, 1.6), 0, 0, 2);
+    }
+  }
+
+  private muzzle(tower: Tower): [number, number, number] {
+    const reach = muzzleReach(tower.kind);
+    return [tower.x + Math.sin(tower.yaw) * reach, muzzleHeight(tower.kind), tower.z + Math.cos(tower.yaw) * reach];
+  }
+
+  /** Flash, forward spray and smoke at the end of a barrel. */
+  private muzzleBlast(x: number, y: number, z: number, yaw: number, power: number): void {
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    this.flare(x, y, z, this.colors.muzzle, 0.3 + power * 0.42, 0.06, 2.2);
+    const n = Math.ceil((3 + power * 7) * (this.lowQuality ? 0.55 : 1) * (this.reducedMotion ? 0.5 : 1));
+    for (let i = 0; i < n; i++) {
+      const spread = this.rand(-0.35, 0.35), v = this.rand(1.6, 4.5) * (0.6 + power * 0.6);
+      this.sparks.emit(this.time, x, y, z, (fx - fz * spread) * v, this.rand(-0.3, 0.6), (fz + fx * spread) * v, this.rand(0.07, 0.17), this.colors.spark, 2, 0.045 + power * 0.025, 0.01, 2, 0.4, 4);
+    }
+    if (power > 0.3) this.puff(x + fx * 0.15, y - 0.05, z + fz * 0.15, Math.ceil(power * 5), power * 0.5, 0.2 + power * 0.35, 0.7);
+  }
+
+  /** Brass thrown out of the breech, to the right of the barrels. */
+  private eject(tower: Tower, count: number): void {
+    const sx = Math.cos(tower.yaw), sz = -Math.sin(tower.yaw);
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 ? -1 : 1;
+      const out = this.rand(0.5, 1.2) * side;
+      this.ordnance.casings.throw(tower.x + sx * 0.2 * side, muzzleHeight(tower.kind), tower.z + sz * 0.2 * side,
+        sx * out + this.rand(-0.2, 0.2), this.rand(0.8, 1.8), sz * out + this.rand(-0.2, 0.2), 1, this.rand(2, 2.8), this.rng() * TAU);
+    }
+  }
+
+  private rubble(x: number, z: number, count: number, speed: number, size: number): void {
+    const n = Math.ceil(count * (this.lowQuality ? 0.5 : 1) * (this.reducedMotion ? 0.5 : 1));
+    for (let i = 0; i < n; i++) {
+      const a = this.rng() * TAU, v = this.rand(0.3, 1) * speed;
+      this.ordnance.debris.throw(x, 0.12, z, Math.cos(a) * v, this.rand(1.5, 4.2), Math.sin(a) * v, size * this.rand(0.6, 1.4), this.rand(0.9, 1.7), a);
+    }
+  }
+
+  handle(event: SimEvent): void {
+    const C = this.colors;
+    switch (event.type) {
+      case 'shoot': {
+        const t = event.tower;
+        if (t.kind === 'pulse') {
+          const [x, y, z] = this.muzzle(t);
+          this.muzzleBlast(x, y, z, t.yaw, 0.12 + t.level * 0.05);
+          this.eject(t, t.level === 0 ? 1 : 2);
+        } else if (t.kind === 'arc') {
+          const [x, y, z] = this.muzzle(t);
+          this.muzzleBlast(x, y, z, t.yaw, 0.35);
+          this.eject(t, 1);
+        } else if (t.kind === 'nova') {
+          const [x, y, z] = this.muzzle(t);
+          this.muzzleBlast(x, y, z, t.yaw, 0.85);
+          this.eject(t, 1);
+          this.light(x, 1, z, C.muzzle, 5, 0.14);
+        } else if (t.kind === 'rail') {
+          const [x, y, z] = this.muzzle(t);
+          this.muzzleBlast(x, y, z, t.yaw, 1.2 + t.level * 0.15);
+          this.eject(t, 1);
+          this.decals.add('wave', t.x, t.z, 0.2, 1.0, 0.3, C.muzzle, 0.7, 0.24);
+          this.light(x, y + 0.3, z, C.muzzle, 9, 0.16);
+          this.feedback.shake(0.05 + t.level * 0.02);
+        }
+        break;
+      }
+      case 'rifle': {
+        this.muzzleBlast(event.x, event.y, event.z, event.yaw, 0.04);
+        const sx = Math.cos(event.yaw), sz = -Math.sin(event.yaw);
+        this.ordnance.casings.throw(event.x - Math.sin(event.yaw) * 0.1, event.y, event.z - Math.cos(event.yaw) * 0.1,
+          sx * this.rand(0.4, 0.9), this.rand(0.6, 1.4), sz * this.rand(0.4, 0.9), 0.6, this.rand(1.4, 2), this.rng() * TAU);
+        break;
+      }
+      case 'soldier': {
+        const { x, z, op } = event;
+        if (op === 'hire' || op === 'return') {
+          this.decals.add('wave', x, z, 0.15, 0.7, 0.5, C.gold, 0.9);
+          this.burst(x, 0.4, z, C.gold, 10, 1.6, 0.45, 0.05);
+        } else {
+          this.puff(x, 0.2, z, 5, 0.35, 0.35, 0.8);
+          this.burst(x, 0.35, z, op === 'down' ? C.danger : C.spark, 12, 2.2, 0.4, 0.05);
+        }
+        break;
+      }
+      case 'cryo': {
+        const t = event.tower;
+        this.decals.add('frost', t.x, t.z, event.radius * 0.35, event.radius, 0.6, C.cryo, 0.22);
+        const n = this.lowQuality ? 14 : 30;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + this.rng() * 0.3, v = event.radius * this.rand(2.2, 3.4);
+          this.ordnance.shards.throw(t.x + Math.cos(a) * 0.3, this.rand(0.45, 0.65), t.z + Math.sin(a) * 0.3,
+            Math.cos(a) * v, this.rand(0.1, 0.9), Math.sin(a) * v, this.rand(0.7, 1.25), this.rand(0.45, 0.7), a);
+          // Low freezing mist behind the shards.
+          if (i % 2 === 0) this.smoke.emit(this.time, t.x, 0.2, t.z, Math.cos(a) * v * 0.55, 0.15, Math.sin(a) * v * 0.55, 0.5, C.frost, 0.35, 0.12, 0.42, 0, 0, 2.4);
+        }
+        break;
+      }
+      case 'hit': {
+        const tint = event.shield ? C.shield : C.spark;
+        const heavy = event.kind === 'rail';
+        this.flare(event.x, event.y, event.z, tint, heavy ? 0.6 : 0.26, heavy ? 0.12 : 0.07, 1.8);
+        this.burst(event.x, event.y, event.z, tint, heavy ? 10 : 4, heavy ? 4.2 : 2.6, heavy ? 0.32 : 0.2, heavy ? 0.065 : 0.045, 2, 7, 0.5);
+        // A round that gets through throws gore; a heavy one also knocks chips loose.
+        if (!event.shield) this.burst(event.x, event.y, event.z, C.goo, heavy ? 9 : 2, heavy ? 3 : 1.6, 0.34, heavy ? 0.07 : 0.045, 1.1, 8, 0.25);
+        if (heavy) this.rubble(event.x, event.z, 4, 2.2, 0.6);
+        break;
+      }
+      case 'blast': {
+        const { x, z, radius } = event;
+        this.flare(x, 0.35, z, C.hot, radius * 1.5, 0.12, 2);
+        this.burst(x, 0.15, z, C.spark, 20, 4.6, 0.45, 0.07, 2.4, 9, 0.5);
+        this.rubble(x, z, 16, radius * 2.4, 1);
+        this.decals.add('wave', x, z, 0.15, radius * 1.15, 0.28, C.hot, 0.45);
+        this.decals.add('scorch', x, z, radius * 0.5, radius * 0.55, 1.4, C.hot, 0.28, 0.045);
+        this.puff(x, 0.2, z, 10, radius * 0.8, radius * 0.8, 1.2);
+        this.light(x, 0.8, z, C.hot, 8, 0.22);
+        this.v.set(x, 0.2, z);
+        this.feedback.shockwave(this.v, 0.35);
+        this.feedback.shake(0.07);
+        break;
+      }
+      case 'kill': {
+        const spec = ENEMIES[event.kind];
+        const big = spec.radius / 0.32;
+        this.flare(event.x, event.y, event.z, C.goo, 0.35 + big * 0.35, 0.14, 1.4);
+        // Droplets fly out and fall; the pool stays on the deck.
+        this.burst(event.x, event.y, event.z, C.goo, Math.round(7 + big * 9), 2 + big, 0.48, 0.06 + big * 0.018, 1.3, 8, 0.25);
+        this.splats.add(event.x, event.z, spec.radius * 2.4, 6, this.time, this.rand(0, TAU));
+        if (event.kind === 'bulwark' || event.kind === 'leviathan') {
+          this.decals.add('wave', event.x, event.z, 0.2, spec.radius * 4, 0.55, C.goo, 0.8);
+          this.light(event.x, 1, event.z, C.goo, 7, 0.35);
+          this.feedback.shake(event.kind === 'leviathan' ? 0.55 : 0.1);
+        }
+        if (event.kind === 'leviathan') {
+          for (let i = 0; i < 6; i++) {
+            const ox = this.rand(-1.1, 1.1), oz = this.rand(-1.1, 1.1);
+            this.splats.add(event.x + ox, event.z + oz, this.rand(0.55, 1.2), this.rand(6, 8), this.time, this.rand(0, TAU));
+            this.flare(event.x + ox * 0.6, this.rand(0.3, 1.2), event.z + oz * 0.6, C.goo, this.rand(0.7, 1.4), this.rand(0.2, 0.55), 1.6);
+            this.burst(event.x + ox * 0.6, 0.6, event.z + oz * 0.6, C.goo, 18, 5, 0.9, 0.1, 1.5, 8);
+          }
+          this.v.set(event.x, 0.5, event.z);
+          this.feedback.shockwave(this.v, 1);
+          this.feedback.flash(C.goo, 0.22);
+          this.feedback.hitStop(0.11);
+        }
+        break;
+      }
+      case 'shieldBreak':
+        this.flare(event.x, event.y, event.z, C.shield, 1.0, 0.18, 2);
+        this.burst(event.x, event.y, event.z, C.shield, 16, 3.4, 0.4, 0.075, 2.4, 2);
+        this.decals.add('wave', event.x, event.z, 0.2, 0.9, 0.3, C.shield, 1.4);
+        break;
+      case 'spawn': {
+        // Something digs its way out of the burrow: the lane has one, the siege field says where.
+        const big = event.kind === 'leviathan';
+        const x = this.portal ? this.portal.x : event.x, z = this.portal ? this.portal.z : event.z;
+        this.rubble(x + (this.portal ? 0.35 : 0), z, big ? 26 : 3, big ? 3.4 : 1.4, big ? 1.4 : 0.7);
+        this.puff(x + (this.portal ? 0.25 : 0), 0.15, z, big ? 14 : 2, big ? 1.4 : 0.5, big ? 0.9 : 0.35, 0.9);
+        break;
+      }
+      case 'boss': {
+        const { x, z, op } = event;
+        if (op === 'warn') {
+          this.puff(x, 0.15, z, 6, 1.0, 0.6, 1.0);
+        } else if (op === 'charge') {
+          this.puff(x, 0.2, z, 10, 1.2, 0.8, 1.2);
+          this.burst(x, 0.3, z, C.spark, 6, 2.4, 0.3, 0.05, 2, 6, 0.4);
+        } else if (op === 'impact') {
+          // The wall of the bend takes the whole weight: rock flies, the ground rings, the camera jolts once.
+          this.rubble(x, z, 24, 3.2, 1.2);
+          this.puff(x, 0.2, z, 12, 1.4, 1.0, 1.3);
+          this.burst(x, 0.5, z, C.spark, 18, 4.2, 0.45, 0.07, 2.4, 9, 0.5);
+          this.decals.add('wave', x, z, 0.3, 3.4, 0.5, C.hot, 1.2);
+          this.decals.add('scorch', x, z, 0.8, 0.9, 2.5, C.hot, 0.35, 0.045);
+          this.light(x, 1, z, C.hot, 8, 0.3);
+          this.v.set(x, 0.3, z);
+          this.feedback.shockwave(this.v, 0.7);
+          this.feedback.shake(0.6);
+        } else if (op === 'stun') {
+          this.burst(x, 0.9, z, C.spark, 12, 2.6, 0.5, 0.06, 2.2, 7, 0.4);
+        } else if (op === 'rage') {
+          this.flare(x, 0.8, z, C.danger, 2.2, 0.4, 2.2);
+          this.decals.add('wave', x, z, 0.3, 2.6, 0.6, C.danger, 1.5);
+          this.feedback.shake(0.3);
+          this.feedback.flash(C.danger, 0.1);
+        } else if (op === 'recover') {
+          this.puff(x, 0.2, z, 6, 1.0, 0.7, 0.9);
+        }
+        break;
+      }
+      case 'wall': {
+        const { x, z, op } = event;
+        if (op === 'hit') {
+          this.rubble(x, z, 2, 1.3, 0.45);
+          this.burst(x, 0.4, z, C.spark, 3, 2, 0.2, 0.04, 2, 7, 0.4);
+        } else if (op === 'down') {
+          this.rubble(x, z, 16, 2.6, 1);
+          this.puff(x, 0.2, z, 8, 0.7, 0.7, 1.2);
+          this.decals.add('wave', x, z, 0.2, 1.2, 0.35, C.hot, 0.5);
+          this.feedback.shake(0.08);
+        } else if (op === 'sell') {
+          this.puff(x, 0.25, z, 4, 0.45, 0.5, 0.7);
+        } else {
+          this.puff(x, 0.1, z, 3, 0.4, 0.35, 0.5);
+          this.burst(x, 0.5, z, C.sell, op === 'repair' ? 8 : 4, 1.4, 0.35, 0.05);
+        }
+        break;
+      }
+      case 'leak':
+        // The siege base is bitten every second: a mark on the spot, without flashing the whole screen.
+        if (!this.portal) {
+          this.burst(event.x, 0.5, event.z, C.danger, 8, 2.6, 0.35, 0.06);
+          this.rubble(event.x, event.z, 3, 1.4, 0.5);
+          this.feedback.shake(0.05);
+          break;
+        }
+        this.flare(event.x, 0.7, event.z, C.danger, 1.8, 0.28, 2.2);
+        this.burst(event.x, 0.6, event.z, C.danger, 24, 4.4, 0.55, 0.09);
+        this.decals.add('wave', event.x, event.z, 0.3, 2.4, 0.6, C.danger, 1.7);
+        this.light(event.x, 1.2, event.z, C.danger, 12, 0.4);
+        this.feedback.flash(C.danger, 0.22);
+        this.feedback.shake(Math.min(0.4, 0.14 + event.damage * 0.04));
+        break;
+      case 'place':
+      case 'upgrade': {
+        const t = event.tower;
+        const tint = C[t.kind];
+        this.decals.add('wave', t.x, t.z, 0.2, event.type === 'upgrade' ? 1.3 : 0.95, 0.5, tint, 1.5);
+        const n = event.type === 'upgrade' ? 30 : 16;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU;
+          this.sparks.emit(this.time + (event.type === 'upgrade' ? i * 0.006 : 0), t.x + Math.cos(a) * 0.4, 0.1, t.z + Math.sin(a) * 0.4, -Math.cos(a) * 0.15, this.rand(0.8, 2.4), -Math.sin(a) * 0.15, this.rand(0.4, 0.8), tint, 2, 0.07, 0.02, 0, 0.3, 1.8);
+        }
+        if (event.type === 'upgrade') this.light(t.x, 1.1, t.z, tint, 6, 0.4);
+        break;
+      }
+      case 'sell':
+        this.burst(event.tower.x, 0.4, event.tower.z, C.sell, 20, 2.4, 0.5, 0.07);
+        this.puff(event.tower.x, 0.25, event.tower.z, 5, 0.5, 0.55, 0.8);
+        break;
+      case 'strikeMark': {
+        this.decals.add('reticle', event.x, event.z, 2.1, 1.7, 0.85, C.strike, 1.1, 0.08);
+        // A salvo that arrives exactly when the rules apply the damage.
+        const fall = 0.85, height = 13;
+        for (let i = 0; i < 6; i++) {
+          const a = this.rng() * TAU, r = i === 0 ? 0 : this.rand(0.35, 1.25), delay = i === 0 ? 0 : this.rand(0, 0.2);
+          const x = event.x + Math.cos(a) * r, z = event.z + Math.sin(a) * r, flight = fall - delay;
+          this.ordnance.bombs.throw(x - 1.2, height, z, 1.2 / flight, -(height - 0.2) / flight, 0, 1, flight, a, delay);
+        }
+        break;
+      }
+      case 'strikeImpact': {
+        const { x, z, radius } = event;
+        for (let i = 0; i < 6; i++) {
+          const a = this.rng() * TAU, r = i === 0 ? 0 : this.rand(0.35, 1.25);
+          const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+          this.flare(px, 0.45, pz, C.hot, i === 0 ? radius * 2.4 : radius, i === 0 ? 0.18 : 0.14, 2);
+          this.burst(px, 0.2, pz, C.spark, 12, 6, 0.55, 0.085, 2.4, 9, 0.5);
+          this.rubble(px, pz, 8, radius * 2.6, 1.35);
+          this.puff(px, 0.25, pz, 5, radius, radius * 0.85, 1.8);
+        }
+        this.decals.add('wave', x, z, 0.2, radius * 1.9, 0.45, C.hot, 1.2);
+        this.decals.add('scorch', x, z, radius, radius * 1.05, 3.5, C.hot, 0.7, 0.045);
+        this.light(x, 2, z, C.hot, 20, 0.45);
+        this.v.set(x, 0.3, z);
+        this.feedback.shockwave(this.v, 0.9);
+        this.feedback.flash(C.hot, 0.16);
+        this.feedback.shake(0.42);
+        this.feedback.hitStop(0.07);
+        break;
+      }
+      case 'bossPhase':
+        this.decals.add('wave', event.x, event.z, 0.3, 2.8, 0.7, C.enemy, 1.8);
+        this.burst(event.x, 0.8, event.z, C.enemy, 36, 5, 0.7, 0.09);
+        this.v.set(event.x, 0.7, event.z);
+        this.feedback.shockwave(this.v, 0.6);
+        this.feedback.shake(0.25);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private portal: THREE.Vector3 | null = new THREE.Vector3();
+  /** The lane's single burrow, or null on the siege field. */
+  setPortal(position: THREE.Vector3 | null): void { this.portal = position ? position.clone() : null; }
+
+  update(dt: number, _camera: THREE.Camera, projectiles: readonly Projectile[]): void {
+    this.time += dt;
+    this.emitClock += dt;
+    const trail = this.emitClock > 0.022;
+    if (trail) this.emitClock = 0;
+    this.rounds.update(projectiles, this.time);
+    for (const pool of Object.values(this.ordnance)) pool.update(dt);
+    if (trail) {
+      for (const p of projectiles) {
+        // Heavy rounds leave smoke; bullets rely on their tracer.
+        if (p.kind === 'nova') this.smoke.emit(this.time, p.x, p.y, p.z, this.rand(-0.1, 0.1), 0.15, this.rand(-0.1, 0.1), this.lowQuality ? 0.35 : 0.6, this.colors.smoke, 1.4, 0.07, 0.3, 0, 0, 1);
+        else if (p.kind === 'rail') this.smoke.emit(this.time, p.x, p.y, p.z, 0, 0.08, 0, 0.3, this.colors.smoke, 1.6, 0.06, 0.2, 0, 0, 1);
+      }
+    }
+    this.sparks.update(this.time);
+    this.smoke.update(this.time);
+    this.decals.update(dt);
+    this.splats.update(this.time);
+    for (const f of this.flashes) {
+      f.age += dt;
+      const k = Math.max(0, 1 - f.age / f.life);
+      f.light.intensity = f.peak * k * k;
+    }
+  }
+
+  clear(): void {
+    this.sparks.clear();
+    this.smoke.clear();
+    this.decals.clear();
+    this.splats.clear();
+    this.rounds.update([], this.time);
+    for (const pool of Object.values(this.ordnance)) pool.clear();
+    for (const f of this.flashes) { f.age = f.life; f.light.intensity = 0; }
+  }
+
+  dispose(): void {
+    for (const mesh of [this.sparks.mesh, this.smoke.mesh]) {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    this.rounds.dispose();
+    for (const pool of Object.values(this.ordnance)) pool.dispose();
+    this.decals.dispose();
+    this.splats.dispose();
+  }
+}

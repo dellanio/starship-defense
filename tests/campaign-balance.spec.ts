@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test';
+import { survey, type ProfileName } from '../scripts/bots.ts';
+import { playSiege, type SiegeSkill } from '../scripts/siege-bot.ts';
+import { PHASES } from '../src/game/campaign.ts';
+import { TOWER_ORDER, type Difficulty } from '../src/sim/config.ts';
+import type { LaneStage, SiegeStage } from '../src/sim/stage.ts';
+
+/**
+ * The targets of the spec for every campaign phase, measured with the simulated players: building nothing always
+ * loses; Commander expert wins at least 90% and casual 30-80%; Cadet casual at least 90%; Ace expert 60-95% and casual
+ * at most 20%. Seeds are fixed, so the figures repeat exactly.
+ */
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'rules are platform independent'));
+test.describe.configure({ timeout: 600_000 });
+
+const LANE_SEEDS = 20;
+const SIEGE_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+const lane = (stage: LaneStage) => (level: Difficulty, who: string): number => {
+  const r = survey(level, who as ProfileName, who === 'idle' ? 1 : LANE_SEEDS, 1, stage).wins;
+  console.log(stage.id, level, who, `${Math.round(r * 100)}%`);
+  return r;
+};
+const siege = (stage: SiegeStage) => (level: Difficulty, who: string): number => {
+  const runs = SIEGE_SEEDS.map((seed) => (who === 'idle' ? playSiege(level, 'idle', seed, { stage }) : playSiege(level, 'defence', seed, { skill: who as SiegeSkill, stage })));
+  const r = runs.filter((x) => x.won).length / runs.length;
+  console.log(stage.id, level, who, `${Math.round(r * 100)}%`);
+  return r;
+};
+
+function targets(name: string, play: (level: Difficulty, who: string) => number): void {
+  test(`${name}: building nothing loses on every difficulty`, () => {
+    for (const level of ['cadet', 'commander', 'ace'] as Difficulty[]) expect(play(level, 'idle'), level).toBe(0);
+  });
+  test(`${name}: Cadet casual wins at least 90%`, () => { expect(play('cadet', 'casual')).toBeGreaterThanOrEqual(0.9); });
+  test(`${name}: Commander expert wins at least 90%, casual 30-80%`, () => {
+    expect(play('commander', 'expert')).toBeGreaterThanOrEqual(0.9);
+    const casual = play('commander', 'casual');
+    expect(casual).toBeGreaterThanOrEqual(0.3);
+    expect(casual).toBeLessThanOrEqual(0.8);
+  });
+  test(`${name}: Ace expert wins 60-95%, casual at most 20%`, () => {
+    const expert = play('ace', 'expert');
+    expect(expert).toBeGreaterThanOrEqual(0.6);
+    expect(expert).toBeLessThanOrEqual(0.95);
+    expect(play('ace', 'casual')).toBeLessThanOrEqual(0.2);
+  });
+}
+
+const phase = (n: number) => PHASES[n - 1];
+
+test('the stages respect the spec: sizes, insects and arsenal', () => {
+  for (const n of [1, 2]) {
+    const stage = phase(n).stage;
+    const waves = stage.waves as { kind: string }[][];
+    expect(waves.length, `phase ${n} waves`).toBeGreaterThanOrEqual(5);
+    expect(waves.length, `phase ${n} waves`).toBeLessThanOrEqual(8);
+    for (const kind of new Set(waves.flat().map((g) => g.kind))) expect(['skitter', 'strider'], `phase ${n} ${kind}`).toContain(kind);
+    expect(stage.arsenal, `phase ${n} arsenal`).toEqual(['pulse']);
+    expect(stage.arsenal.every((k) => TOWER_ORDER.includes(k))).toBe(true);
+  }
+  expect((phase(2).stage as SiegeStage).soldiers).toBe(false);
+  // Phase 3: seven waves, the Hatchling swarm first met, and the Ram alone as the last group of the last wave.
+  const three = phase(3).stage as LaneStage;
+  expect(three.waves).toHaveLength(7);
+  expect(three.arsenal).toEqual(['pulse', 'cryo']);
+  expect(three.strike).toBe(true);
+  const kinds = three.waves.flat().map((g) => g.kind);
+  expect([...new Set(kinds)].sort()).toEqual(['mite', 'ram', 'skitter', 'strider']);
+  expect(three.waves.slice(0, 2).flat().some((g) => g.kind === 'mite')).toBe(false);
+  expect(three.waves[2].some((g) => g.kind === 'mite')).toBe(true);
+  expect(kinds.filter((k) => k === 'ram')).toHaveLength(1);
+  expect(three.waves[6].at(-1)).toMatchObject({ kind: 'ram', count: 1 });
+});
+
+test.describe('phase 1, Aurora Road (Lane)', () => targets('phase 1', lane(phase(1).stage as LaneStage)));
+test.describe('phase 2, Salt Flats (Siege)', () => targets('phase 2', siege(phase(2).stage as SiegeStage)));
+test.describe('phase 3, Echo Canyon (Lane)', () => {
+  targets('phase 3', lane(phase(3).stage as LaneStage));
+  test('phase 3: the Ram is beaten in every winning run', () => {
+    for (const [level, who] of [['cadet', 'casual'], ['commander', 'expert'], ['commander', 'casual'], ['ace', 'expert']] as [Difficulty, ProfileName][]) {
+      const s = survey(level, who, LANE_SEEDS, 1, phase(3).stage as LaneStage);
+      expect(s.wins, `${level} ${who} wins`).toBeGreaterThan(0);
+      expect(s.ram, `${level} ${who}`).toBe(1);
+    }
+  });
+});
