@@ -1,0 +1,213 @@
+import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, waveHpScale, type Difficulty, type TowerKind, type TowerLevel } from './config.ts';
+import { laneMapFor } from './laneMap.ts';
+import { CLEAR_REWARD, SIEGE_DIFFICULTY, SIEGE_ENEMIES, siegeHpScale, swellHp, swellReward } from './siege/config.ts';
+import type { LaneStage, SiegeStage } from './stage.ts';
+
+/**
+ * Pure balance arithmetic for the tower program: what a tower is worth per credit against a kind of bug, how much of the lane it
+ * covers, and how hard a wave pushes on the credits the player can have by then. Nothing here runs in the game loop: tests, bots
+ * and tuning scripts read it. No I/O and no randomness, so the numbers are the same everywhere.
+ *
+ * Source: docs/superpowers/specs/2026-12-06-torres-advisor-notes.md (B2 saturated model, B3 coverage, A3 pressure index).
+ */
+
+export type Mode = 'lane' | 'siege';
+export type ArchetypeId = 'swarm' | 'line' | 'armored' | 'shielded' | 'boss' | 'camo' | 'burrow';
+
+/** A kind of bug as the economics sees it: toughness, and how densely a crowd of them packs along the path. */
+export interface Archetype {
+  id: ArchetypeId;
+  hp: number;
+  shield: number;
+  armor: number;
+  /** Mean spacing along the path in tiles: smaller means a denser crowd. */
+  sigma: number;
+  /** How many of them are close enough together for an area effect to matter. */
+  pack: number;
+  radius: number;
+  camo?: boolean;
+  burrow?: boolean;
+  boss?: boolean;
+}
+
+/** Mid-campaign lane hit point scale (P3 wave 6 Commander is about 2.7, free play wave 6 is 2.35). */
+const S = 2.4;
+/** Siege: the shared bug health is cut by the bigger swarm and by the swell (wave 6 Commander: x1.6 x1.75 x0.51). */
+const SG = 1.6 * 1.75 * 0.51;
+
+export const ARCHETYPES: Record<Mode, Record<ArchetypeId, Archetype>> = {
+  lane: {
+    swarm: { id: 'swarm', hp: 22 * S, shield: 0, armor: 0, sigma: 0.32, pack: 30, radius: 0.16 },
+    line: { id: 'line', hp: 105 * S, shield: 0, armor: 1, sigma: 0.95, pack: 12, radius: 0.32 },
+    armored: { id: 'armored', hp: 380 * S, shield: 0, armor: 8, sigma: 1.4, pack: 5, radius: 0.42 },
+    shielded: { id: 'shielded', hp: 150 * S, shield: 160 * S, armor: 0, sigma: 1.35, pack: 8, radius: 0.34 },
+    boss: { id: 'boss', hp: 3000, shield: 0, armor: 6, sigma: 99, pack: 1, radius: 0.8, boss: true },
+    camo: { id: 'camo', hp: 70 * S, shield: 0, armor: 0, sigma: 0.75, pack: 10, radius: 0.26, camo: true },
+    burrow: { id: 'burrow', hp: 120 * S, shield: 0, armor: 2, sigma: 1.2, pack: 8, radius: 0.3, burrow: true },
+  },
+  siege: {
+    swarm: { id: 'swarm', hp: 22 * 0.7 * SG, shield: 0, armor: 0, sigma: 0.25, pack: 60, radius: 0.16 },
+    line: { id: 'line', hp: 105 * 0.65 * SG, shield: 0, armor: 1, sigma: 0.6, pack: 30, radius: 0.32 },
+    armored: { id: 'armored', hp: 380 * 0.65 * SG, shield: 0, armor: 8, sigma: 1.0, pack: 10, radius: 0.42 },
+    shielded: { id: 'shielded', hp: 150 * 0.55 * SG, shield: 160 * 0.55 * SG, armor: 0, sigma: 0.9, pack: 15, radius: 0.34 },
+    boss: { id: 'boss', hp: 3600 * 0.4 * 1.6 * 2.4, shield: 900, armor: 5, sigma: 99, pack: 1, radius: 0.75, boss: true },
+    camo: { id: 'camo', hp: 70 * 0.65 * SG, shield: 0, armor: 0, sigma: 0.5, pack: 20, radius: 0.26, camo: true },
+    burrow: { id: 'burrow', hp: 120 * 0.65 * SG, shield: 0, armor: 2, sigma: 0.8, pack: 15, radius: 0.3, burrow: true },
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Damage arithmetic (the game's armor rule: a hit never does less than 20% of its damage)
+
+/** Damage after armor; `pierce` is the share of armor the shot ignores. */
+export const armored = (damage: number, armor: number, pierce = 0): number => Math.max(0.2 * damage, damage - armor * (1 - pierce));
+/** Damage that counts per hit: overkill on the last hit is wasted. */
+const useful = (dmg: number, hp: number): number => (dmg >= hp ? hp : hp / Math.ceil(hp / dmg));
+
+/** Shield first (no armor), then hull: the effective per-hit rate over the whole shield + hull. */
+function shieldAdjusted(a: Archetype, perHitHull: number, perHitShield: number): number {
+  if (!a.shield) return perHitHull;
+  const t = a.shield / perHitShield + a.hp / perHitHull;
+  return (a.shield + a.hp) / t;
+}
+
+/** How much of the crowd the tower can see: camouflaged and burrowed bugs need a detector (or the area effect gets half). */
+export function visibility(a: Archetype, detect: boolean, aoe: boolean, mine = false): number {
+  if (a.camo) return detect || mine ? 1 : aoe ? 0.5 : 0;
+  if (a.burrow) return detect || mine ? 1 : 0.4;
+  return 1;
+}
+
+/** Expected useful damage of one hit of raw damage `d` on archetype `a`. */
+export function hit(a: Archetype, d: number, pierce = 0, shieldMult = 1, crit = 0, critMult = 1): number {
+  const one = (x: number) => shieldAdjusted(a, useful(armored(x, a.armor, pierce), a.hp), Math.min(x * shieldMult, a.shield + a.hp));
+  return crit ? (1 - crit) * one(d) + crit * one(d * critMult) : one(d);
+}
+
+/** Extra bugs an effect that spans `len` tiles of path reaches, beyond the first. */
+export const extra = (a: Archetype, len: number): number => Math.min(a.pack - 1, len / a.sigma);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Per-kind formulas. A new tower adds one entry here with its own task; it reads the level's mechanic parameters.
+
+type Formula = (level: TowerLevel, a: Archetype, mode: Mode) => number;
+
+const FORMULAS: Partial<Record<TowerKind, Formula>> = {
+  pulse: (L, a) => L.rate * hit(a, L.damage) * visibility(a, false, false),
+  cryo: (L, a) => L.rate * Math.min(a.pack, 1 + (2 * L.range) / a.sigma) * hit(a, L.damage) * visibility(a, false, true),
+  nova: (L, a) => L.rate * (hit(a, L.damage) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage)) * visibility(a, false, true),
+  rail: (L, a) => L.rate * (1 + extra(a, 1.0)) * hit(a, L.damage, 1) * visibility(a, false, false),
+  arc: (L, a) => {
+    const targets = a.sigma <= 1.7 ? Math.min(L.chain ?? 1, a.pack) : 1;
+    let sum = 0;
+    for (let i = 0; i < targets; i++) sum += hit(a, L.damage * 0.78 ** i, 0, 2);
+    return L.rate * sum * visibility(a, false, false);
+  },
+};
+
+/** Cost of owning the tower at that level (the level's price plus every earlier level). */
+export function cumulativeCost(kind: TowerKind, level: 0 | 1 | 2): number {
+  let total = 0;
+  for (let i = 0; i <= level; i++) total += TOWERS[kind].levels[i].cost;
+  return total;
+}
+
+/** Saturated effective damage per second of one tower at a level against one archetype (notes B2). */
+export function effectiveDps(kind: TowerKind, level: 0 | 1 | 2, arch: Archetype, mode: Mode): number {
+  const formula = FORMULAS[kind];
+  if (!formula) throw new Error(`economics: no formula for tower "${kind}" yet`);
+  return formula(TOWERS[kind].levels[level], arch, mode);
+}
+
+/** Effective damage per second for each credit spent to reach that level. */
+export function perCredit(kind: TowerKind, level: 0 | 1 | 2, arch: Archetype, mode: Mode): number {
+  return effectiveDps(kind, level, arch, mode) / cumulativeCost(kind, level);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Coverage: how much path a tower can reach (notes B3)
+
+const isLane = (stage: LaneStage | SiegeStage): stage is LaneStage => 'waypoints' in stage;
+const coverageMemo = new WeakMap<LaneStage, Map<number, number>>();
+
+/** Path length (in tiles) within `range` of a pad, as the mean over the 15 best pads of the stage's lane map. */
+export function coverage(stage: LaneStage, range: number): number {
+  let byRange = coverageMemo.get(stage);
+  if (!byRange) { byRange = new Map(); coverageMemo.set(stage, byRange); }
+  const known = byRange.get(range);
+  if (known !== undefined) return known;
+  const map = laneMapFor(stage);
+  // Densify the path so a tile count is a length: one sample every 0.05 tiles.
+  const step = 0.05;
+  const pts: { x: number; z: number }[] = [];
+  for (let i = 1; i < map.path.length; i++) {
+    const a = map.path[i - 1], b = map.path[i];
+    const n = Math.ceil((b.d - a.d) / step);
+    for (let k = 0; k < n; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
+  }
+  const reach: number[] = [];
+  for (let c = 0; c < map.cols; c++) {
+    for (let r = 0; r < map.rows; r++) {
+      const type = map.tileType(c, r);
+      if (type !== 'pad' && type !== 'amp') continue;
+      const x = map.tileX(c), z = map.tileZ(r);
+      let n = 0;
+      for (const p of pts) if (Math.hypot(p.x - x, p.z - z) <= range) n++;
+      reach.push(n * step);
+    }
+  }
+  reach.sort((p, q) => q - p);
+  const best = reach.slice(0, 15);
+  const value = best.reduce((sum, x) => sum + x, 0) / best.length;
+  byRange.set(range, value);
+  return value;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Waves: what they pay, how hard they push, and the pressure index (notes A, A3)
+
+/** Threat weight of kinds that are worse than their hit points say. Keys are enemy kinds added by this program. */
+const KIND_WEIGHT: Partial<Record<string, number>> = { stalker: 1.3, burrower: 1.2 };
+
+/** Credits a cleared wave pays: every kill reward plus the clear bonus. */
+export function income(stage: LaneStage | SiegeStage, wave: number): number {
+  if (isLane(stage)) {
+    const kills = stage.waves[wave - 1].reduce((sum, g) => sum + ENEMIES[g.kind].reward * g.count, 0);
+    return kills + CLEAR_BONUS.base + CLEAR_BONUS.perWave * wave;
+  }
+  const kills = Math.round(stage.waves[wave - 1].reduce((sum, g) => sum + SIEGE_ENEMIES[g.kind].reward * swellReward(wave, stage.swell) * g.count, 0));
+  return kills + CLEAR_REWARD.base + CLEAR_REWARD.perWave * wave;
+}
+
+/** Credits the player could own at the start of a wave: the starting credits plus every payout before it. */
+export function creditsAvailable(stage: LaneStage | SiegeStage, d: Difficulty, wave: number): number {
+  let credits = stage.economy[d].credits;
+  for (let w = 1; w < wave; w++) credits += income(stage, w);
+  return credits;
+}
+
+/** Hit points to chew through in a wave, hardened by armor and counting shields, on that difficulty. */
+export function threat(stage: LaneStage | SiegeStage, d: Difficulty, wave: number): number {
+  const stageHp = stage.hp?.[d] ?? 1;
+  if (isLane(stage)) {
+    const scale = DIFFICULTY[d].hp * stageHp * waveHpScale(wave, d);
+    return stage.waves[wave - 1].reduce((sum, g) => {
+      const e = ENEMIES[g.kind];
+      return sum + g.count * g.hpScale * scale * (e.hp * (1 + 0.06 * e.armor) + e.shield) * (KIND_WEIGHT[g.kind] ?? 1);
+    }, 0);
+  }
+  const scale = SIEGE_DIFFICULTY[d].hp * stageHp * siegeHpScale(wave) * swellHp(wave, stage.swell);
+  return stage.waves[wave - 1].reduce((sum, g) => {
+    const e = ENEMIES[g.kind];
+    return sum + g.count * g.hpScale * scale * SIEGE_ENEMIES[g.kind].hp * (e.hp * (1 + 0.06 * e.armor) + e.shield) * (KIND_WEIGHT[g.kind] ?? 1);
+  }, 0);
+}
+
+/** Pressure index constants: the exponent is the log-log fit of phases 1-3; k is each mode's Commander pressure-wave level. */
+export const PI = { b: 1.55, k: { lane: 0.175, siege: 0.087 } };
+
+/** Threat over what the credits can afford: near 1 is a pressure wave, 0.65 or less is a breather. */
+export function pressureIndex(stage: LaneStage | SiegeStage, d: Difficulty, wave: number): number {
+  const k = isLane(stage) ? PI.k.lane : PI.k.siege;
+  return threat(stage, d, wave) / (k * creditsAvailable(stage, d, wave) ** PI.b);
+}
