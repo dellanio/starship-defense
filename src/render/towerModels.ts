@@ -24,7 +24,11 @@ export interface TowerArt { skins: TowerSkins; maps: { color: THREE.Texture; nor
 
 export interface Art { bugs: BugSet; towers: TowerArt; base: BaseArt; soldier: SoldierArt }
 
-export async function parseTowers(buffer: ArrayBuffer): Promise<TowerSkins> {
+/**
+ * The turrets of one GLB, by kind: each is the nodes `<kind>__base`, `<kind>__head` and (for a gun that recoils) `<kind>__barrel`.
+ * `towers.glb` carries the five legacy turrets; each division folder of the catalog (tools/blender/catalog_towers.py) carries its own.
+ */
+export async function parseSkins(buffer: ArrayBuffer, kinds: readonly string[]): Promise<Record<string, TowerSkin>> {
   const gltf = await new GLTFLoader().parseAsync(buffer, '');
   gltf.scene.updateMatrixWorld(true);
   const parts = new Map<string, THREE.BufferGeometry>();
@@ -35,13 +39,17 @@ export async function parseTowers(buffer: ArrayBuffer): Promise<TowerSkins> {
     mesh.geometry.dispose();
     parts.set(node.name, geometry);
   }
-  const skins: TowerSkins = {};
-  for (const kind of SKINNED) {
+  const skins: Record<string, TowerSkin> = {};
+  for (const kind of kinds) {
     const base = parts.get(`${kind}__base`), head = parts.get(`${kind}__head`);
     if (!base || !head) throw new Error(`Bug model set is incomplete: missing turret ${kind}`);
     skins[kind] = { base, head, barrel: parts.get(`${kind}__barrel`) ?? null };
   }
   return skins;
+}
+
+export async function parseTowers(buffer: ArrayBuffer): Promise<TowerSkins> {
+  return parseSkins(buffer, SKINNED);
 }
 
 export interface TowerUrls { model: string; color: string; normal: string; orm: string }
