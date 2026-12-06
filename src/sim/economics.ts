@@ -186,21 +186,23 @@ export function creditsAvailable(stage: LaneStage | SiegeStage, d: Difficulty, w
   return credits;
 }
 
+/** The wave's threat split by bug kind (the keys are the kinds present). Rule 1 reads the share of one kind off this. */
+export function threatByKind(stage: LaneStage | SiegeStage, d: Difficulty, wave: number): Record<string, number> {
+  const stageHp = stage.hp?.[d] ?? 1;
+  const out: Record<string, number> = {};
+  const lane = isLane(stage);
+  const scale = lane ? DIFFICULTY[d].hp * stageHp * waveHpScale(wave, d) : SIEGE_DIFFICULTY[d].hp * stageHp * siegeHpScale(wave) * swellHp(wave, (stage as SiegeStage).swell);
+  for (const g of stage.waves[wave - 1]) {
+    const e = ENEMIES[g.kind];
+    const body = lane ? 1 : SIEGE_ENEMIES[g.kind].hp;
+    out[g.kind] = (out[g.kind] ?? 0) + g.count * g.hpScale * scale * body * (e.hp * (1 + 0.06 * e.armor) + e.shield) * (KIND_WEIGHT[g.kind] ?? 1);
+  }
+  return out;
+}
+
 /** Hit points to chew through in a wave, hardened by armor and counting shields, on that difficulty. */
 export function threat(stage: LaneStage | SiegeStage, d: Difficulty, wave: number): number {
-  const stageHp = stage.hp?.[d] ?? 1;
-  if (isLane(stage)) {
-    const scale = DIFFICULTY[d].hp * stageHp * waveHpScale(wave, d);
-    return stage.waves[wave - 1].reduce((sum, g) => {
-      const e = ENEMIES[g.kind];
-      return sum + g.count * g.hpScale * scale * (e.hp * (1 + 0.06 * e.armor) + e.shield) * (KIND_WEIGHT[g.kind] ?? 1);
-    }, 0);
-  }
-  const scale = SIEGE_DIFFICULTY[d].hp * stageHp * siegeHpScale(wave) * swellHp(wave, stage.swell);
-  return stage.waves[wave - 1].reduce((sum, g) => {
-    const e = ENEMIES[g.kind];
-    return sum + g.count * g.hpScale * scale * SIEGE_ENEMIES[g.kind].hp * (e.hp * (1 + 0.06 * e.armor) + e.shield) * (KIND_WEIGHT[g.kind] ?? 1);
-  }, 0);
+  return Object.values(threatByKind(stage, d, wave)).reduce((sum, x) => sum + x, 0);
 }
 
 /** Pressure index constants: the exponent is the log-log fit of phases 1-3; k is each mode's Commander pressure-wave level. */

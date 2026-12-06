@@ -22,6 +22,8 @@ export interface StageRules {
   bonus?: readonly number[];
   /** Extra seconds of the break after a wave (index = wave - 1). Free play and phases 1-3 leave it unset. */
   breaks?: readonly number[];
+  /** The stage's sawtooth, one letter per wave: O opener, P pressure, B breather, F final pressure wave with the boss. Read by the balance rules, not by the sim. */
+  pattern?: string;
 }
 
 /**

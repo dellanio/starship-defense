@@ -1,0 +1,239 @@
+import { expect, test } from '@playwright/test';
+import { PHASES } from '../src/game/campaign.ts';
+import { CATALOG_ORDER, TOWERS, type Role, type TowerKind } from '../src/sim/config.ts';
+import { ARCHETYPES, creditsAvailable, effectiveDps, income, perCredit, pressureIndex, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
+import { FREE_LANE_STAGE, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
+
+/**
+ * The user's three balance rules as executable tests (plan Task A8; thresholds are the advisor notes A1-A3 verbatim).
+ *   Rule 1, wave budget: the counter to a new bug is owned and affordable before it arrives in mass.
+ *   Rule 2, cost-benefit: cheap towers are efficient early and lose to armor, expensive ones scale per slot and never creep past the old guns.
+ *   Rule 3, sawtooth: opener, two pressure waves, a breather that pays, the boss on the last pressure wave.
+ * The checks are plain functions returning violations. They run on every tower in CATALOG_ORDER and every playable campaign phase from 4 on,
+ * so they grow with the work: each new tower or phase makes its own rows real. The meta tests prove each check can fail.
+ */
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'rules are platform independent'));
+
+type Tier = 'low' | 'mid' | 'high';
+/** Notes C. A new tower adds its row here in the same commit that adds it to CATALOG_ORDER. */
+const TIER: Record<string, Tier> = {
+  pulse: 'low', flak: 'low', disc: 'low', polymer: 'low', cryo: 'mid', nova: 'mid', rail: 'mid', mortar: 'mid', vulcan: 'mid', drone: 'mid',
+  gunship: 'high', incin: 'mid', plasma: 'high', optical: 'mid', tesla: 'mid', overclock: 'mid', extractor: 'mid', mines: 'mid', radar: 'mid', engineer: 'mid',
+};
+const LEGACY: TowerKind[] = ['pulse', 'cryo', 'nova', 'rail'];
+/** Towers whose value is not damage: they are judged by a listed metric, not per credit (R2h). */
+const METRIC: Record<string, string> = { cryo: 'control', polymer: 'control', extractor: 'economy', radar: 'detection', overclock: 'support' };
+const NO_DPS = ['polymer', 'extractor', 'radar', 'overclock'];
+const GLOBAL = ['mortar', 'drone', 'gunship'];
+const BALLISTIC = ['flak', 'disc', 'vulcan'];
+const TAX = 0.65;
+
+const MAIN: ArchetypeId[] = ['swarm', 'line', 'armored', 'shielded'];
+const lane = ARCHETYPES.lane;
+const E = (k: TowerKind, level: 0 | 1 | 2, a: ArchetypeId) => perCredit(k, level, lane[a], 'lane');
+const SLOT = (k: TowerKind, level: 0 | 1 | 2, a: ArchetypeId) => effectiveDps(k, level, lane[a], 'lane');
+const LEVELS = [0, 1, 2] as const;
+const primary = (k: TowerKind) => MAIN.reduce((best, a) => (E(k, 0, a) > E(k, 0, best) ? a : best));
+
+/** Best value any of the old guns reaches on each archetype, at any level: the yardstick of R2g and R2h, taken before anything can change. */
+const BEST = Object.fromEntries((['swarm', 'line', 'armored', 'shielded', 'boss', 'camo', 'burrow'] as ArchetypeId[])
+  .map((a) => [a, Math.max(...LEGACY.flatMap((k) => LEVELS.map((l) => E(k, l, a))))])) as Record<ArchetypeId, number>;
+
+// --------------------------------------------------------------------------------------------- Rule 2
+
+function r2Violations(kinds: TowerKind[]): string[] {
+  const out: string[] = [];
+  for (const k of kinds) {
+    const tier = TIER[k];
+    if (!tier) { out.push(`${k}: no tier row in TIER`); continue; }
+    const isNew = !LEGACY.includes(k);
+    const dps = !NO_DPS.includes(k);
+    const cost = TOWERS[k].levels[0].cost;
+    if (isNew && dps) {
+      const best = Math.max(...MAIN.map((a) => E(k, 0, a)));
+      if (tier === 'low' && best < 0.4) out.push(`R2a ${k}: L1 primary ${best.toFixed(2)} < 0.40`);
+      if (tier === 'low' && BALLISTIC.includes(k) && E(k, 0, 'armored') / E(k, 0, 'line') > 0.45) out.push(`R2b ${k}: armored/line ${(E(k, 0, 'armored') / E(k, 0, 'line')).toFixed(2)} > 0.45`);
+      if (cost >= 250) {
+        const top = Math.max(...[...MAIN, 'boss' as ArchetypeId].map((a) => E(k, 0, a)));
+        if (GLOBAL.includes(k) ? top / TAX > 0.46 : top > 0.3) out.push(`R2c ${k}: L1 max ${top.toFixed(2)}`);
+      }
+      const p = primary(k);
+      const ratio = E(k, 2, p) / E(k, 0, p);
+      const [lo, hi] = tier === 'low' ? [0.85, 1.3] : tier === 'mid' ? [0.9, 1.4] : [1.25, Infinity];
+      if (ratio < lo || ratio > hi) out.push(`R2d ${k}: L3/L1 ${ratio.toFixed(2)} outside [${lo}, ${hi}]`);
+      if (cost >= 250 && E(k, 2, 'armored') / E(k, 2, 'line') < 0.8) out.push(`R2e ${k}: L3 armored/line ${(E(k, 2, 'armored') / E(k, 2, 'line')).toFixed(2)} < 0.80`);
+    }
+    if ((k as string) === 'plasma') {
+      const mid = CATALOG_ORDER.filter((m) => TIER[m] === 'mid' && !NO_DPS.includes(m));
+      const bestMid = Math.max(...mid.map((m) => SLOT(m, 2, 'boss')));
+      if (SLOT(k, 2, 'boss') < 1.4 * bestMid) out.push(`R2f plasma: L3 boss per slot ${SLOT(k, 2, 'boss').toFixed(0)} < 1.4 x ${bestMid.toFixed(0)}`);
+    }
+    if (dps) {
+      // R2g: no power creep past the old guns (globals after the 0.65 tax; hidden bugs under an absolute cap).
+      for (const l of LEVELS) for (const a of Object.keys(BEST) as ArchetypeId[]) {
+        const v = E(k, l, a) / (GLOBAL.includes(k) ? TAX : 1);
+        if ((a === 'camo' || a === 'burrow') ? v > 0.55 : BEST[a] >= 0.3 && v > 1.25 * BEST[a]) out.push(`R2g ${k} L${l + 1} ${a}: ${v.toFixed(2)} vs best ${BEST[a].toFixed(2)}`);
+      }
+    }
+    // R2h: a niche. Either within 10% of the best old gun on an archetype, or a listed metric.
+    if (!METRIC[k]) {
+      const niche = (Object.keys(BEST) as ArchetypeId[]).some((a) => Math.max(...LEVELS.map((l) => E(k, l, a))) >= 0.9 * BEST[a]);
+      if (!niche) out.push(`R2h ${k}: no archetype within 10% of the best old gun and no listed metric`);
+    }
+  }
+  return out;
+}
+
+test('every catalog tower has a tier row', () => {
+  for (const k of CATALOG_ORDER) expect(TIER[k], `${k} needs a TIER row`).toBeDefined();
+});
+test('R2a-R2h hold for every tower in the catalog', () => {
+  expect(r2Violations(CATALOG_ORDER)).toEqual([]);
+});
+test('R2i: a support tower must bring its synergy row', () => {
+  // Overclock x flak, Polymer corrosion x Sentinels: the cap (support + buffed set <= 1.5 x the best single tower per credit) is computed
+  // with the tower itself (K2.8, K1.2). Until then there is no support tower to cap.
+  const support = CATALOG_ORDER.filter((k) => TOWERS[k].roles.includes('support' as Role));
+  expect(support, 'a support tower exists: add its R2i row').toEqual([]);
+});
+/** Runs `body` with the tower table edited, then puts every level back exactly as it was. */
+function withTowerLevels(kind: TowerKind, edit: (levels: (typeof TOWERS)[TowerKind]['levels']) => void, body: () => void): void {
+  const levels = TOWERS[kind].levels;
+  const saved = levels.map((l) => ({ ...l }));
+  try {
+    edit(levels);
+    body();
+  } finally {
+    levels.forEach((l, i) => Object.assign(l, saved[i]));
+  }
+}
+test('meta: R2g and R2h can fail', () => {
+  // A pulse four times as hard-hitting is a power creep on every archetype it shoots.
+  withTowerLevels('pulse', (l) => { l[0].damage *= 4; }, () => {
+    expect(r2Violations(['pulse']).some((v) => v.startsWith('R2g pulse L1'))).toBe(true);
+  });
+  // A rail that hits for 1 has no niche left: nothing within 10% of the best old gun and no listed metric.
+  withTowerLevels('rail', (l) => l.forEach((x) => { x.damage = 1; }), () => {
+    expect(r2Violations(['rail']).some((v) => v.startsWith('R2h rail'))).toBe(true);
+  });
+  expect(r2Violations(CATALOG_ORDER), 'the table is restored').toEqual([]);
+});
+test('meta: a tower without a tier row is reported', () => {
+  expect(r2Violations(['arc' as TowerKind])).toEqual(['arc: no tier row in TIER']);
+});
+
+// --------------------------------------------------------------------------------------------- Rule 1
+
+/** Which archetype each bug kind is judged as. */
+const ARCH_OF: Record<string, ArchetypeId> = {
+  mite: 'swarm', skitter: 'swarm', strider: 'line', bulwark: 'armored', warden: 'shielded', leviathan: 'boss', ram: 'boss', stalker: 'camo', burrower: 'burrow',
+};
+const HIDDEN = ['stalker', 'burrower'];
+const detects = (k: string) => TOWERS[k as TowerKind]?.roles.includes('detect') || k === 'mines' || k === 'radar';
+
+interface Subject { stage: LaneStage | SiegeStage; mode: Mode; n: number }
+/** The first playable phase each bug kind appears in. */
+function debutOf(kind: string): number {
+  const first = PHASES.find((p) => p.playable && p.stage.waves.some((w) => w.some((g) => g.kind === kind)));
+  return first ? first.n : Infinity;
+}
+
+function r1Violations({ stage, mode, n }: Subject): string[] {
+  const out: string[] = [];
+  const kinds = [...new Set(stage.waves.flat().map((g) => g.kind as string))];
+  const arsenal = stage.arsenal.filter((k) => !NO_DPS.includes(k));
+  for (const kind of kinds) {
+    const arch = ARCH_OF[kind];
+    const counters = HIDDEN.includes(kind) ? stage.arsenal.filter(detects) : (() => {
+      const best = Math.max(...arsenal.map((k) => Math.max(...LEVELS.map((l) => perCredit(k, l, ARCHETYPES[mode][arch], mode)))));
+      return arsenal.filter((k) => Math.max(...LEVELS.map((l) => perCredit(k, l, ARCHETYPES[mode][arch], mode))) >= 0.9 * best);
+    })();
+    if (!counters.length) { out.push(`R1.1 ${kind}: no counter in the arsenal`); continue; }
+    if (debutOf(kind) !== n) continue; // only a bug's first phase has to teach it
+    const total = (w: number) => threat(stage, 'commander', w);
+    const share = (w: number) => (threatByKind(stage, 'commander', w)[kind] ?? 0) / total(w);
+    const waves = stage.waves.length;
+    const taste = Array.from({ length: waves }, (_, i) => i + 1).find((w) => (threatByKind(stage, 'commander', w)[kind] ?? 0) > 0)!;
+    const mass = Array.from({ length: waves }, (_, i) => i + 1).find((w) => share(w) >= 0.25);
+    if (mass === undefined) continue; // never a crowd: nothing to prepare for
+    if (mass - taste < 1) out.push(`R1.2 ${kind}: taste before mass: taste w${taste}, mass w${mass}`);
+    if (mass < 3) out.push(`R1.2 ${kind}: mass at w${mass} < 3`);
+    if (share(taste) > 0.12) out.push(`R1.2 ${kind}: taste wave is ${(share(taste) * 100).toFixed(0)}% of the threat > 12%`);
+    const cost = Math.min(...counters.map((k) => TOWERS[k as TowerKind].levels[0].cost));
+    const afford = 0.35 * creditsAvailable(stage, 'commander', mass - 1);
+    if (cost > afford) out.push(`R1.3 ${kind}: counter costs ${cost} > ${afford.toFixed(0)} (0.35 x credits before w${mass})`);
+  }
+  return out;
+}
+
+const PLAYABLE = PHASES.filter((p) => p.playable && p.n >= 4);
+
+for (const phase of PLAYABLE) {
+  test(`R1 holds on phase ${phase.n}`, () => {
+    expect(r1Violations({ stage: phase.stage, mode: phase.mode, n: phase.n })).toEqual([]);
+  });
+}
+test('meta: R1 can fail', () => {
+  // Free play brings the Bulwark in w5 as a crowd at once: no taste first.
+  const free = r1Violations({ stage: FREE_LANE_STAGE, mode: 'lane', n: 1 });
+  expect(free.some((v) => v.includes('taste before mass')), free.join('; ')).toBe(true);
+  // A stage whose only gun is a Sentinel has a counter for everything it spawns, but a hidden bug has none.
+  const g = { gap: 1, delay: 0, hpScale: 1 };
+  const hidden: LaneStage = { ...FREE_LANE_STAGE, arsenal: ['pulse'], waves: [[{ kind: 'skitter', count: 5, ...g }], [{ kind: 'stalker' as never, count: 5, ...g }]] };
+  expect(r1Violations({ stage: hidden, mode: 'lane', n: 9 })).toContain('R1.1 stalker: no counter in the arsenal');
+});
+
+// --------------------------------------------------------------------------------------------- Rule 3
+
+/** `pattern`: one letter per wave. O opener, P pressure, B breather, F final pressure wave with the boss. */
+function r3Violations(stage: LaneStage | SiegeStage, pattern: string): string[] {
+  const out: string[] = [];
+  const waves = stage.waves.length;
+  if (pattern.length !== waves) return [`pattern "${pattern}" has ${pattern.length} letters for ${waves} waves`];
+  const pi = (w: number) => pressureIndex(stage, 'commander', w);
+  const inc = (w: number) => income(stage, w);
+  const at = (i: number) => i + 1;
+  if (pattern[0] !== 'O') out.push('R3.1 wave 1 must be the opener');
+  if (pi(1) < 0.4 || pi(1) > 0.65) out.push(`R3.1 opener PI ${pi(1).toFixed(2)} outside [0.40, 0.65]`);
+  for (let i = 1; i < waves; i++) {
+    const w = at(i);
+    if (pattern[i] === 'P' || pattern[i] === 'F') {
+      if (pi(w) < 0.95) out.push(`R3.2 w${w}: pressure PI ${pi(w).toFixed(2)} < 0.95`);
+      if (pattern[i - 1] === 'P' && pi(w) < pi(w - 1)) out.push(`R3.2 w${w}: the second wave of a pair (${pi(w).toFixed(2)}) is easier than the first (${pi(w - 1).toFixed(2)})`);
+      if (pattern[i - 1] === 'B' && pi(w) < 1.0) out.push(`R3.5 w${w}: the wave after a breather has PI ${pi(w).toFixed(2)} < 1.0`);
+    }
+    if (pattern[i] === 'B') {
+      const before = i >= 2 ? (pi(w - 1) + pi(w - 2)) / 2 : pi(w - 1);
+      if (pi(w) > 0.65 || pi(w) > 0.65 * before) out.push(`R3.3 w${w}: breather PI ${pi(w).toFixed(2)} (limit 0.65 and 0.65 x ${before.toFixed(2)})`);
+      if (inc(w) < inc(w - 1)) out.push(`R3.4 w${w}: breather pays ${inc(w)} < the wave before ${inc(w - 1)}`);
+      if (stage.arsenal.includes('extractor' as TowerKind)) {
+        const slack = (1 - pi(w) / pi(w - 1)) * creditsAvailable(stage, 'commander', w);
+        if (slack < 220) out.push(`R3.6 w${w}: extractor slack ${slack.toFixed(0)} < 220`);
+      }
+    }
+  }
+  if (pattern[waves - 1] !== 'F') out.push('R3.5 the last wave must be F');
+  else if (pi(waves) < 1.0 || pi(waves) > 1.2) out.push(`R3.5 final wave PI ${pi(waves).toFixed(2)} outside [1.0, 1.2]`);
+  return out;
+}
+
+for (const phase of PLAYABLE) {
+  test(`R3 holds on phase ${phase.n}`, () => {
+    const pattern = phase.stage.pattern;
+    expect(pattern, `phase ${phase.n} declares its sawtooth pattern`).toBeDefined();
+    expect(r3Violations(phase.stage, pattern!)).toEqual([]);
+  });
+}
+test('meta: R3 can fail', () => {
+  // Phase 3 (PI .48 1.03 .84 1.22 .89 1.01 .93) is shipped and has no true breather: calling wave 3 one must be reported (its PI is .84, over 0.65).
+  const p3 = PHASES[2].stage;
+  const bad = r3Violations(p3, 'OPBPPPF');
+  expect(bad.some((v) => v.startsWith('R3.3 w3')), bad.join('; ')).toBe(true);
+  expect(r3Violations(p3, 'OPP')[0]).toContain('letters');
+  // The final wave must be the boss wave in the band 1.0-1.2: phase 3's last wave (.93) is under it.
+  expect(r3Violations(p3, 'OPPPPPF').some((v) => v.startsWith('R3.5 final wave')), 'P3 final PI .93 < 1.0').toBe(true);
+  // A phase-1 style opener (PI .48) is inside the band; an opener twice as hard is not.
+  expect(r3Violations(PHASES[0].stage, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(false);
+  const harder: LaneStage = { ...PHASES[0].stage as LaneStage, hp: { commander: 2.2 } };
+  expect(r3Violations(harder, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(true);
+});
