@@ -12,7 +12,7 @@ interface NoiseOptions {
 
 /** Real recordings (public domain, see public/sfx/CREDITS.md). Anything that fails to load falls back to the synthesized sound. */
 const SAMPLES = {
-  mg: 'mg.ogg', hmg: 'hmg.ogg', biggun: 'biggun.ogg', abrams: 'abrams.ogg',
+  mg: 'mg.ogg', m1919: 'm1919.ogg', hmg: 'hmg.ogg', biggun: 'biggun.ogg', abrams: 'abrams.ogg',
   howitzer: 'howitzer.ogg', tank: 'tank.ogg', boom: 'boom.ogg', blast: 'blast.ogg',
 } as const;
 type SampleName = keyof typeof SAMPLES;
@@ -225,7 +225,12 @@ export class AudioEngine {
       case 'shoot':
         if (event.tower.kind === 'pulse' && this.gate('pulse', 0.065)) {
           // Machine gun: a slice of a real burst, a different one each shot.
-          if (this.sample('mg', { gain: 0.55, rate: jitter, offset: this.rng() * 1.3, length: 0.11 })) return;
+          // Two real guns stacked: the M1919 for weight, a clean AKM burst for the crack.
+          if (this.sample('m1919', { gain: 1.0, rate: 0.92 * jitter, offset: this.rng() * 1.35, length: 0.13 })) {
+            this.sample('mg', { gain: 0.5, rate: jitter, offset: this.rng() * 1.3, length: 0.1 });
+            return;
+          }
+          if (this.sample('mg', { gain: 0.9, rate: jitter, offset: this.rng() * 1.3, length: 0.11 })) return;
           this.noise({ duration: 0.07, gain: 0.17, from: 3600 * jitter, to: 900, type: 'lowpass', attack: 0.002 });
           this.noise({ duration: 0.025, gain: 0.07, from: 4200, type: 'highpass', attack: 0.001 });
           this.tone({ type: 'triangle', from: 170 * jitter, to: 62, duration: 0.06, gain: 0.13, attack: 0.002 });
