@@ -1,5 +1,5 @@
 import type { Side } from './combat.ts';
-import { DIFFICULTY, TOWER_ORDER, WAVES, type Difficulty, type TowerKind, type WaveGroup } from './config.ts';
+import { CATALOG_ORDER, DIFFICULTY, TOWER_ORDER, WAVES, type Difficulty, type TowerKind, type WaveGroup } from './config.ts';
 import { SIEGE_DIFFICULTY, SIEGE_WAVES, SWELL, type SiegeGroup } from './siege/config.ts';
 import { AMPS, ROCKS, SIDES } from './siege/map.ts';
 
@@ -18,6 +18,32 @@ export interface StageRules {
   economy: Record<Difficulty, Economy>;
   /** Extra multiple of every bug's health on a difficulty (1 when missing): how a stage hardens Ace without touching Cadet. */
   hp?: Partial<Record<Difficulty, number>>;
+  /** Clear bonus of single waves (index = wave - 1) in place of the standard one: how a breather pays more. Free play and phases 1-3 leave it unset. */
+  bonus?: readonly number[];
+  /** Extra seconds of the break after a wave (index = wave - 1). Free play and phases 1-3 leave it unset. */
+  breaks?: readonly number[];
+}
+
+/**
+ * What each campaign phase may build, cumulative (docs/superpowers/specs/2026-12-06-torres-advisor-notes.md D). The data is written for all
+ * twenty towers now; `arsenalFor` offers only the kinds that exist yet. Phases 1-3 are the campaign as shipped.
+ */
+export const ARSENAL_BY_PHASE: Record<number, readonly string[]> = (() => {
+  const adds: string[][] = [
+    ['pulse'], [], ['cryo'],
+    ['nova', 'flak', 'polymer'], ['rail', 'disc', 'extractor'], ['optical', 'mortar'],
+    ['tesla', 'vulcan', 'incin'], ['drone', 'radar', 'overclock'], ['plasma', 'engineer', 'mines'], ['gunship'],
+  ];
+  const table: Record<number, readonly string[]> = {};
+  let owned: string[] = [];
+  adds.forEach((list, i) => { owned = [...owned, ...list]; table[i + 1] = owned; });
+  return table;
+})();
+
+/** The towers of a campaign phase that exist in the game, in catalog order. */
+export function arsenalFor(phase: number): TowerKind[] {
+  const names = ARSENAL_BY_PHASE[phase] ?? [];
+  return CATALOG_ORDER.filter((kind) => names.includes(kind));
 }
 
 export interface LaneStage extends StageRules {

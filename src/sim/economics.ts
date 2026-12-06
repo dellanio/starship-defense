@@ -173,10 +173,10 @@ const KIND_WEIGHT: Partial<Record<string, number>> = { stalker: 1.3, burrower: 1
 export function income(stage: LaneStage | SiegeStage, wave: number): number {
   if (isLane(stage)) {
     const kills = stage.waves[wave - 1].reduce((sum, g) => sum + ENEMIES[g.kind].reward * g.count, 0);
-    return kills + CLEAR_BONUS.base + CLEAR_BONUS.perWave * wave;
+    return kills + (stage.bonus?.[wave - 1] ?? CLEAR_BONUS.base + CLEAR_BONUS.perWave * wave);
   }
   const kills = Math.round(stage.waves[wave - 1].reduce((sum, g) => sum + SIEGE_ENEMIES[g.kind].reward * swellReward(wave, stage.swell) * g.count, 0));
-  return kills + CLEAR_REWARD.base + CLEAR_REWARD.perWave * wave;
+  return kills + (stage.bonus?.[wave - 1] ?? CLEAR_REWARD.base + CLEAR_REWARD.perWave * wave);
 }
 
 /** Credits the player could own at the start of a wave: the starting credits plus every payout before it. */

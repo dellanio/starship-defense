@@ -32,10 +32,11 @@ export class Sim extends CombatSim {
   }
 
   get totalWaves(): number { return this.stage.waves.length; }
-  get breakLength(): number { return WAVE_BREAK; }
+  /** The break after the wave just played: the standard one, plus whatever the stage adds for it. */
+  get breakLength(): number { return WAVE_BREAK + (this.stage.breaks?.[this.wave - 1] ?? 0); }
   /** A new wave may be called once the current one has finished spawning. */
   get canCallWave(): boolean { return !this.over && this.queue.length === 0 && this.wave < this.stage.waves.length; }
-  private get clearBonus(): number { return CLEAR_BONUS.base + this.wave * CLEAR_BONUS.perWave; }
+  private get clearBonus(): number { return this.stage.bonus?.[this.wave - 1] ?? CLEAR_BONUS.base + this.wave * CLEAR_BONUS.perWave; }
   /**
    * Credits paid for calling now: the time skipped during a break, or, while the current
    * wave is still being fought, its clear bonus (which would otherwise merge into the next).
@@ -125,7 +126,7 @@ export class Sim extends CombatSim {
       this.score += bonus * 4;
       this.events.push({ type: 'waveClear', wave: this.wave, bonus });
       if (this.wave >= this.stage.waves.length) this.finish(true);
-      else this.nextWaveIn = WAVE_BREAK;
+      else this.nextWaveIn = this.breakLength;
     }
     if (!this.over && Number.isFinite(this.nextWaveIn)) {
       this.nextWaveIn -= dt;

@@ -86,7 +86,8 @@ export class SiegeSim extends CombatSim {
   }
 
   get totalWaves(): number { return this.stage.waves.length; }
-  get breakLength(): number { return SIEGE_BREAK; }
+  /** The break after the wave just played: the standard one, plus whatever the stage adds for it. */
+  get breakLength(): number { return SIEGE_BREAK + (this.stage.breaks?.[this.wave - 1] ?? 0); }
   /** Waves never overlap: the next one can only be called once the field is clear. */
   get canCallWave(): boolean { return !this.over && !this.waveActive && this.wave < this.stage.waves.length; }
   get earlyBonus(): number { return Number.isFinite(this.nextWaveIn) ? Math.ceil(this.nextWaveIn) * 2 : 0; }
@@ -564,7 +565,7 @@ export class SiegeSim extends CombatSim {
     if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {
       this.waveActive = false;
       this.baseDamage = 0;
-      const bonus = CLEAR_REWARD.base + this.wave * CLEAR_REWARD.perWave;
+      const bonus = this.stage.bonus?.[this.wave - 1] ?? CLEAR_REWARD.base + this.wave * CLEAR_REWARD.perWave;
       this.credits += bonus;
       this.score += bonus * 4;
       this.rubble = [];
@@ -572,7 +573,7 @@ export class SiegeSim extends CombatSim {
       this.squad.rest();
       this.events.push({ type: 'waveClear', wave: this.wave, bonus });
       if (this.wave >= this.stage.waves.length) this.finish(true);
-      else this.nextWaveIn = SIEGE_BREAK;
+      else this.nextWaveIn = this.breakLength;
     }
     if (!this.over && Number.isFinite(this.nextWaveIn)) {
       this.nextWaveIn -= dt;
