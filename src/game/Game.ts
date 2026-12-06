@@ -514,8 +514,8 @@ export class Game {
     } else if (this.build) {
       this.placeAt(tile);
     } else {
-      this.pendingTile = tile;
-      this.audio.ui('tick');
+      // Mouse with no tower in hand: nothing is remembered, so a later pick can never build on a stale pad.
+      this.pendingTile = null;
     }
   }
 
@@ -538,8 +538,6 @@ export class Game {
     if (this.build === kind) { this.build = null; return; }
     this.build = kind;
     this.audio.ui('select');
-    // Pad already chosen: mouse users place at once, touch users confirm.
-    if (this.pendingTile && !this.touch) this.placeAt(this.pendingTile);
   }
 
   private dispatch(action: UiAction): void {
