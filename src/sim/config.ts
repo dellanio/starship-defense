@@ -3,6 +3,11 @@ export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
 
+/** What a tower is for, in balance terms: the economics and the bots pick towers by role, never by name. */
+export type Role = 'core' | 'aoe' | 'antiArmor' | 'control' | 'support' | 'economy' | 'detect' | 'global';
+/** The catalog's four divisions: 1 light, 2 heavy, 3 special, 4 support. The build menu groups its cards by division. */
+export type Division = 1 | 2 | 3 | 4;
+
 export interface TowerLevel {
   cost: number;
   damage: number;
@@ -11,20 +16,64 @@ export interface TowerLevel {
   splash?: number;
   chain?: number;
   slow?: number;
+  // Mechanic parameters of the catalog towers; the five legacy towers never set them (free play is pinned). Each is read by that tower's mechanic only.
+  /** Shards (rays or pellets) per burst. */
+  shards?: number;
+  /** Damage per second of the damage-over-time effect the tower applies (true damage). */
+  dot?: number;
+  /** Seconds the damage-over-time effect lasts after the last application. */
+  dotTime?: number;
+  /** Armor removed from bugs the tower has coated (never below zero). */
+  corrode?: number;
+  /** Share (0 to 1) of armor the tower's shots ignore. */
+  armorPierce?: number;
+  /** Damage multiple reached after the ramp-up on one target. */
+  ramp?: number;
+  /** Credits paid per wave cleared. */
+  income?: number;
+  /** How many mines can be active at once. */
+  mines?: number;
+  /** How many mini-turrets can be alive at once. */
+  minis?: number;
+  /** Radius in tiles of the aura the tower gives to its neighbours. */
+  aura?: number;
+  /** Seconds a bug is stunned. */
+  stun?: number;
+  /** Every Nth hit is a critical hit (0 or missing: never). */
+  crit?: number;
 }
 
 export interface TowerSpec {
   name: string;
   role: string;
   color: number;
+  /** Catalog division, for grouping in the build menu. */
+  div: Division;
+  /** Balance roles; the first one is the main job. */
+  roles: readonly Role[];
   levels: [TowerLevel, TowerLevel, TowerLevel];
 }
 
 export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail'];
 
+/**
+ * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
+ * classic and is not in the catalog. Each new tower is inserted at its catalog number.
+ */
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'cryo', 'nova', 'rail'];
+
+/** Where each barrel ends: height of the muzzle above the pad and how far in front of the tower's centre. */
+export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: number }> = {
+  pulse: { muzzleHeight: 0.58, muzzleReach: 0.79 },
+  cryo: { muzzleHeight: 0.69, muzzleReach: 0.89 },
+  arc: { muzzleHeight: 0.52, muzzleReach: 0.85 },
+  nova: { muzzleHeight: 0.71, muzzleReach: 0.8 },
+  rail: { muzzleHeight: 0.71, muzzleReach: 0.79 },
+};
+
 export const TOWERS: Record<TowerKind, TowerSpec> = {
   pulse: {
-    name: 'Sentinel', role: 'Twin machine guns against light targets', color: 0xffc457,
+    name: 'Sentinel', role: 'Twin machine guns against light targets', color: 0xffc457, div: 1, roles: ['core'],
     levels: [
       { cost: 70, damage: 11, range: 2.6, rate: 2.8 },
       { cost: 80, damage: 18, range: 2.8, rate: 3.4 },
@@ -32,7 +81,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   cryo: {
-    name: 'Cryo', role: 'Slows everything in its field', color: 0xa8e4ff,
+    name: 'Cryo', role: 'Slows everything in its field', color: 0xa8e4ff, div: 1, roles: ['control'],
     levels: [
       { cost: 90, damage: 5, range: 2.0, rate: 0.9, slow: 0.35 },
       { cost: 90, damage: 9, range: 2.25, rate: 1.0, slow: 0.45 },
@@ -40,7 +89,8 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   arc: {
-    name: 'Ricochet', role: 'Bouncing slugs, double vs shields', color: 0xc9d65c,
+    // Not in the catalog: division 2 only so it has a place if a menu ever groups it; free play shows five cards in one row.
+    name: 'Ricochet', role: 'Bouncing slugs, double vs shields', color: 0xc9d65c, div: 2, roles: ['core'],
     levels: [
       { cost: 120, damage: 24, range: 2.5, rate: 1.1, chain: 3 },
       { cost: 120, damage: 40, range: 2.7, rate: 1.2, chain: 4 },
@@ -48,7 +98,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   nova: {
-    name: 'Artillery', role: 'Long-range shells with blast damage', color: 0xff8a3a,
+    name: 'Artillery', role: 'Long-range shells with blast damage', color: 0xff8a3a, div: 2, roles: ['aoe', 'antiArmor'],
     levels: [
       { cost: 150, damage: 46, range: 4.2, rate: 0.55, splash: 1.1 },
       { cost: 140, damage: 82, range: 4.6, rate: 0.6, splash: 1.25 },
@@ -56,7 +106,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   rail: {
-    name: 'Piercer', role: 'Heavy slug through the line, ignores armor', color: 0xff5a4a,
+    name: 'Piercer', role: 'Heavy slug through the line, ignores armor', color: 0xff5a4a, div: 2, roles: ['antiArmor'],
     levels: [
       { cost: 200, damage: 150, range: 5.0, rate: 0.4 },
       { cost: 190, damage: 290, range: 5.6, rate: 0.45 },

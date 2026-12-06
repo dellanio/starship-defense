@@ -1,6 +1,6 @@
 import { createSeededRandom } from '../utils/random.ts';
 import {
-  AMP_BONUS, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ORDER,
+  AMP_BONUS, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel,
 } from './config.ts';
 
@@ -95,9 +95,9 @@ export type SimEvent =
 
 export type Phase = 'ready' | 'running' | 'won' | 'lost';
 
-export const muzzleHeight = (kind: TowerKind): number => ({ pulse: 0.58, cryo: 0.69, arc: 0.52, nova: 0.71, rail: 0.71 })[kind];
+export const muzzleHeight = (kind: TowerKind): number => TOWER_ART[kind].muzzleHeight;
 /** How far in front of the tower's centre each barrel ends. */
-export const muzzleReach = (kind: TowerKind): number => ({ pulse: 0.79, cryo: 0.89, arc: 0.85, nova: 0.8, rail: 0.79 })[kind];
+export const muzzleReach = (kind: TowerKind): number => TOWER_ART[kind].muzzleReach;
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
