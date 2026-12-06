@@ -1,4 +1,5 @@
-import { DIFFICULTY, ENEMIES, STRIKE, TOWERS, TOWER_ORDER, type Difficulty, type EnemyKind, type TargetMode, type TowerKind } from '../sim/config.ts';
+import { DIFFICULTY, ENEMIES, STRIKE, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind } from '../sim/config.ts';
+import { DIVISION_NAME, DIVISION_SHORT, ROW, dockOf, shown } from './arsenal.ts';
 import type { CombatSim, Side, Tower } from '../sim/combat.ts';
 import { SOLDIER, WALL } from '../sim/siege/config.ts';
 import type { SiegeSim, Structure } from '../sim/siege/siege.ts';
@@ -27,7 +28,7 @@ export interface AlertView { id: string; text: string; label: string; x: number;
 export type UiAction =
   | { type: 'start' } | { type: 'restart' } | { type: 'menu' } | { type: 'resume' } | { type: 'pause' }
   | { type: 'settings' } | { type: 'help' } | { type: 'back' }
-  | { type: 'build'; kind: BuildKind } | { type: 'upgrade' } | { type: 'sell' } | { type: 'target' } | { type: 'deselect' }
+  | { type: 'build'; kind: BuildKind } | { type: 'division'; div: Division } | { type: 'upgrade' } | { type: 'sell' } | { type: 'target' } | { type: 'deselect' }
   | { type: 'repair' } | { type: 'repairAll' } | { type: 'hire' }
   | { type: 'wave' } | { type: 'strike' } | { type: 'speed' } | { type: 'mute' } | { type: 'confirm' } | { type: 'cancel' }
   | { type: 'campaign' } | { type: 'phase'; n: number } | { type: 'deploy' } | { type: 'journey' } | { type: 'next' } | { type: 'continue' }
@@ -38,6 +39,8 @@ export interface HudState {
   sim: CombatSim;
   screen: Screen;
   build: BuildKind | null;
+  /** The division tab on show while the arsenal is longer than one row. */
+  division: Division;
   selected: Tower | null;
   /** Siege: the selected wall piece, and a drawn wall run waiting for Deploy. */
   picked: Structure | null;
@@ -91,10 +94,9 @@ const SHELL = `
     <button class="call" data-act="wave"><span data-t="callLabel">Start wave</span><small data-t="callSub">Space</small><em data-el="callFill"></em></button>
   </section>
   <section id="dock" aria-label="Build towers">
-    ${TOWER_ORDER.map((kind, i) => `
-    <button class="card" data-act="build" data-kind="${kind}" style="--accent:${color(kind)}" aria-label="${TOWERS[kind].name} tower, ${TOWERS[kind].levels[0].cost} credits">
-      <kbd>${i + 1}</kbd><i>${ICONS[kind]}</i><b>${TOWERS[kind].name}</b><span>${TOWERS[kind].levels[0].cost}</span>
-    </button>`).join('')}
+    <nav class="tabs" data-el="tabs" role="tablist" aria-label="Tower divisions" hidden></nav>
+    <div class="cards">
+    <div class="towers" data-el="towers"></div>
     <button class="card" data-act="build" data-kind="wall" style="--accent:${WALL_COLOR}" aria-label="Wall, ${WALL.cost} credits" hidden>
       <kbd>6</kbd><i>${ICONS.wall}</i><b>Wall</b><span>${WALL.cost}</span>
     </button>
@@ -102,6 +104,7 @@ const SHELL = `
       <kbd>7</kbd><i>${ICONS.soldier}</i><b>Soldier</b><span>${SOLDIER.cost}</span>
       <small class="count" data-t="soldierCount"></small><em class="back" data-t="soldierBack" data-el="soldierBack" hidden></em>
     </button>
+    </div>
   </section>
   <section id="inspector" hidden>
     <div class="who"><i data-el="inIcon"></i><div><b data-t="inName"></b><small data-t="inSub"></small></div></div>
@@ -264,6 +267,8 @@ export class Ui {
       this.dispatch({ type: 'setting', key: button.dataset.set as keyof Settings, value: button.dataset.value as Settings[keyof Settings] });
     } else if (button.dataset.act === 'build') {
       this.dispatch({ type: 'build', kind: button.dataset.kind as TowerKind });
+    } else if (button.dataset.act === 'division') {
+      this.dispatch({ type: 'division', div: Number(button.dataset.div) as Division });
     } else if (button.dataset.act) {
       this.dispatch({ type: button.dataset.act } as UiAction);
     }
@@ -479,6 +484,7 @@ export class Ui {
     const siege = siegeOf(sim);
     document.body.classList.toggle('siege', !!siege);
     this.text('lede', LEDE[s.menuMode]);
+    this.syncDock(sim.arsenal, s.division);
     this.root.querySelectorAll<HTMLButtonElement>('.card').forEach((card) => {
       const kind = card.dataset.kind as BuildKind | 'soldier';
       // The soldier is hired on the spot: no tool to hold, no tile to pick.
@@ -560,6 +566,27 @@ export class Ui {
 
     this.text('record', s.best > 0 ? `Best score ${s.best.toLocaleString('en-US')}` : '');
     if ((s.screen === 'victory' || s.screen === 'defeat') && this.resultShown !== s.screen) this.result(s);
+  }
+
+  /** Lays the tower cards out from the stage arsenal: one row up to five towers, else division tabs and the active division's cards. */
+  private syncDock(arsenal: readonly TowerKind[], active: Division): void {
+    const dock = dockOf(arsenal);
+    const kinds = shown(dock, arsenal, active);
+    this.els.get('tabs')!.hidden = !dock.tabbed;
+    this.html('tabs', dock.tabbed ? dock.tabs.map((d) => `
+      <button class="tab${d === active ? ' on' : ''}" role="tab" data-act="division" data-div="${d}" aria-selected="${d === active}" aria-label="${DIVISION_NAME[d]} division, ${dock.cards[d].length} towers">
+        <span class="full">${DIVISION_NAME[d]}</span><span class="short">${DIVISION_SHORT[d]}</span><small>${dock.cards[d].length}</small>
+      </button>`).join('') : '');
+    this.html('towers', kinds.map((kind, i) => {
+      const spec = TOWERS[kind];
+      const icon = (ICONS as Record<string, string>)[kind] ?? ICONS.pulse;
+      return `
+    <button class="card" data-act="build" data-kind="${kind}" style="--accent:${color(kind)}" aria-label="${spec.name} tower, ${spec.levels[0].cost} credits">
+      ${i < ROW ? `<kbd>${i + 1}</kbd>` : ''}<i>${icon}</i><b>${spec.name}</b><span>${spec.levels[0].cost}</span>
+    </button>`;
+    }).join(''));
+    this.el('#dock').classList.toggle('tabbed', dock.tabbed);
+    document.body.classList.toggle('tabbed', dock.tabbed);
   }
 
   private soldierCard(card: HTMLButtonElement, siege: SiegeSim | null): void {

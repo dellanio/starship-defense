@@ -132,6 +132,25 @@ body[data-screen='playing'] #hint.show { opacity: 1; }
 @keyframes glow { to { filter: brightness(1.3); } }
 
 #dock { grid-area: dock; display: flex; gap: 6px; justify-content: center; }
+/* The card wrappers add no box: with one row the cards are the dock's own flex children, as they were before the arsenal grew. */
+#dock .cards, #dock .towers { display: contents; }
+/* More than five towers: division tabs above the cards of the active division. */
+#dock.tabbed { flex-direction: column; align-items: center; gap: 5px; }
+#dock.tabbed .cards { display: flex; gap: 6px; }
+#dock .tabs { display: flex; gap: 4px; }
+#dock .tabs[hidden] { display: none; }
+.tab { min-height: 30px; padding: 4px 12px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+.tab .short { display: none; }
+.tab small { font: 700 10px ui-monospace, monospace; color: var(--muted); }
+.tab:hover { filter: brightness(1.15); }
+.tab.on { background: linear-gradient(180deg, rgba(150, 92, 30, 0.97), rgba(82, 49, 16, 0.97)); box-shadow: inset 0 0 0 2px var(--amber); }
+.tab.on small { color: var(--ink); }
+#console.inspecting #dock .tabs { display: none; }
+/* Up to six towers, the wall and the soldier on a desktop window: the cards narrow a little so the strike stays on screen. */
+@media (min-width: 901px) and (min-height: 501px) {
+  body.tabbed .card { width: 74px; }
+  body.tabbed .card b { font-size: 11px; letter-spacing: 0.02em; }
+}
 .card { position: relative; width: 86px; height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px 8px; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel), inset 0 -4px 0 var(--accent); transition: translate 0.12s; }
 /* Name plate on top, silhouette in the middle, price at the foot. */
 .card b { order: 0; align-self: stretch; padding-bottom: 3px; border-bottom: 1px solid var(--line); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; text-align: center; white-space: nowrap; overflow: hidden; }
@@ -297,6 +316,13 @@ body.reduced-motion .alert { animation: none; }
   #strike small { font-size: 10px; line-height: 1; }
   #dock { gap: 4px; }
   .card { flex: 1; width: auto; min-width: 0; height: 78px; }
+  /* Tabs span the width; the cards of the division scroll sideways when they do not all fit, never the page. */
+  #dock.tabbed { align-items: stretch; }
+  #dock .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .tab { min-height: 44px; padding: 4px 6px; }
+  #dock.tabbed .cards { gap: 4px; padding-top: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x proximity; }
+  #dock.tabbed .cards::-webkit-scrollbar { display: none; }
+  #dock.tabbed .card { flex: 1 0 62px; scroll-snap-align: start; }
   .card i { font-size: 27px; }
   #inspector { flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; padding: 8px 10px 10px; }
   .who { min-width: 0; }
@@ -361,7 +387,16 @@ body.reduced-motion .alert { animation: none; }
   .chip { font-size: 13px; }
   .chip b { font-size: 11px; }
   .call { width: 100%; min-height: 30px; flex: 1; font-size: 11px; }
-  #dock { display: contents; }
+  #dock, #dock.tabbed, #dock.tabbed .cards { display: contents; }
+  /* The tabs share one row of the column, named by their first three letters. */
+  #dock .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-column: 1 / 3; gap: 2px; }
+  .tab { min-height: 0; padding: 0 1px; gap: 2px; font-size: 9px; letter-spacing: 0.02em; }
+  .tab .full, .tab small { display: none; }
+  .tab .short { display: inline; }
+  body.tabbed #console { grid-template-rows: minmax(52px, 1.2fr) 30px; }
+  body.siege.tabbed #console { grid-template-rows: minmax(54px, 1.2fr) 30px repeat(4, minmax(0, 1fr)) minmax(36px, 0.8fr); }
+  /* With six towers in a division the wall and the soldier share the last row. */
+  body.siege.tabbed .card[data-kind='soldier'] { grid-column: auto; }
   .card { width: auto; height: auto; min-height: 0; justify-content: center; padding: 1px 1px 4px; }
   .card:hover, .card.on { translate: none; }
   .card i { font-size: 18px; }

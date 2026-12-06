@@ -103,8 +103,9 @@ test('phase 1 starts with only the Sentinel, the strike, and the stage\'s own ec
   if (!isMobile) {
     await page.keyboard.press('Digit2');
     await page.keyboard.press('Digit4');
-    await expect(page.locator('.card[data-kind="cryo"]')).not.toHaveClass(/\bon\b/);
-    await expect(page.locator('.card[data-kind="nova"]')).not.toHaveClass(/\bon\b/);
+    // The menu is the arsenal: a tower the stage does not offer has no card, and its key does nothing.
+    await expect(page.locator('.card[data-kind="cryo"]')).toHaveCount(0);
+    await expect(page.locator('.card[data-kind="nova"]')).toHaveCount(0);
     expect((await diag(page)).towers).toEqual([]);
   }
 });
@@ -314,7 +315,7 @@ test('phase 3 opens after phase 2, in the canyon, with the Sentinel and the Cryo
     await page.keyboard.press('Digit2');
     await expect(page.locator('.card[data-kind="cryo"]')).toHaveClass(/\bon\b/);
     await page.keyboard.press('Digit4');
-    await expect(page.locator('.card[data-kind="nova"]')).not.toHaveClass(/\bon\b/);
+    await expect(page.locator('.card[data-kind="nova"]')).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });

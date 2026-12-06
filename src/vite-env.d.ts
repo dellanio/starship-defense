@@ -46,6 +46,8 @@ interface Window {
     spawnBoss: (kind: 'leviathan' | 'ram', ready?: boolean, at?: 'start' | 'last') => void;
     jumpToWave: (n: number) => void;
     startLaneStage: (waypoints: [number, number][]) => void;
+    /** Starts a free-play stage offering exactly these towers; names that are not towers yet get Sentinel stand-ins spread over the divisions. */
+    startArsenal: (arsenal: string[], mode?: 'lane' | 'siege') => void;
     finishRun: (won: boolean, integrity?: number) => void;
     startStage: (id: string, crowded?: boolean) => { state: string };
     setPausedForScreenshot: (paused: boolean) => void;

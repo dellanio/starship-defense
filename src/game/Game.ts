@@ -6,10 +6,11 @@ import type { Quality } from '../render/post.ts';
 import { FOCUS, FocusPlanner, sideCenter, sidePressure, type Focus, type FocusBug, type FocusInput } from '../render/focus.ts';
 import { PHASES, endingOf, isOpen, medalFor, recordResult, type Phase } from './campaign.ts';
 import type { Difficulty } from '../sim/config.ts';
-import { FREE_LANE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
+import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
 import { PIECE_HALF, PIECE_HEIGHT, pickPiece, type PieceBox } from '../render/picking.ts';
 import { View } from '../render/view.ts';
-import { TOWERS, TOWER_ORDER, type TargetMode } from '../sim/config.ts';
+import { TOWERS, type Division, type TargetMode, type TowerKind, type TowerSpec } from '../sim/config.ts';
+import { activeOf, digitKind, dockOf, neighbour } from '../ui/arsenal.ts';
 import * as lane from '../sim/map.ts';
 import { RAM, type CombatSim, type Side, type SimEvent } from '../sim/combat.ts';
 import { WALL } from '../sim/siege/config.ts';
@@ -44,6 +45,8 @@ export class Game {
   private campaign: { phase: Phase; difficulty: Difficulty } | null = null;
   private returnScreen: Screen = 'menu';
   private build: BuildKind | null = null;
+  /** The division tab chosen in the build menu; null until one is, then the first with a tower is shown. */
+  private division: Division | null = null;
   private selectedId: number | null = null;
   /** Siege: the wall piece picked for repair or sale. */
   private pickedId: number | null = null;
@@ -267,6 +270,7 @@ export class Game {
   private resetRunState(): void {
     this.setFreeCamera(false);
     this.build = null;
+    this.division = null;
     this.selectedId = null;
     this.pendingTile = null;
     this.hoverTile = null;
@@ -527,6 +531,16 @@ export class Game {
     if (this.touch || this.sim.credits < TOWERS[this.build].levels[0].cost) this.build = null;
   }
 
+  /** The division tab on show: the one chosen, or the first that has a tower. */
+  private activeDivision(): Division {
+    return activeOf(dockOf(this.sim.arsenal), this.division);
+  }
+
+  /** The tower the digit key picks in the build menu as it stands (the nth card on show). */
+  private towerOnDigit(digit: number): TowerKind | undefined {
+    return digitKind(dockOf(this.sim.arsenal), this.sim.arsenal, this.activeDivision(), digit);
+  }
+
   private chooseBuild(kind: BuildKind): void {
     if (kind === 'wall' ? !this.siege : !this.sim.canUse(kind)) return;
     this.striking = false;
@@ -567,6 +581,7 @@ export class Game {
       case 'settings': case 'help': this.audio.ui('click'); this.returnScreen = this.screen; this.setScreen(action.type); break;
       case 'back': this.audio.ui('click'); this.setScreen(this.returnScreen); break;
       case 'build': if (this.screen === 'playing') this.chooseBuild(action.kind); break;
+      case 'division': if (this.screen === 'playing' && action.div !== this.activeDivision()) { this.division = action.div; this.audio.ui('tick'); } break;
       case 'upgrade': if (this.selectedId !== null && !this.sim.upgrade(this.selectedId)) this.audio.ui('deny'); break;
       case 'sell':
         if (this.selectedId !== null && this.sim.sell(this.selectedId)) this.selectedId = null;
@@ -679,7 +694,14 @@ export class Game {
     if ((code === 'Space' || code === 'Enter') && event.target instanceof HTMLButtonElement) return;
     const digit = /^(?:Digit|Numpad)([1-6])$/.exec(code);
     if (code === 'Digit7' || code === 'Numpad7') this.dispatch({ type: 'hire' });
-    else if (digit) this.chooseBuild(digit[1] === '6' ? 'wall' : TOWER_ORDER[Number(digit[1]) - 1]);
+    else if (digit) {
+      // 1-5 are the cards on show (the whole arsenal in one row, or the active division); 6 is the wall in a siege as ever.
+      const kind = digit[1] === '6' ? 'wall' : this.towerOnDigit(Number(digit[1]));
+      if (kind) this.chooseBuild(kind);
+    } else if (code === 'BracketLeft' || code === 'BracketRight') {
+      const dock = dockOf(this.sim.arsenal);
+      if (dock.tabbed) this.dispatch({ type: 'division', div: neighbour(dock, this.activeDivision(), code === 'BracketRight' ? 1 : -1) });
+    }
     else if (code === 'KeyE') this.dispatch({ type: this.selectedId !== null || this.pickedId !== null ? 'repair' : 'repairAll' });
     else if (code === 'KeyU') this.dispatch({ type: 'upgrade' });
     else if (code === 'KeyX') this.dispatch({ type: 'sell' });
@@ -829,7 +851,7 @@ export class Game {
     }, this.frameDt);
     const settings = this.save.settings;
     this.ui.update({
-      sim: this.sim, screen: this.screen, build: this.build, selected: this.selected, striking: this.striking,
+      sim: this.sim, screen: this.screen, build: this.build, division: this.activeDivision(), selected: this.selected, striking: this.striking,
       speed: this.speed, held: this.held, pendingTile: !!this.pendingTile && !!this.build, touch: this.touch,
       picked: this.picked, pendingRow: this.build === 'wall' ? this.pendingRow : null,
       best: this.save.best[settings.mode === 'siege' ? `siege:${settings.difficulty}` as const : settings.difficulty] ?? 0,
@@ -958,6 +980,40 @@ export class Game {
         this.sim = sim;
         this.resetRunState();
         this.showStage('lane', LOOKS.aurora, sim.map);
+        this.setScreen('playing');
+        this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
+        this.view.rig.snap();
+        this.ui.clearBanner();
+        this.frameDt = 0;
+        this.render();
+      },
+      /**
+       * Starts a free-play stage that offers exactly these towers (development builds only). A name that is not a tower of the game gets a
+       * stand-in that copies the Sentinel, spread over the four divisions, so the menu can be proven with the whole catalog before it exists.
+       */
+      startArsenal: (arsenal: string[], mode: 'lane' | 'siege' = 'lane') => {
+        const table = TOWERS as unknown as Record<string, TowerSpec>;
+        // The catalog's own divisions (notes C), so a stand-in lands in the tab its real tower will.
+        const home: Record<string, Division> = {
+          flak: 1, disc: 1, polymer: 1, mortar: 2, vulcan: 2, drone: 2, gunship: 2, incin: 3, plasma: 3, optical: 3, tesla: 3, overclock: 3,
+          extractor: 4, mines: 4, radar: 4, engineer: 4,
+        };
+        arsenal.forEach((name, i) => {
+          table[name] ??= { ...TOWERS.pulse, name: name[0].toUpperCase() + name.slice(1), div: home[name] ?? (((i % 4) + 1) as Division) };
+        });
+        this.seed += 1;
+        this.campaign = null;
+        if (mode === 'siege') {
+          const sim = new SiegeSim(this.save.settings.difficulty, this.seed, { ...FREE_SIEGE_STAGE, id: 'test-arsenal', arsenal: arsenal as TowerKind[] });
+          this.sim = sim;
+          this.resetRunState();
+          this.showStage('siege', LOOKS.salt, sim.map);
+        } else {
+          const sim = new Sim(this.save.settings.difficulty, this.seed, { ...FREE_LANE_STAGE, id: 'test-arsenal', arsenal: arsenal as TowerKind[] });
+          this.sim = sim;
+          this.resetRunState();
+          this.showStage('lane', LOOKS.aurora, sim.map);
+        }
         this.setScreen('playing');
         this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
         this.view.rig.snap();
