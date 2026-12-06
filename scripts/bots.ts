@@ -3,6 +3,7 @@ import { TOWERS, type Difficulty, type TowerKind } from '../src/sim/config.ts';
 import type { LaneMap } from '../src/sim/laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from '../src/sim/stage.ts';
 import { Sim } from '../src/sim/sim.ts';
+import { pickKind } from './kit.ts';
 
 export interface Profile {
   /** How far down the ranking of tiles a placement may land: 0 is always the best one. */
@@ -13,6 +14,8 @@ export interface Profile {
   actions: number;
   strike: boolean;
   plan: TowerKind[];
+  /** Choose what to build from the arsenal's roles and the coming waves (scripts/kit.ts) instead of cycling `plan`. */
+  kit?: boolean;
 }
 
 const MIXED: TowerKind[] = ['pulse', 'pulse', 'cryo', 'nova', 'pulse', 'arc', 'rail', 'nova', 'arc', 'rail'];
@@ -30,6 +33,12 @@ export const PROFILES = {
   oneWeapon: { spread: 0, think: 0.5, actions: 1, strike: false, plan: ['pulse'] },
   /** Never builds. */
   idle: { spread: 0, think: 1, actions: 0, strike: false, plan: MIXED },
+  /** The expert's habits with a role-aware choice of towers: it works on any arsenal. */
+  kit: { spread: 0, think: 0.5, actions: 1, strike: true, plan: [], kit: true },
+  /** The good player's habits, role-aware. */
+  kitGood: { spread: 0.15, think: 2, actions: 2, strike: true, plan: [], kit: true },
+  /** The casual player's habits, role-aware. */
+  kitCasual: { spread: 0.35, think: 4, actions: 2, strike: false, plan: [], kit: true },
 } satisfies Record<string, Profile>;
 
 export type ProfileName = keyof typeof PROFILES;
@@ -59,6 +68,9 @@ export interface Run {
   finalQueen: boolean;
   /** Set only when a Ram was killed (it never leaves: a won phase that brought one always has it); free-play records never carry it. */
   ramKilled?: boolean;
+  /** Only the role-aware profiles report these: towers built per kind, and the wave count when each kind was first built (0 = before the first wave). */
+  built?: Record<string, number>;
+  firstWave?: Record<string, number>;
 }
 
 export function play(difficulty: Difficulty, name: ProfileName, seed: number, stage: LaneStage = FREE_LANE_STAGE): Run {
@@ -66,6 +78,8 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
   const sim = new Sim(difficulty, seed, stage);
   // A stage may lock towers away: the bot builds only from what it owns, keeping its order.
   const plan = profile.plan.filter((k) => sim.canUse(k));
+  const built_: Record<string, number> = {};
+  const firstWave: Record<string, number> = {};
   let state = seed * 7919 + 13;
   const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const every = Math.round(profile.think * 60);
@@ -75,12 +89,17 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
   for (let tick = 1; !sim.over && tick < 60 * 60 * 40; tick++) {
     if (tick === 1 || tick % every === 0) {
       for (let n = 0; n < profile.actions; n++) {
-        if (sim.towers.length < Math.min(18, 3 + Math.max(1, sim.wave))) {
-          if (!plan.length) break;
-          const kind = plan[built % plan.length];
+        const choice = profile.kit ? pickKind(sim) : null;
+        if (sim.towers.length < Math.min(18, 3 + Math.max(1, sim.wave)) || choice?.urgent) {
+          if (profile.kit ? !choice : !plan.length) break;
+          const kind = choice ? choice.kind : plan[built % plan.length];
           const open = ranked(sim.map, TOWERS[kind].levels[0].range).filter(([c, r]) => sim.canBuild(c, r));
           const pick = open[Math.floor(random() * profile.spread * open.length)];
-          if (pick && sim.place(kind, pick[0], pick[1])) built++;
+          if (pick && sim.place(kind, pick[0], pick[1])) {
+            built++;
+            built_[kind] = (built_[kind] ?? 0) + 1;
+            firstWave[kind] ??= sim.wave;
+          }
         } else {
           const next = sim.towers.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
           if (next) sim.upgrade(next.id);
@@ -106,6 +125,7 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
     won: sim.phase === 'won', wave: sim.wave, lives: sim.lives, maxLives: sim.maxLives,
     credits: Math.floor(sim.credits), towers: sim.towers.length, kills: sim.kills, minutes: sim.time / 60, finalQueen,
     ...(ramKilled ? { ramKilled } : {}),
+    ...(profile.kit ? { built: built_, firstWave } : {}),
   };
 }
 
