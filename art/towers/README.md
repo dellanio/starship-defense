@@ -27,4 +27,18 @@ Mapping was made by looking at each image: confirm it if any is wrong.
 | 20 | Combat engineer | 20-engineer.webp | baked checkerboard |
 
 All are RGB with no alpha. "Baked checkerboard" means the transparency grid is real pixels, not transparency: remove that background before image-to-3D, or the grid can leak into the mesh/texture.
-Meshy estimate (CLI dry-run, textured image-to-3D): 30 credits each. Nothing has been submitted.
+
+## 3D models (Meshy) - generated 2026-12-06
+
+All 20 generated and downloaded: `image-to-3d create --model-type standard --should-texture true --enable-pbr true --texture-resolution 4k`,
+30 credits each, 600 in total (balance 1550 -> 950). The 11 checkerboard images were cleaned first with `tools/clean_checker.py`
+(RGBA PNG, background removed by border flood fill; a few thin fringes remain at some barrel ends and the engineer's roof window
+still shows a grey patch); the 9 solid-background ones went in as RGB PNG. Task ids and inputs: `models/TASKS.md`.
+Thumbnails: `models/previews/` (contact sheet `_contact.png`).
+
+Raw GLBs are in `models/glb/` (gitignored, 2.5 GB): 1.1 to 4.6 million triangles and three 4k textures each, bounding box normalised to 2 units.
+They are source material only. Before any tower goes into the game it needs the Blender pass (decimate to a few thousand triangles, split into
+base / head / barrel, bake onto the shared atlas; see `tools/blender/meshy_towers.py`).
+
+Known: the plan allows 10 queued tasks at once (HTTP 429 `NoMorePendingTasks` beyond that, nothing charged), so submit in batches of 10.
+Colour fidelity is partial (the cryo emitter lost its olive plates and frost), which does not matter if the game atlas replaces the colour.

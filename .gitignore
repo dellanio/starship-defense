@@ -7,3 +7,11 @@ artifacts/*
 !artifacts/game-progress.md
 
 aegis-line/
+
+# Meshy raw output for the 20 towers: ~2.5 GB of full-detail GLBs (1-4.5 M triangles each). Never commit;
+# art/towers/models/TASKS.md keeps the task ids to download them again. Inputs below are regenerable from art/towers/refs.
+art/towers/models/glb/
+art/towers/models/meshy_output/
+art/towers/models/*.tsv
+art/towers/png/
+art/towers/clean/

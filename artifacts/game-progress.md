@@ -155,3 +155,11 @@ bug health), looks (aurora = the old night desert, salt flats new), Campaign but
 saved progress, phases 1 (Aurora Road, Lane) and 2 (Salt Flats, Siege) with balance targets met by the simulated players,
 lane campaign camera at 38 degrees. Full suite 353 passed (+1 known flaky). Salt Flats scorecard average 2.28 (just under 2.3).
 Ledger: docs/campaign-1a-ledger.md. Captures: artifacts/campaign/. Next: plan 1B (phase 3, Echo Canyon, the Ram boss, Act I closing).
+
+## 2026-12-06 - 20 tower models generated in Meshy (no game code touched)
+Done: the 20 reference images of the tactical catalog became 20 textured GLBs (Meshy standard image-to-3D, 4k PBR, 30 credits each, 600 total,
+balance 1550 -> 950; user approved "Todas as 20 (600)"). Checkerboard backgrounds of 11 images removed first (tools/clean_checker.py).
+Task ids: art/towers/models/TASKS.md; thumbnails and contact sheet: art/towers/models/previews/. Raw GLBs (2.5 GB, 1.1-4.6 M triangles) are
+gitignored in art/towers/models/glb/. Sounds for the same towers: art/audio/towers/ (not wired).
+Not done: no model is in the game; each needs the Blender decimate / base-head-barrel / atlas pass when its tower is implemented; towers 2-20
+do not exist in code; reruns or other stages need a new yes (balance 950).
