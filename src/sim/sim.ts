@@ -237,6 +237,7 @@ export class Sim extends CombatSim {
       if (!e.alive) continue;
       const spec = ENEMIES[e.kind];
       this.recover(e, dt);
+      if (!e.alive) continue;
       if (e.boss) {
         this.stepRam(e, e.boss, dt);
         if (this.over) return;

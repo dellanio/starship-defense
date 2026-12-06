@@ -547,6 +547,7 @@ export class SiegeSim extends CombatSim {
       const e = this.enemies[i];
       if (!e.alive) continue;
       this.recover(e, dt);
+      if (!e.alive) continue;
       e.attacking = false;
       if (e.kind === 'warden') this.fly(e, dt);
       else this.march(e, dt);

@@ -126,6 +126,10 @@ export interface EnemySpec {
   leak: number;
   radius: number;
   hover: number;
+  /** Invisible to towers until revealed or seen by a detector. */
+  camo?: boolean;
+  /** Spends part of its walk underground, where only detectors and mines reach it. */
+  burrow?: boolean;
 }
 
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {

@@ -1,4 +1,5 @@
 import { createSeededRandom } from '../utils/random.ts';
+import { MECHANICS } from './mech/index.ts';
 import {
   AMP_BONUS, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel,
@@ -16,7 +17,23 @@ export interface Enemy {
   attacking: boolean;
   /** The Ram's fight machine; only the Ram has one. */
   boss?: BossState;
+  /** Fire: true damage per second until `time` runs out. Applying it again refreshes it, it never stacks. */
+  burn: Burn | null;
+  /** Acid coat: slows, ticks true damage and strips armor while it lasts. */
+  coat: Coat | null;
+  /** Seconds left stunned: the bug neither moves nor bites. Bosses are immune. */
+  stun: number;
+  /** Seconds left revealed to every tower, camouflaged or not. */
+  reveal: number;
+  /** Underground: only detectors reach it. Set by the bug's own movement. */
+  underground: boolean;
+  /** Camouflaged: invisible to towers until revealed or seen by a detector. */
+  camo: boolean;
 }
+
+/** Statuses carry the id of the tower that applied them (0: none) so kills are credited. */
+export interface Burn { dps: number; time: number; owner: number }
+export interface Coat { slow: number; dot: number; corrode: number; time: number; owner: number }
 
 /** The Ram walks, warns, charges to the next bend, is stunned there, and on the last straight charges the base. */
 export type BossPhase = 'walk' | 'warn' | 'charge' | 'stun' | 'base';
@@ -124,6 +141,8 @@ export abstract class CombatSim {
   events: SimEvent[] = [];
   protected nextId = 1;
   protected rng: () => number;
+  /** A stream of its own for tower mechanics, so what they draw never moves the shared one that places bugs. */
+  private readonly mechRng: () => number;
   /** Towers that may be built in this run, and whether the artillery strike is available. */
   arsenal: readonly TowerKind[] = TOWER_ORDER;
   strikeEnabled = true;
@@ -131,7 +150,11 @@ export abstract class CombatSim {
   constructor(difficulty: Difficulty, seed: number) {
     this.difficulty = difficulty;
     this.rng = createSeededRandom(seed);
+    this.mechRng = createSeededRandom((seed ^ 0x9e3779b9) >>> 0);
   }
+
+  /** The next number of the mechanics' own random stream. */
+  mechRandom(): number { return this.mechRng(); }
 
   abstract get totalWaves(): number;
   /** Seconds of the countdown between waves. */
@@ -216,12 +239,76 @@ export abstract class CombatSim {
       x: 0, z: 0, dx: 1, dz: 0,
       hp: spec.hp * scale, maxHp: spec.hp * scale, shield: spec.shield * scale, maxShield: spec.shield * scale,
       slow: 0, slowTime: 0, shieldDelay: 0, hitFlash: 0, age: 0, phase: 0, alive: true, attacking: false,
+      burn: null, coat: null, stun: 0, reveal: 0, underground: false, camo: !!spec.camo,
       ...(kind === 'ram' ? { boss: { phase: 'walk', timer: 0, from: 0, to: 0, armorOff: false, enraged: false, charges: 0, drain: 0 } satisfies BossState } : {}),
     };
   }
 
-  /** Armor against ordinary rounds: the Ram loses it while stunned. */
-  protected armorOf(e: Enemy): number { return e.boss?.armorOff ? 0 : ENEMIES[e.kind].armor; }
+  /** Armor against ordinary rounds: the Ram loses it while stunned, and acid corrodes it (never below zero). */
+  protected armorOf(e: Enemy): number {
+    const armor = e.boss?.armorOff ? 0 : ENEMIES[e.kind].armor;
+    return e.coat && e.coat.corrode > 0 ? Math.max(0, armor - e.coat.corrode) : armor;
+  }
+
+  /** Fire: refreshes the timer and keeps the stronger burn; two flames never add up. */
+  applyBurn(e: Enemy, dps: number, time: number, owner = 0): void {
+    if (!e.alive) return;
+    e.burn = e.burn ? { dps: Math.max(e.burn.dps, dps), time: Math.max(e.burn.time, time), owner: dps >= e.burn.dps ? owner : e.burn.owner } : { dps, time, owner };
+  }
+
+  /** Acid: every number keeps the strongest value applied; the timer refreshes. */
+  applyCoat(e: Enemy, coat: { slow: number; dot: number; corrode: number }, time: number, owner = 0): void {
+    if (!e.alive) return;
+    const c = e.coat;
+    e.coat = c
+      ? { slow: Math.max(c.slow, coat.slow), dot: Math.max(c.dot, coat.dot), corrode: Math.max(c.corrode, coat.corrode), time: Math.max(c.time, time), owner: c.owner }
+      : { ...coat, time, owner };
+  }
+
+  /** Stuns for the longer of the two times. The Queen and the Ram are immune; says whether the stun took. */
+  applyStun(e: Enemy, seconds: number): boolean {
+    if (!e.alive || e.kind === 'leviathan' || e.kind === 'ram') return false;
+    e.stun = Math.max(e.stun, seconds);
+    return true;
+  }
+
+  /** Marks a bug as seen by every tower for a while (not an underground one: only detectors reach it). */
+  reveal(e: Enemy, seconds: number): void {
+    if (e.alive) e.reveal = Math.max(e.reveal, seconds);
+  }
+
+  /** Whether a tower may pick this bug: camouflaged bugs need a reveal or a detector, underground ones a detector. */
+  canTarget(e: Enemy, t: Tower): boolean {
+    if (!e.camo && !e.underground) return true;
+    if (TOWERS[t.kind].roles.includes('detect')) return true;
+    return e.camo && !e.underground && e.reveal > 0;
+  }
+
+  /** Burn and acid tick true damage; neither flashes the bug, a DoT is not a hit. */
+  private tickStatuses(e: Enemy, dt: number): void {
+    if (e.burn) {
+      const part = Math.min(dt, e.burn.time);
+      const flash = e.hitFlash;
+      this.damage(e, e.burn.dps * part, this.towers.find((t) => t.id === e.burn!.owner) ?? null, true);
+      e.hitFlash = flash;
+      if (e.alive) { e.burn.time -= dt; if (e.burn.time <= 0) e.burn = null; }
+    }
+    if (e.alive && e.coat) {
+      const c = e.coat;
+      e.slow = Math.max(e.slow, c.slow);
+      e.slowTime = Math.max(e.slowTime, dt * 1.5);
+      if (c.dot > 0) {
+        const flash = e.hitFlash;
+        this.damage(e, c.dot * Math.min(dt, c.time), this.towers.find((t) => t.id === c.owner) ?? null, true);
+        e.hitFlash = flash;
+      }
+      if (e.alive) { c.time -= dt; if (c.time <= 0) e.coat = null; }
+    }
+    if (e.alive) {
+      if (e.stun > 0) e.stun = Math.max(0, e.stun - dt);
+      if (e.reveal > 0) e.reveal = Math.max(0, e.reveal - dt);
+    }
+  }
 
   /** Hit flash, slow wearing off and shields recharging; the same in both modes. */
   protected recover(e: Enemy, dt: number): void {
@@ -232,10 +319,14 @@ export abstract class CombatSim {
       e.shieldDelay -= dt;
       if (e.shieldDelay <= 0) e.shield = Math.min(e.maxShield, e.shield + e.maxShield * 0.12 * dt);
     }
+    if (e.burn || e.coat || e.stun > 0 || e.reveal > 0) this.tickStatuses(e, dt);
   }
 
-  /** How much of its speed a bug keeps while slowed; the Queen shrugs off half. */
-  protected pace(e: Enemy): number { return 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' ? 0.5 : 1); }
+  /** How much of its speed a bug keeps while slowed; the Queen shrugs off half, and a stunned bug keeps none. */
+  protected pace(e: Enemy): number {
+    if (e.stun > 0) return 0;
+    return 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' ? 0.5 : 1);
+  }
 
   protected finish(victory: boolean): void {
     this.phase = victory ? 'won' : 'lost';
@@ -243,11 +334,11 @@ export abstract class CombatSim {
     this.events.push({ type: 'end', victory });
   }
 
-  private pickTarget(t: Tower, range: number): Enemy | null {
+  pickTarget(t: Tower, range: number): Enemy | null {
     let best: Enemy | null = null;
     let bestScore = -Infinity;
     for (const e of this.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || ((e.camo || e.underground) && !this.canTarget(e, t))) continue;
       const d = Math.hypot(e.x - t.x, e.z - t.z);
       if (d > range + ENEMIES[e.kind].radius * 0.5) continue;
       const score = t.mode === 'first' ? this.progress(e) : t.mode === 'strong' ? e.hp + e.shield + this.progress(e) * 0.001 : -d;
@@ -265,6 +356,8 @@ export abstract class CombatSim {
       // Fresh towers deploy before they can fire.
       if (t.age < 0.4) continue;
       const s = this.stats(t);
+      const mechanic = MECHANICS[t.kind];
+      if (mechanic) { mechanic.step(this, t, s, dt); continue; }
       const target = this.pickTarget(t, s.range);
       if (!target) continue;
       aim.x = target.x; aim.z = target.z;
@@ -332,7 +425,8 @@ export abstract class CombatSim {
     });
   }
 
-  protected damage(e: Enemy, amount: number, source: Tower | null, ignoreArmor: boolean): void {
+  /** `pierce` (0 to 1) is the share of armor the hit ignores; 0 is the ordinary rule. */
+  damage(e: Enemy, amount: number, source: Tower | null, ignoreArmor: boolean, pierce = 0): void {
     if (!e.alive) return;
     const spec = ENEMIES[e.kind];
     e.hitFlash = 1;
@@ -345,7 +439,7 @@ export abstract class CombatSim {
       if (e.shield <= 0) this.events.push({ type: 'shieldBreak', x: e.x, y: spec.hover, z: e.z });
     }
     if (remaining <= 0) return;
-    if (!ignoreArmor) remaining = Math.max(remaining * 0.2, remaining - this.armorOf(e));
+    if (!ignoreArmor) remaining = Math.max(remaining * 0.2, remaining - this.armorOf(e) * (1 - pierce));
     e.hp -= remaining;
     if (e.kind === 'leviathan' && e.hp > 0) {
       const phase = e.hp < e.maxHp / 3 ? 2 : e.hp < (e.maxHp * 2) / 3 ? 1 : 0;
@@ -358,6 +452,7 @@ export abstract class CombatSim {
     if (e.hp <= 0) {
       const reward = this.reward(e.kind);
       e.alive = false;
+      e.burn = null; e.coat = null; e.stun = 0;
       this.credits += reward;
       this.kills += 1;
       this.score += reward * 10;
