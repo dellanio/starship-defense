@@ -83,6 +83,22 @@ const SHELL_FLIGHT = 0.85;
 const HOP_REACH = 1.7;
 const HOP_FALLOFF = 0.78;
 
+/**
+ * A buff a tower gives to the strongest of its neighbours (Overclock, Radar). `rate` and `range` are fractions added to the target's
+ * (0.2 is +20%), `damage` is added per projectile, shard or tick, `armorPierce` is the share of armor its shots ignore.
+ * `damageSkip` lists kinds that only take the rate part.
+ */
+export interface Aura {
+  owner: number;
+  radius: number;
+  max: number;
+  rate: number;
+  damage: number;
+  range: number;
+  armorPierce: number;
+  damageSkip?: readonly TowerKind[];
+}
+
 export interface Strike { x: number; z: number; time: number }
 
 export type Side = 'N' | 'E' | 'S' | 'W';
@@ -137,6 +153,8 @@ export abstract class CombatSim {
   enemies: Enemy[] = [];
   towers: Tower[] = [];
   projectiles: Projectile[] = [];
+  /** Buffs towers give their neighbours; empty unless a tower registers one, and then `stats()` is today's object. */
+  auras: Aura[] = [];
   strikes: Strike[] = [];
   events: SimEvent[] = [];
   protected nextId = 1;
@@ -184,7 +202,36 @@ export abstract class CombatSim {
 
   stats(tower: Tower, level = tower.level): TowerLevel {
     const base = TOWERS[tower.kind].levels[level];
-    return tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
+    const own = tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
+    return this.auras.length === 0 ? own : this.buffed(tower, own);
+  }
+
+  /** The tower's numbers with every aura that reaches it: only the strongest `max` neighbours of an aura's owner take it. */
+  private buffed(tower: Tower, own: TowerLevel): TowerLevel {
+    let rate = 0, damage = 0, range = 0, pierce = 0;
+    for (const aura of this.auras) {
+      if (aura.owner === tower.id) continue;
+      const source = this.towers.find((t) => t.id === aura.owner);
+      if (!source || Math.hypot(tower.x - source.x, tower.z - source.z) > aura.radius) continue;
+      if (!this.auraTargets(aura, source).includes(tower.id)) continue;
+      rate += aura.rate;
+      if (!aura.damageSkip?.includes(tower.kind)) damage += aura.damage;
+      range += aura.range;
+      pierce = Math.max(pierce, aura.armorPierce);
+    }
+    if (rate === 0 && damage === 0 && range === 0 && pierce === 0) return own;
+    return { ...own, rate: own.rate * (1 + rate), damage: own.damage + damage, range: own.range * (1 + range), armorPierce: Math.max(own.armorPierce ?? 0, pierce) };
+  }
+
+  /** Ids of the towers an aura reaches: those in its radius that fight (not economy or support), best damage per second first. */
+  private auraTargets(aura: Aura, source: Tower): number[] {
+    return this.towers
+      .filter((t) => t.id !== source.id && Math.hypot(t.x - source.x, t.z - source.z) <= aura.radius
+        && !TOWERS[t.kind].roles.some((r) => r === 'economy' || r === 'support'))
+      .map((t) => ({ id: t.id, dps: TOWERS[t.kind].levels[t.level].damage * TOWERS[t.kind].levels[t.level].rate }))
+      .sort((a, b) => b.dps - a.dps || a.id - b.id)
+      .slice(0, aura.max)
+      .map((t) => t.id);
   }
 
   towerAt(col: number, row: number): Tower | undefined {
@@ -348,6 +395,7 @@ export abstract class CombatSim {
   }
 
   protected stepTowers(dt: number): void {
+    if (this.auras.length > 0) this.auras = this.auras.filter((a) => this.towers.some((t) => t.id === a.owner));
     const aim = { x: 0, z: 0 };
     for (const t of this.towers) {
       t.age += dt;
