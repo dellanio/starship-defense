@@ -7,6 +7,7 @@ import { PHASE3 } from './stages/phase3.ts';
 import { PHASE4 } from './stages/phase4.ts';
 import { PHASE5 } from './stages/phase5.ts';
 import { PHASE6 } from './stages/phase6.ts';
+import { PHASE7 } from './stages/phase7.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -95,7 +96,15 @@ export const PHASES: Phase[] = [
     ],
     stage: PHASE6,
   },
-  ahead(7, 'Ice Plateau', 3, 'Only from here does the fleet hear you. Two roads climb to the antenna.'),
+  {
+    n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'aurora', playable: true,
+    story: [
+      'Only from the Ice Plateau does the fleet hear you: the relay antenna still stands at the top, under a crust of frost.',
+      'Two roads climb to it, and the swarm has learned to use both. Some of them come by air now, shielded and slow.',
+      'The Tesla, the Vulcan and the Incinerator came up with the research team. Hold the antenna until the call goes out.',
+    ],
+    stage: PHASE7,
+  },
   ahead(8, 'Fallen City', 3, 'There are survivors. The transport needs time.'),
   ahead(9, 'Ash Fields', 4, 'The march to the nest, with nothing behind you.'),
   ahead(10, 'Mother Nest', 4, 'Seal the place where everything comes from.'),

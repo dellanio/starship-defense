@@ -260,8 +260,9 @@ export function coverage(stage: LaneStage, range: number): number {
   // Densify the path so a tile count is a length: one sample every 0.05 tiles.
   const step = 0.05;
   const pts: { x: number; z: number }[] = [];
-  for (let i = 1; i < map.path.length; i++) {
-    const a = map.path[i - 1], b = map.path[i];
+  // Every road of the stage, each stretch once (LaneMap.roads); a one-trail stage is its main path, as always.
+  for (const road of map.roads) for (let i = 1; i < road.length; i++) {
+    const a = road[i - 1], b = road[i];
     const n = Math.ceil((b.d - a.d) / step);
     for (let k = 0; k < n; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
   }

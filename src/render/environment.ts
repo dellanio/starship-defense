@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLS, ROWS, tileX, tileZ } from '../sim/map.ts';
-import { FREE_LANE_MAP, type LaneMap } from '../sim/laneMap.ts';
+import { FREE_LANE_MAP, type LaneMap, type PathPoint } from '../sim/laneMap.ts';
 import * as siege from '../sim/siege/map.ts';
 import { FREE_SIEGE_MAP, type SiegeMap } from '../sim/siege/siegeMap.ts';
 import { LOOKS, type Look } from './looks.ts';
@@ -326,10 +326,9 @@ export class Environment {
   }
 
   /** A strip following the lane, with one vertex per cross-section point. */
-  private ribbon(section: [offset: number, height: number][]): THREE.BufferGeometry {
+  private ribbon(section: [offset: number, height: number][], PATH: PathPoint[] = this.laneMap.path): THREE.BufferGeometry {
     const positions: number[] = [], uvs: number[] = [], index: number[] = [];
     const n = section.length;
-    const PATH = this.laneMap.path;
     PATH.forEach((p, i) => {
       const a = PATH[Math.max(0, i - 1)], c = PATH[Math.min(PATH.length - 1, i + 1)];
       const length = Math.hypot(c.x - a.x, c.z - a.z) || 1;
@@ -353,22 +352,30 @@ export class Environment {
     return geometry;
   }
 
+  /** Every road of the stage, each stretch once (a second trail is drawn up to where it joins the main one), and a burrow at each extra entry. */
   private createLane(): void {
+    this.laneMap.roads.forEach((road, i) => {
+      this.createRoad(road);
+      if (i > 0) this.createBurrow(road[0].x - 0.15, road[0].z, 0);
+    });
+  }
+
+  private createRoad(road: PathPoint[]): void {
     // The trodden lane is the lightest ground, so the dark shells stand out on it.
     const earth = new THREE.MeshStandardMaterial({ color: 0x8c6544, roughness: 1, metalness: 0, side: THREE.DoubleSide });
-    const bed = new THREE.Mesh(this.ribbon([[-0.46, 0.004], [0, 0.002], [0.46, 0.004]]), earth);
+    const bed = new THREE.Mesh(this.ribbon([[-0.46, 0.004], [0, 0.002], [0.46, 0.004]], road), earth);
     bed.receiveShadow = true;
     this.group.add(bed);
     const bank = new THREE.MeshStandardMaterial({ color: 0x5c3420, roughness: 1, metalness: 0, side: THREE.DoubleSide, flatShading: true });
     for (const side of [-1, 1]) {
-      const berm = new THREE.Mesh(this.ribbon([[side * 0.43, 0.003], [side * 0.495, 0.075], [side * 0.575, -0.02]]), bank);
+      const berm = new THREE.Mesh(this.ribbon([[side * 0.43, 0.003], [side * 0.495, 0.075], [side * 0.575, -0.02]], road), bank);
       berm.receiveShadow = true;
       this.group.add(berm);
     }
     // Claw scratches in the dirt and faded paint arrows that point the way the swarm walks.
-    const marks = new THREE.Mesh(this.ribbon([[-0.42, 0.012], [0.42, 0.012]]), new THREE.ShaderMaterial({
+    const marks = new THREE.Mesh(this.ribbon([[-0.42, 0.012], [0.42, 0.012]], road), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uTime: this.time, uLength: { value: this.laneMap.pathLength }, uDanger: this.danger },
+      uniforms: { uTime: this.time, uLength: { value: road[road.length - 1].d }, uDanger: this.danger },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
         uniform float uTime; uniform float uLength; uniform float uDanger; varying vec2 vUv;

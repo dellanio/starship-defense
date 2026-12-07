@@ -59,9 +59,9 @@ function ranked(map: LaneMap, range: number): [number, number][] {
   let list = byRange.get(range);
   if (!list) {
     const scored: [number, number, number][] = [];
-    const PATH = map.path;
+    // Every road a bug may walk counts, whole (the stretch two roads share counts once per road); with one trail this is the main path alone, as always.
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) {
-      const covered = PATH.reduce((sum, p, i) => sum + (i && Math.hypot(p.x - map.tileX(c), p.z - map.tileZ(r)) <= range ? p.d - PATH[i - 1].d : 0), 0);
+      const covered = map.routes.reduce((all, { path: PATH }) => all + PATH.reduce((sum, p, i) => sum + (i && Math.hypot(p.x - map.tileX(c), p.z - map.tileZ(r)) <= range ? p.d - PATH[i - 1].d : 0), 0), 0);
       if (covered > 0) scored.push([c, r, covered]);
     }
     list = scored.sort((a, b) => b[2] - a[2]).map(([c, r]) => [c, r]);
@@ -81,8 +81,8 @@ const wrap = (angle: number) => Math.abs(Math.atan2(Math.sin(angle), Math.cos(an
  * The stretch of lane a pad covers at this range, as indices into the path; with the heading change from its first point to its last.
  * Exported for the tests of the two heuristics below.
  */
-export function stretch(map: LaneMap, col: number, row: number, range: number): { length: number; turn: number } {
-  const path = map.path, x = map.tileX(col), z = map.tileZ(row);
+export function stretch(map: LaneMap, col: number, row: number, range: number, path = map.path): { length: number; turn: number } {
+  const x = map.tileX(col), z = map.tileZ(row);
   let length = 0, first = -1, last = -1;
   for (let i = 1; i < path.length; i++) {
     if (Math.hypot(path[i].x - x, path[i].z - z) > range) continue;
@@ -99,8 +99,8 @@ export function stretch(map: LaneMap, col: number, row: number, range: number): 
  * makes with that heading (the pad sits at the end of the run, or in line with it past a corner).
  */
 const LATERAL = 0.6;
-export function aligned(map: LaneMap, col: number, row: number, range: number): number {
-  const path = map.path, x = map.tileX(col), z = map.tileZ(row);
+export function aligned(map: LaneMap, col: number, row: number, range: number, path = map.path): number {
+  const x = map.tileX(col), z = map.tileZ(row);
   let best = 0, run = 0, runHeading = 0, start = 1;
   const close = (end: number) => {
     const ux = Math.cos(runHeading), uz = Math.sin(runHeading);
@@ -132,10 +132,11 @@ export function rankFor(map: LaneMap, kind: TowerKind): [number, number][] {
   if (!byKind) { byKind = new Map(); placements.set(map, byKind); }
   let list = byKind.get(kind);
   if (!list) {
-    const score = ([c, r]: [number, number]) => {
-      const s = stretch(map, c, r, range);
-      return rule === 'bendInterior' ? s.length * (1 + Math.min(s.turn, Math.PI / 2) / (Math.PI / 2)) : aligned(map, c, r, range) + 0.1 * s.length;
-    };
+    // Summed over every road a bug may walk (the stretch they share counts once per road); with one trail it is the main path alone.
+    const score = ([c, r]: [number, number]) => map.routes.reduce((sum, { path }) => {
+      const s = stretch(map, c, r, range, path);
+      return sum + (rule === 'bendInterior' ? s.length * (1 + Math.min(s.turn, Math.PI / 2) / (Math.PI / 2)) : aligned(map, c, r, range, path) + 0.1 * s.length);
+    }, 0);
     list = ranked(map, range).map((t) => [t, score(t)] as const).sort((a, b) => b[1] - a[1]).map(([t]) => t);
     byKind.set(kind, list);
   }

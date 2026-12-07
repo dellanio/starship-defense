@@ -30,6 +30,8 @@ export interface Enemy {
   underground: boolean;
   /** Camouflaged: invisible to towers until revealed or seen by a detector. */
   camo: boolean;
+  /** Lane stages with more than one trail: the road it walks (LaneMap.routes; absent: the main trail). */
+  route?: number;
 }
 
 /** Statuses carry the id of the tower that applied them (0: none) so kills are credited. */

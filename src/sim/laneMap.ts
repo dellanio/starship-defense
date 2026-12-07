@@ -3,6 +3,18 @@ import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 export type TileType = 'pad' | 'path' | 'amp' | 'blocked';
 export interface PathPoint { x: number; z: number; d: number }
 
+/**
+ * One road from an entry to the base. Route 0 is the main trail; every other route is an extra trail of the stage (`LaneStage.paths`) followed by the
+ * main trail's rest from the corner where it joins it. `merge` is how far along this route that corner lies (0 for the main trail).
+ */
+export interface Route {
+  readonly waypoints: [number, number][];
+  readonly path: PathPoint[];
+  readonly length: number;
+  readonly merge: number;
+  samplePath(distance: number, out: { x: number; z: number; dx: number; dz: number }): void;
+}
+
 const COLS = 18;
 const ROWS = 11;
 const key = (c: number, r: number) => `${c},${r}`;
@@ -16,25 +28,53 @@ export class LaneMap {
   readonly waypoints: [number, number][];
   readonly amps: [number, number][];
   readonly blocked: [number, number][];
+  /** Every road of the stage: the main trail first, then each extra trail joined to the main one's rest. */
+  readonly routes: Route[];
   private readonly pathTiles = new Set<string>();
   private readonly ampSet: Set<string>;
   private readonly blockedSet: Set<string>;
 
-  constructor(stage: Pick<LaneStage, 'waypoints' | 'amps' | 'blocked'>) {
+  constructor(stage: Pick<LaneStage, 'waypoints' | 'amps' | 'blocked' | 'paths'>) {
     const waypoints = stage.waypoints;
     this.waypoints = waypoints;
     this.amps = stage.amps;
     this.blocked = stage.blocked;
+    this.ampSet = new Set(stage.amps.map(([c, r]) => key(c, r)));
+    this.blockedSet = new Set(stage.blocked.map(([c, r]) => key(c, r)));
+    this.markTiles(waypoints);
+    this.path = this.polyline(waypoints);
+    this.pathLength = this.path[this.path.length - 1].d;
+    this.routes = [this.route(waypoints, this.path, 0)];
+    for (const trail of stage.paths ?? []) {
+      // An extra trail ends on a corner of the main one; from there it is the main trail's road.
+      const end = trail[trail.length - 1];
+      const at = waypoints.findIndex(([c, r]) => c === end[0] && r === end[1]);
+      if (at <= 0 || at >= waypoints.length - 1) throw new Error(`lane trail must end on an inner corner of the main trail, not at ${end}`);
+      this.markTiles(trail);
+      const whole = [...trail, ...waypoints.slice(at + 1)];
+      const path = this.polyline(whole);
+      // The corner where it joins is its trail's last waypoint: the middle of that rounded turn.
+      const merge = path[1 + (trail.length - 2) * 9 + 4].d;
+      this.routes.push(this.route(whole, path, merge));
+    }
+  }
+
+  private markTiles(waypoints: [number, number][]): void {
     for (let i = 0; i < waypoints.length - 1; i++) {
       const [c0, r0] = waypoints[i];
       const [c1, r1] = waypoints[i + 1];
       const steps = Math.max(Math.abs(c1 - c0), Math.abs(r1 - r0));
       for (let s = 0; s <= steps; s++) this.pathTiles.add(key(c0 + Math.sign(c1 - c0) * s, r0 + Math.sign(r1 - r0) * s));
     }
-    this.ampSet = new Set(stage.amps.map(([c, r]) => key(c, r)));
-    this.blockedSet = new Set(stage.blocked.map(([c, r]) => key(c, r)));
+  }
 
-    // World-space polyline with rounded corners and cumulative distance.
+  private route(waypoints: [number, number][], path: PathPoint[], merge: number): Route {
+    const length = path[path.length - 1].d;
+    return { waypoints, path, length, merge, samplePath: (distance, out) => sample(path, length, distance, out) };
+  }
+
+  /** World-space polyline with rounded corners and cumulative distance. */
+  private polyline(waypoints: [number, number][]): PathPoint[] {
     const pts: { x: number; z: number }[] = [];
     const w = waypoints.map(([c, r]) => ({ x: this.tileX(c), z: this.tileZ(r) }));
     const radius = 0.55;
@@ -52,11 +92,10 @@ export class LaneMap {
     }
     pts.push(w[w.length - 1]);
     let d = 0;
-    this.path = pts.map((p, i) => {
+    return pts.map((p, i) => {
       if (i > 0) d += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
       return { x: p.x, z: p.z, d };
     });
-    this.pathLength = this.path[this.path.length - 1].d;
   }
 
   tileX(col: number): number { return col - (COLS - 1) / 2; }
@@ -82,22 +121,34 @@ export class LaneMap {
     return list;
   }
 
-  samplePath(distance: number, out: { x: number; z: number; dx: number; dz: number }): void {
-    const path = this.path;
-    let lo = 0, hi = path.length - 1;
-    const d = Math.max(0, Math.min(this.pathLength, distance));
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (path[mid].d <= d) lo = mid; else hi = mid;
-    }
-    const a = path[lo], b = path[hi];
-    const span = b.d - a.d || 1;
-    const t = (d - a.d) / span;
-    out.x = a.x + (b.x - a.x) * t;
-    out.z = a.z + (b.z - a.z) * t;
-    out.dx = (b.x - a.x) / span;
-    out.dz = (b.z - a.z) / span;
+  /**
+   * The road on the board, each stretch once: the main trail whole, then each extra trail up to where it joins (its points past the merge are the
+   * main trail's). What a pad can cover is measured over these, so a shared stretch is not counted twice.
+   */
+  get roads(): PathPoint[][] {
+    return this.routes.map((r, i) => (i === 0 ? r.path : r.path.filter((p) => p.d <= r.merge + 1e-9)));
   }
+
+  /** A point on the main trail. */
+  samplePath(distance: number, out: { x: number; z: number; dx: number; dz: number }): void {
+    sample(this.path, this.pathLength, distance, out);
+  }
+}
+
+function sample(path: PathPoint[], length: number, distance: number, out: { x: number; z: number; dx: number; dz: number }): void {
+  let lo = 0, hi = path.length - 1;
+  const d = Math.max(0, Math.min(length, distance));
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid].d <= d) lo = mid; else hi = mid;
+  }
+  const a = path[lo], b = path[hi];
+  const span = b.d - a.d || 1;
+  const t = (d - a.d) / span;
+  out.x = a.x + (b.x - a.x) * t;
+  out.z = a.z + (b.z - a.z) * t;
+  out.dx = (b.x - a.x) / span;
+  out.dz = (b.z - a.z) / span;
 }
 
 export const FREE_LANE_MAP = new LaneMap(FREE_LANE_STAGE);
@@ -106,7 +157,7 @@ const made = new WeakMap<LaneStage, LaneMap>();
 
 /** The map of a stage, made once: the free-play map for any stage that keeps its ground, else one map per stage. */
 export function laneMapFor(stage: LaneStage): LaneMap {
-  if (stage === FREE_LANE_STAGE || (stage.waypoints === FREE_LANE_STAGE.waypoints && stage.amps === FREE_LANE_STAGE.amps && stage.blocked === FREE_LANE_STAGE.blocked)) return FREE_LANE_MAP;
+  if (stage === FREE_LANE_STAGE || (stage.waypoints === FREE_LANE_STAGE.waypoints && stage.amps === FREE_LANE_STAGE.amps && stage.blocked === FREE_LANE_STAGE.blocked && !stage.paths)) return FREE_LANE_MAP;
   let map = made.get(stage);
   if (!map) { map = new LaneMap(stage); made.set(stage, map); }
   return map;

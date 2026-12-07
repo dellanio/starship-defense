@@ -16,7 +16,7 @@ test('ten phases in order with the right modes and acts', () => {
   });
   expect(PHASES.map((p) => p.act)).toEqual([1, 1, 1, 2, 2, 3, 3, 3, 4, 4]);
   expect(ACTS.length).toBe(4);
-  expect(PHASES.map((p) => p.playable)).toEqual([true, true, true, true, true, true, false, false, false, false]);
+  expect(PHASES.map((p) => p.playable)).toEqual([true, true, true, true, true, true, true, false, false, false]);
   for (const p of PHASES.filter((x) => x.playable)) expect(p.story.length).toBeGreaterThanOrEqual(2);
   for (const p of PHASES.filter((x) => x.playable)) expect(p.story.length).toBeLessThanOrEqual(3);
 });

@@ -346,6 +346,8 @@ export interface WaveGroup {
   gap: number;
   delay: number;
   hpScale: number;
+  /** Lane stages with more than one trail: which one the group walks (0 or absent: the main trail; n: the stage's `paths[n - 1]`). */
+  path?: number;
 }
 
 const g = (kind: EnemyKind, count: number, gap: number, delay = 0, hpScale = 1): WaveGroup => ({ kind, count, gap, delay, hpScale });

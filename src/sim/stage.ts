@@ -63,6 +63,8 @@ export interface LaneStage extends StageRules {
   id: string;
   /** Waypoints on the 18 x 11 lane board. */
   waypoints: [number, number][];
+  /** Extra trails (phase 7): each from its own entry to an inner corner of the main trail, which it follows from there. A wave group picks one with `path`. */
+  paths?: [number, number][][];
   amps: [number, number][];
   blocked: [number, number][];
   waves: WaveGroup[][];

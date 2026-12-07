@@ -1,6 +1,6 @@
 import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, WAVE_BREAK, waveHpScale, type Difficulty, type EnemyKind, type TowerKind } from './config.ts';
 import { CombatSim, RAM, type Enemy, type SimEvent, type Tower, type WavePreview } from './combat.ts';
-import { laneMapFor, type LaneMap } from './laneMap.ts';
+import { laneMapFor, type LaneMap, type Route } from './laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 
 /** The lane mode: bugs walk one trench to the base, towers stand on pads beside it. */
@@ -8,7 +8,7 @@ import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 export { CombatSim, SPEED, muzzleHeight, muzzleReach } from './combat.ts';
 export type { BossPhase, BossState, Enemy, Phase, Projectile, Ray, Side, SimEvent, Strike, Tower, WavePreview, Zone } from './combat.ts';
 
-interface Spawn { time: number; kind: EnemyKind; hpScale: number }
+interface Spawn { time: number; kind: EnemyKind; hpScale: number; route: number }
 
 export class Sim extends CombatSim {
   readonly mode = 'lane';
@@ -84,7 +84,7 @@ export class Sim extends CombatSim {
     this.nextWaveIn = Infinity;
     for (const group of groups) {
       for (let i = 0; i < group.count; i++) {
-        this.queue.push({ time: group.delay + i * group.gap, kind: group.kind, hpScale: group.hpScale * waveHpScale(this.wave, this.difficulty) });
+        this.queue.push({ time: group.delay + i * group.gap, kind: group.kind, hpScale: group.hpScale * waveHpScale(this.wave, this.difficulty), route: group.path ?? 0 });
       }
     }
     this.queue.sort((a, b) => a.time - b.time);
@@ -92,9 +92,11 @@ export class Sim extends CombatSim {
     return true;
   }
 
-  spawn(kind: EnemyKind, hpScale: number, dist = 0): Enemy {
+  /** `route`: which road of the stage it walks (LaneMap.routes), the main trail when absent. */
+  spawn(kind: EnemyKind, hpScale: number, dist = 0, route = 0): Enemy {
     const lane = kind === 'leviathan' || kind === 'ram' ? 0 : (this.rng() - 0.5) * (kind === 'mite' ? 0.46 : 0.24);
     const enemy = this.createEnemy(kind, hpScale * DIFFICULTY[this.difficulty].hp * (this.stage.hp?.[this.difficulty] ?? 1), dist, lane);
+    if (route) enemy.route = route;
     this.locate(enemy);
     this.enemies.push(enemy);
     this.events.push({ type: 'spawn', kind, x: enemy.x, z: enemy.z });
@@ -116,7 +118,7 @@ export class Sim extends CombatSim {
 
     while (this.queue.length && this.queue[0].time <= this.waveTime) {
       const s = this.queue.shift()!;
-      this.spawn(s.kind, s.hpScale);
+      this.spawn(s.kind, s.hpScale, 0, s.route);
     }
 
     this.stepEnemies(dt);
@@ -143,22 +145,26 @@ export class Sim extends CombatSim {
     }
   }
 
-  protected progress(e: Enemy): number { return e.dist; }
+  /** The road a bug walks: the main trail unless it came by another. */
+  private routeOf(e: Enemy): Route { return this.map.routes[e.route ?? 0]; }
+
+  /** How far along it is, measured back from the base on the main trail: two bugs as far from the base are as advanced, whichever road they took. */
+  protected progress(e: Enemy): number { return e.route ? e.dist - (this.routeOf(e).length - this.map.pathLength) : e.dist; }
 
   protected predict(e: Enemy, seconds: number, out: { x: number; z: number }): void {
     // The Ram stands still while it warns, is stunned or hits the base, and charges faster than it walks.
     const rate = e.boss ? (e.boss.phase === 'charge' ? ENEMIES.ram.speed * RAM.charge : e.boss.phase === 'walk' ? ENEMIES.ram.speed * this.pace(e) : 0) : ENEMIES[e.kind].speed * (1 - e.slow);
-    this.map.samplePath(e.dist + rate * seconds, this.probe);
+    this.routeOf(e).samplePath(e.dist + rate * seconds, this.probe);
     out.x = this.probe.x - this.probe.dz * e.lane;
     out.z = this.probe.z + this.probe.dx * e.lane;
   }
 
   protected brood(e: Enemy): void {
-    for (let i = 0; i < 6; i++) this.spawn('mite', waveHpScale(this.wave, this.difficulty), Math.max(0, e.dist - 0.2 - i * 0.18));
+    for (let i = 0; i < 6; i++) this.spawn('mite', waveHpScale(this.wave, this.difficulty), Math.max(0, e.dist - 0.2 - i * 0.18), e.route ?? 0);
   }
 
   private locate(e: Enemy): void {
-    this.map.samplePath(e.dist, this.probe);
+    this.routeOf(e).samplePath(e.dist, this.probe);
     e.x = this.probe.x - this.probe.dz * e.lane;
     e.z = this.probe.z + this.probe.dx * e.lane;
     e.dx = this.probe.dx;
@@ -256,7 +262,7 @@ export class Sim extends CombatSim {
       }
       e.dist += spec.speed * this.pace(e) * dt;
       this.locate(e);
-      if (e.dist >= this.map.pathLength) {
+      if (e.dist >= this.routeOf(e).length) {
         e.alive = false;
         this.lives = Math.max(0, this.lives - spec.leak);
         this.leaked += 1;
