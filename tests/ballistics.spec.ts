@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import * as THREE from 'three';
 import { Vfx } from '../src/render/vfx.ts';
-import { ENEMIES, TOWERS } from '../src/sim/config.ts';
+import { ENEMIES, TOWER_ORDER, TOWERS } from '../src/sim/config.ts';
 import { Sim, type Enemy, type SimEvent } from '../src/sim/sim.ts';
 import { createSeededRandom } from '../src/utils/random.ts';
 
@@ -176,6 +176,7 @@ test('the coolant spray throws ice shards and the strike drops bombs that land o
 });
 
 test('weapon names are our own', () => {
-  expect(Object.values(TOWERS).map((t) => t.name)).toEqual(['Sentinel', 'Cryo', 'Ricochet', 'Artillery', 'Piercer']);
+  // The five free-play guns keep their names; the catalog towers added since only have to be as original and as physical.
+  expect(TOWER_ORDER.map((k) => TOWERS[k].name)).toEqual(['Sentinel', 'Cryo', 'Ricochet', 'Artillery', 'Piercer']);
   expect(Object.values(TOWERS).map((t) => `${t.name} ${t.role}`).join(' ')).not.toMatch(/laser|beam|lightning|lance|plasma/i);
 });

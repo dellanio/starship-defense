@@ -101,6 +101,8 @@ const FLAK_CROSSING = 0.45;
 const DISC_LEG: Record<number, number> = { 3: 1.2, 4: 1.4, 6: 1.6 };
 
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
+  // The extractor deals no damage: it is judged by its payback in waves (config levels, rule R2h/R3.6), never per credit of damage.
+  extractor: () => 0,
   pulse: (L, a) => L.rate * hit(a, L.damage) * visibility(a, false, false),
   flak: (L, a) => {
     const shards = L.shards ?? 8;

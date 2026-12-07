@@ -60,6 +60,9 @@ CATALOG = {
     # Polymer: octagonal base, a geared yoke, then a head carrying the acid tank and a long flared muzzle (the recoiling barrel, from y -0.46 forward).
     # Measured with tools/blender/catalog_probe.py: the barrel points along -X as imported; the head's plate starts at z 0.165; the muzzle tube is z 0.28..0.57.
     '04-polymer-acid': dict(kind='polymer', div=1, forward='-X', split=0.165, barrel=(-0.46, 0.2), pivot=None, width=0.76),
+    # Ore extractor: a wide base slab and a squat body (up to z 0.04 across x +-0.83, y +-0.38), then a drill rig column about 0.4 wide up to z 0.95.
+    # It never aims, so the split sits above the body and the head is only the column; no barrel. Measured with tools/blender/catalog_probe.py.
+    '17-extractor': dict(kind='extractor', div=4, forward='-Y', split=0.06, barrel=None, pivot=None, width=0.76),
 }
 
 FORWARD = {'-Y': 0.0, '+Y': math.pi, '-X': math.pi / 2, '+X': -math.pi / 2}  # the turn about Z that makes the barrel point along -Y
@@ -420,6 +423,17 @@ def main():
         filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_normals=True,
         export_texcoords=True, export_materials='NONE', export_apply=False)
     print(f'GLB {os.path.getsize(path)} bytes')
+    # The exporter drops the odd degenerate triangle: index.json must say what is in the file, so count it back from the file itself.
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=short(path, 'check'))
+    for obj in set(bpy.data.objects) - before:
+        if obj.type != 'MESH' or '__' not in obj.name:
+            continue
+        kind, part = obj.name.split('__')[0], obj.name.split('__')[1].split('.')[0]
+        obj.data.calc_loop_triangles()
+        towers[kind]['parts'][part] = len(obj.data.loop_triangles)
+    for row in towers.values():
+        row['triangles'] = sum(v for v in row['parts'].values() if v)
     with open(index_path, 'w') as f:
         json.dump({'division': division, 'name': name, 'atlas': {'columns': COLUMNS, 'rows': ROWS, 'cell': CELL}, 'towers': towers}, f, indent=2)
         f.write('\n')

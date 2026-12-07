@@ -115,6 +115,13 @@ test('the Disc launcher (K1.3) has been processed with a recoiling launcher fron
   expect(index.towers.disc.parts.barrel, 'the front of the launcher box recoils').not.toBeNull();
 });
 
+test('the Ore extractor (K1.4) has been processed into the support division, with a fixed head and no barrel', () => {
+  const index = JSON.parse(readFileSync(join(ROOT, 'support', 'index.json'), 'utf8')) as Index;
+  expect(Object.keys(index.towers)).toContain('extractor');
+  expect(index.towers.extractor.slug).toBe('17-extractor');
+  expect(index.towers.extractor.parts.barrel, 'it never fires, so nothing recoils').toBeNull();
+});
+
 test('meta: the checks fail on a tower that floats, is too big, or reads the wrong cell', async () => {
   const index = JSON.parse(readFileSync(join(ROOT, 'light', 'index.json'), 'utf8')) as Index;
   const file = readFileSync(join(ROOT, 'light', 'light.glb'));

@@ -72,6 +72,10 @@ body.free-cam .hud, body.free-cam #banner, body.free-cam .floater { opacity: 0; 
 .cluster label { font-size: 9px; }
 .cluster.credits i, .cluster.credits b { color: var(--gold); }
 .cluster.credits b { min-width: 3.4ch; }
+/* The wave income of the extractors standing: shown only while there are any. */
+.cluster .income { font: 700 11px ui-monospace, monospace; font-style: normal; color: var(--gold); opacity: 0.85; white-space: nowrap; align-self: flex-end; padding-bottom: 8px; }
+.cluster .income[hidden] { display: none; }
+.cluster .income small { font: inherit; }
 .cluster.core, .cluster.waves { padding-bottom: 7px; }
 .cluster.core { min-width: 190px; }
 .cluster.waves { min-width: 118px; }
@@ -279,6 +283,10 @@ body.reduced-motion .alert { animation: none; }
 .card .back { position: absolute; top: 28px; right: 4px; font: 800 11px ui-monospace, monospace; font-style: normal; color: var(--danger); }
 .card .back[hidden] { display: none; }
 .card:disabled { opacity: 0.6; }
+.card.capped i { filter: grayscale(1); opacity: 0.4; }
+.card.capped span { color: var(--muted); }
+/* What an income tower pays per wave cleared, under the name plate. */
+.card .yield { position: absolute; top: 28px; right: 5px; font: 700 10px ui-monospace, monospace; font-style: normal; color: var(--gold); }
 .card:disabled:hover { translate: none; filter: none; }
 /* Seven cards on a mid-sized desktop window */
 @media (min-width: 901px) and (max-width: 1239px) and (min-height: 501px) {
@@ -342,6 +350,9 @@ body.reduced-motion .alert { animation: none; }
 }
 
 @media (max-width: 600px) {
+  /* The credits box has no room for the unit on a phone: the card and the inspector say it in full. */
+  .cluster .income small { display: none; }
+  .cluster .income { font-size: 10px; padding-bottom: 4px; }
   #topbar { gap: 4px; left: calc(6px + var(--safe-l)); right: calc(6px + var(--safe-r)); top: calc(6px + var(--safe-t)); }
   .cluster { height: 44px; padding: 0 8px; gap: 5px; }
   .cluster i { font-size: 17px; }

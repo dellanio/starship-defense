@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -644,6 +644,13 @@ export class Vfx {
           this.sparks.emit(this.time + (event.type === 'upgrade' ? i * 0.006 : 0), t.x + Math.cos(a) * 0.4, 0.1, t.z + Math.sin(a) * 0.4, -Math.cos(a) * 0.15, this.rand(0.8, 2.4), -Math.sin(a) * 0.15, this.rand(0.4, 0.8), tint, 2, 0.07, 0.02, 0, 0.3, 1.8);
         }
         if (event.type === 'upgrade') this.light(t.x, 1.1, t.z, tint, 6, 0.4);
+        break;
+      }
+      case 'income': {
+        // Gold sparks off the extractor's head and a ring on the pad: the wave paid out.
+        const t = event.tower;
+        this.decals.add('wave', t.x, t.z, 0.2, 0.85, 0.5, C.extractor, 1.2);
+        this.burst(t.x, 0.95, t.z, C.extractor, 12, 1.8, 0.7, 0.06);
         break;
       }
       case 'sell':

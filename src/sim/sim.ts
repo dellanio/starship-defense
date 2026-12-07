@@ -43,7 +43,7 @@ export class Sim extends CombatSim {
    */
   get earlyBonus(): number {
     if (Number.isFinite(this.nextWaveIn)) return Math.ceil(this.nextWaveIn) * 2;
-    return this.waveActive && this.canCallWave ? this.clearBonus : 0;
+    return this.waveActive && this.canCallWave ? this.clearBonus + this.income : 0;
   }
 
   preview(waveIndex: number): WavePreview[] { return this.stage.waves[waveIndex] ?? []; }
@@ -54,7 +54,7 @@ export class Sim extends CombatSim {
   }
 
   place(kind: TowerKind, col: number, row: number): Tower | null {
-    if (this.over || !this.canUse(kind) || !this.canBuild(col, row) || this.credits < TOWERS[kind].levels[0].cost) return null;
+    if (this.over || !this.canUse(kind) || this.atLimit(kind) || !this.canBuild(col, row) || this.credits < TOWERS[kind].levels[0].cost) return null;
     return this.createTower(kind, col, row, this.map.tileX(col), this.map.tileZ(row), this.map.tileType(col, row) === 'amp');
   }
 
@@ -70,8 +70,11 @@ export class Sim extends CombatSim {
 
   callWave(): boolean {
     if (!this.canCallWave) return false;
+    // Calling on while a wave is still being fought pays its clear now (the two clears would merge): the bonus, and what the towers pay.
+    const merged = this.waveActive;
     const bonus = this.earlyBonus;
-    this.credits += bonus;
+    this.credits += merged ? bonus - this.income : bonus;
+    if (merged) this.collectIncome();
     const groups = this.stage.waves[this.wave];
     this.wave += 1;
     this.phase = 'running';
@@ -124,7 +127,8 @@ export class Sim extends CombatSim {
       const bonus = this.clearBonus;
       this.credits += bonus;
       this.score += bonus * 4;
-      this.events.push({ type: 'waveClear', wave: this.wave, bonus });
+      const income = this.collectIncome();
+      this.events.push({ type: 'waveClear', wave: this.wave, bonus, ...(income > 0 ? { income } : {}) });
       if (this.wave >= this.stage.waves.length) this.finish(true);
       else this.nextWaveIn = this.breakLength;
     }

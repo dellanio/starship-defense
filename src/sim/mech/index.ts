@@ -3,6 +3,7 @@ import type { TowerKind, TowerLevel } from '../config.ts';
 import { flak } from './flak.ts';
 import { disc } from './disc.ts';
 import { polymer } from './polymer.ts';
+import { extractor } from './extractor.ts';
 
 /**
  * A catalog tower's own behaviour. When a kind has an entry here, `stepTowers` hands the tower to it and skips the legacy
@@ -24,6 +25,8 @@ export interface TowerMechanic {
    * step in place of the default movement, and the round stays in the air while it returns true. The owner is null when the tower was sold.
    */
   fly?(sim: CombatSim, round: Projectile, owner: Tower | null, dt: number): boolean;
+  /** A wave has just been cleared (called for every tower of the kind, after the clear bonus): the place for income, through `sim.pay`. */
+  clear?(sim: CombatSim, tower: Tower, stats: TowerLevel): void;
 }
 
-export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, disc, polymer };
+export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, disc, polymer, extractor };

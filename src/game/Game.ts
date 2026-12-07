@@ -528,7 +528,7 @@ export class Game {
     if (this.build === 'wall') { this.placeRow([tile]); this.pendingTile = null; return; }
     if (!this.sim.place(this.build, tile.col, tile.row)) { this.audio.ui('deny'); return; }
     this.pendingTile = null;
-    if (this.touch || this.sim.credits < TOWERS[this.build].levels[0].cost) this.build = null;
+    if (this.touch || this.sim.credits < TOWERS[this.build].levels[0].cost || this.sim.atLimit(this.build)) this.build = null;
   }
 
   /** The division tab on show: the one chosen, or the first that has a tower. */
@@ -543,6 +543,7 @@ export class Game {
 
   private chooseBuild(kind: BuildKind): void {
     if (kind === 'wall' ? !this.siege : !this.sim.canUse(kind)) return;
+    if (kind !== 'wall' && this.sim.atLimit(kind)) { this.audio.ui('deny'); return; }
     this.striking = false;
     this.strikeAim = null;
     this.selectedId = null;
@@ -753,7 +754,7 @@ export class Game {
         break;
       }
       case 'waveClear':
-        if (event.wave < this.sim.totalWaves) { this.ui.banner('Wave cleared', `+${event.bonus} credits`, 'good'); this.ui.pulse('credits'); }
+        if (event.wave < this.sim.totalWaves) { this.ui.banner('Wave cleared', event.income ? `+${event.bonus} credits · +${event.income} mined` : `+${event.bonus} credits`, 'good'); this.ui.pulse('credits'); }
         break;
       case 'bossPhase': this.ui.banner('Brood released', '', 'danger'); break;
       case 'sell': if (event.tower.id === this.selectedId) this.selectedId = null; break;

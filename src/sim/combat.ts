@@ -64,6 +64,8 @@ export interface Tower {
   id: number; kind: TowerKind; level: number; col: number; row: number; x: number; z: number;
   cooldown: number; yaw: number; recoil: number; mode: TargetMode; amp: boolean;
   spent: number; kills: number; age: number;
+  /** Credits this tower has paid out so far (economy towers). */
+  earned: number;
   /** Bursts fired so far by a tower whose rounds turn from one burst to the next (Flak). Absent until the first one. */
   burst?: number;
 }
@@ -120,7 +122,8 @@ export type SimEvent =
   | { type: 'spawn'; kind: EnemyKind; x: number; z: number }
   | { type: 'leak'; kind: EnemyKind; damage: number; x: number; z: number }
   | { type: 'waveStart'; wave: number; bonus: number; boss: boolean; bossKind?: 'leviathan' | 'ram' }
-  | { type: 'waveClear'; wave: number; bonus: number }
+  | { type: 'waveClear'; wave: number; bonus: number; income?: number }
+  | { type: 'income'; tower: Tower; value: number }
   | { type: 'place'; tower: Tower; value: number }
   | { type: 'upgrade'; tower: Tower; value: number }
   | { type: 'sell'; tower: Tower; value: number }
@@ -212,6 +215,32 @@ export abstract class CombatSim {
 
   canUse(kind: TowerKind): boolean { return this.arsenal.includes(kind); }
 
+  /** True when the run already keeps as many towers of this kind as it may (`TowerSpec.limit`); selling one frees a slot. */
+  atLimit(kind: TowerKind): boolean {
+    const cap = TOWERS[kind].limit;
+    return cap !== undefined && this.towers.filter((t) => t.kind === kind).length >= cap;
+  }
+
+  /** What the towers standing now pay when a wave is cleared (extractors). */
+  get income(): number {
+    return this.towers.reduce((sum, t) => sum + (TOWERS[t.kind].levels[t.level].income ?? 0), 0);
+  }
+
+  /** Credits a tower hands over (income towers, from their `clear` hook). */
+  pay(tower: Tower, amount: number): void {
+    if (amount <= 0) return;
+    this.credits += amount;
+    tower.earned += amount;
+    this.events.push({ type: 'income', tower, value: amount });
+  }
+
+  /** Runs every tower's wave-clear hook; returns the credits they paid. Called by each mode right after its clear bonus. */
+  protected collectIncome(): number {
+    const before = this.credits;
+    for (const t of this.towers) MECHANICS[t.kind]?.clear?.(this, t, this.stats(t));
+    return this.credits - before;
+  }
+
   get over(): boolean { return this.phase === 'won' || this.phase === 'lost'; }
 
   stats(tower: Tower, level = tower.level): TowerLevel {
@@ -259,7 +288,7 @@ export abstract class CombatSim {
     const tower: Tower = {
       id: this.nextId++, kind, level: 0, col, row, x, z,
       cooldown: 0.25, yaw: -Math.PI / 2, recoil: 0, mode: kind === 'rail' ? 'strong' : 'first',
-      amp, spent: cost, kills: 0, age: 0,
+      amp, spent: cost, kills: 0, age: 0, earned: 0,
     };
     this.towers.push(tower);
     this.events.push({ type: 'place', tower, value: cost });
@@ -425,7 +454,7 @@ export abstract class CombatSim {
       if (!target) continue;
       aim.x = target.x; aim.z = target.z;
       const gap = Math.hypot(target.x - t.x, target.z - t.z);
-      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' || t.kind === 'flak' || t.kind === 'polymer' || t.kind === 'disc' ? 'pulse' : t.kind];
+      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'arc' || t.kind === 'rail' ? t.kind : 'pulse'];
       // Unguided rounds lead the target.
       if (t.kind === 'nova' || t.kind === 'rail') this.predict(target, duration, aim);
       if (t.kind !== 'cryo' && t.kind !== 'arc') {

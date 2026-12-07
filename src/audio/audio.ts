@@ -360,6 +360,11 @@ export class AudioEngine {
       case 'sell':
         this.chime([81, 76], 0.1, 0.07, 0.22);
         break;
+      case 'income':
+        // A small coin tick for each extractor paying, under the wave-clear chime.
+        if (!this.gate('income', 0.12)) return;
+        this.tone({ type: 'triangle', from: midi(93), to: midi(96), duration: 0.09, gain: 0.07 });
+        break;
       case 'wall':
         if (event.op === 'hit') {
           if (this.gate('chew', 0.16)) this.noise({ duration: 0.09, gain: 0.1, from: 900 * jitter, to: 220, type: 'lowpass', attack: 0.002 });

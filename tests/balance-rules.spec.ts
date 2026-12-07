@@ -237,3 +237,12 @@ test('meta: R3 can fail', () => {
   const harder: LaneStage = { ...PHASES[0].stage as LaneStage, hp: { commander: 2.2 } };
   expect(r3Violations(harder, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(true);
 });
+
+test('meta: R3.6 asks for the extractor slack only where the extractor can be built, and can fail', () => {
+  // Phase 3 has a breather-shaped wave 3 only on paper (PI .84 after 1.03): the slack it leaves is far under the 220 credits of Mk I + Mk II.
+  const p3 = PHASES[2].stage;
+  const withExtractor = { ...p3, arsenal: [...p3.arsenal, 'extractor' as TowerKind] } as typeof p3;
+  const asked = r3Violations(withExtractor, 'OPBPPPF');
+  expect(asked.some((v) => v.startsWith('R3.6 w3')), asked.join('; ')).toBe(true);
+  expect(r3Violations(p3, 'OPBPPPF').some((v) => v.startsWith('R3.6')), 'no extractor in the arsenal, no slack rule').toBe(false);
+});

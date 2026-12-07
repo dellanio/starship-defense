@@ -1,0 +1,29 @@
+{
+  "division": 4,
+  "name": "support",
+  "atlas": {
+    "columns": 3,
+    "rows": 2,
+    "cell": 1024
+  },
+  "towers": {
+    "extractor": {
+      "slug": "17-extractor",
+      "cell": [
+        0,
+        0
+      ],
+      "triangles": 4852,
+      "parts": {
+        "base": 3656,
+        "head": 1196,
+        "barrel": null
+      },
+      "scale": 0.455,
+      "footprint": 0.76,
+      "height": 0.861,
+      "muzzleHeight": 0.602,
+      "muzzleReach": 0.195
+    }
+  }
+}

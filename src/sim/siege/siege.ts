@@ -148,7 +148,7 @@ export class SiegeSim extends CombatSim {
 
   place(kind: TowerKind, col: number, row: number): Tower | null {
     const cost = TOWERS[kind].levels[0].cost;
-    if (!this.canUse(kind) || !this.canBuild(col, row) || this.credits < cost) return null;
+    if (!this.canUse(kind) || this.atLimit(kind) || !this.canBuild(col, row) || this.credits < cost) return null;
     this.clearFor(col, row);
     const tower = this.createTower(kind, col, row, tileX(col), tileZ(row), this.map.isAmp(col, row));
     this.addStructure('tower', col, row, TOWER_HP[0], cost, tower.id, false);
@@ -571,7 +571,8 @@ export class SiegeSim extends CombatSim {
       this.rubble = [];
       this.revision += 1;
       this.squad.rest();
-      this.events.push({ type: 'waveClear', wave: this.wave, bonus });
+      const income = this.collectIncome();
+      this.events.push({ type: 'waveClear', wave: this.wave, bonus, ...(income > 0 ? { income } : {}) });
       if (this.wave >= this.stage.waves.length) this.finish(true);
       else this.nextWaveIn = this.breakLength;
     }

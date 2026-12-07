@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'extractor';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -54,6 +54,8 @@ export interface TowerSpec {
   /** Balance roles; the first one is the main job. */
   roles: readonly Role[];
   levels: [TowerLevel, TowerLevel, TowerLevel];
+  /** Most towers of this kind a run may keep standing at once (selling one frees its slot). Absent: no limit. */
+  limit?: number;
 }
 
 export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail'];
@@ -62,7 +64,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'extractor'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -80,6 +82,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   arc: { muzzleHeight: 0.52, muzzleReach: 0.85 },
   nova: { muzzleHeight: 0.71, muzzleReach: 0.8 },
   rail: { muzzleHeight: 0.71, muzzleReach: 0.79 },
+  // support/index.json: 0.602 and 0.195 times TOWER_SCALE. It never fires; the numbers are the widest slice of its drill column, where the income sparks leave.
+  extractor: { muzzleHeight: 0.722, muzzleReach: 0.234 },
 };
 
 export const TOWERS: Record<TowerKind, TowerSpec> = {
@@ -146,6 +150,15 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 200, damage: 150, range: 5.0, rate: 0.4 },
       { cost: 190, damage: 290, range: 5.6, rate: 0.45 },
       { cost: 320, damage: 560, range: 6.4, rate: 0.52 },
+    ],
+  },
+  extractor: {
+    // Never fires, so damage, range and rate are zero: it pays `income` credits when a wave is cleared (a flat sum, no compounding), two at most.
+    name: 'Extractor', role: 'Pays credits every time a wave is cleared', color: 0xd9953a, div: 4, roles: ['economy'], limit: 2,
+    levels: [
+      { cost: 120, damage: 0, range: 0, rate: 0, income: 30 },
+      { cost: 100, damage: 0, range: 0, rate: 0, income: 55 },
+      { cost: 160, damage: 0, range: 0, rate: 0, income: 85 },
     ],
   },
 };

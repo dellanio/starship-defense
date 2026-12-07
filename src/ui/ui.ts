@@ -74,7 +74,7 @@ const SHELL = `
     <div><label>Base</label><b data-t="lives">20</b></div>
     <div class="integrity"><span data-el="integrity"></span></div>
   </div>
-  <div class="cluster credits" title="Credits"><i>${ICONS.credit}</i><div><label>Credits</label><b data-t="credits">0</b></div></div>
+  <div class="cluster credits" title="Credits"><i>${ICONS.credit}</i><div><label>Credits</label><b data-t="credits">0</b></div><em class="income" data-el="income" title="Paid when a wave is cleared" hidden><span data-t="income"></span><small>/wave</small></em></div>
   <div class="cluster waves" title="Wave"><i>${ICONS.wave}</i><div><label>Wave</label><b><span data-t="wave">0</span><small data-t="total">/15</small></b></div><div class="integrity progress"><span data-el="waveFill" style="width:0"></span></div></div>
   <div class="spacer"></div>
   <button class="icon-btn" data-act="speed" aria-label="Game speed"><b data-t="speed">1×</b></button>
@@ -469,6 +469,9 @@ export class Ui {
     const { sim } = s;
     this.text('lives', String(sim.lives));
     this.text('credits', String(Math.floor(sim.credits)));
+    const income = sim.income;
+    this.text('income', income > 0 ? `+${income}` : '');
+    this.els.get('income')!.hidden = income === 0;
     this.text('wave', String(sim.wave));
     this.text('total', `/${sim.totalWaves}`);
     this.text('speed', `${s.speed}×`);
@@ -493,6 +496,12 @@ export class Ui {
       else card.hidden = !sim.canUse(kind);
       card.classList.toggle('on', s.build === kind);
       card.classList.toggle('poor', sim.credits < (kind === 'wall' ? WALL.cost : TOWERS[kind].levels[0].cost));
+      // A kind the run may only keep so many of: once they all stand, the card shows Max and cannot be picked.
+      const capped = kind !== 'wall' && sim.atLimit(kind);
+      card.classList.toggle('capped', capped);
+      card.disabled = capped;
+      const price = card.querySelector('span');
+      if (price && kind !== 'wall') price.textContent = capped ? 'Max' : String(TOWERS[kind].levels[0].cost);
       card.setAttribute('aria-pressed', String(s.build === kind));
     });
 
@@ -580,9 +589,10 @@ export class Ui {
     this.html('towers', kinds.map((kind, i) => {
       const spec = TOWERS[kind];
       const icon = (ICONS as Record<string, string>)[kind] ?? ICONS.pulse;
+      const pays = spec.levels[0].income;
       return `
-    <button class="card" data-act="build" data-kind="${kind}" style="--accent:${color(kind)}" aria-label="${spec.name} tower, ${spec.levels[0].cost} credits">
-      ${i < ROW ? `<kbd>${i + 1}</kbd>` : ''}<i>${icon}</i><b>${spec.name}</b><span>${spec.levels[0].cost}</span>
+    <button class="card" data-act="build" data-kind="${kind}" style="--accent:${color(kind)}" aria-label="${spec.name} tower, ${spec.levels[0].cost} credits${pays ? `, pays ${pays} credits per wave cleared` : ''}">
+      ${i < ROW ? `<kbd>${i + 1}</kbd>` : ''}<i>${icon}</i><b>${spec.name}</b><span>${spec.levels[0].cost}</span>${pays ? `<em class="yield" title="Credits per wave cleared">+${pays}</em>` : ''}
     </button>`;
     }).join(''));
     this.el('#dock').classList.toggle('tabbed', dock.tabbed);
@@ -620,10 +630,14 @@ export class Ui {
     this.el('#inspector').style.setProperty('--accent', color(tower.kind));
     this.html('inIcon', ICONS[tower.kind]);
     this.text('inName', `${spec.name} Mk ${'I'.repeat(tower.level + 1)}`);
-    this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${tower.kills} kills`);
+    const pays = now.income !== undefined;
+    this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${pays ? `${tower.earned} credits paid` : `${tower.kills} kills`}`);
     const row = (label: string, a: number, b: number | undefined, format = (v: number) => String(v)) =>
       `<div><dt>${label}</dt><dd>${format(a)}${b !== undefined && b !== a ? `<em>→ ${format(b)}</em>` : ''}</dd></div>`;
-    let stats = row('Damage', now.damage, next?.damage) + row('Range', now.range, next?.range, (v) => v.toFixed(1)) + row('Rate', now.rate, next?.rate, (v) => `${v.toFixed(2)}/s`);
+    // An income tower never fires: its card is the sum it pays when a wave is cleared, not a gun.
+    let stats = pays
+      ? row('Income', now.income!, next?.income, (v) => `+${v}/wave`)
+      : row('Damage', now.damage, next?.damage) + row('Range', now.range, next?.range, (v) => v.toFixed(1)) + row('Rate', now.rate, next?.rate, (v) => `${v.toFixed(2)}/s`);
     if (now.splash) stats += row('Blast', now.splash, next?.splash, (v) => v.toFixed(1));
     if (now.chain) stats += row('Chain', now.chain, next?.chain);
     if (now.slow) stats += row('Slow', now.slow, next?.slow, (v) => `${Math.round(v * 100)}%`);
@@ -634,8 +648,8 @@ export class Ui {
     this.text('upLabel', cost === null ? 'Maxed' : 'Upgrade');
     this.text('upCost', cost === null ? 'Mk III' : String(cost));
     this.el<HTMLButtonElement>('.act.upgrade').disabled = cost === null || sim.credits < cost;
-    this.text('mode', tower.kind === 'cryo' ? 'Area' : MODE_LABEL[tower.mode]);
-    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo';
+    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : MODE_LABEL[tower.mode]);
+    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || pays;
     this.text('sellValue', `+${sim.sellValue(tower)}`);
   }
 
