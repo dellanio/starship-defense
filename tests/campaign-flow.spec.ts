@@ -72,9 +72,9 @@ test('the journey shows ten phases in four acts and only phase 1 is open', async
   await expect(node(page, 1)).toBeEnabled();
   await expect(node(page, 2)).toHaveAttribute('data-state', 'locked');
   await expect(node(page, 2)).toBeDisabled();
-  // Phases 3 and 4 are built but closed until the one before is won; the rest are still ahead.
-  for (const n of [3, 4]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
-  for (const n of [5, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
+  // Phases 3, 4 and 5 are built but closed until the one before is won; the rest are still ahead.
+  for (const n of [3, 4, 5]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
+  for (const n of [6, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
 });
 
 test('a phase opens a briefing with its story and the scenery of the stage behind it', async ({ page, isMobile }) => {
@@ -357,7 +357,7 @@ test('winning phase 3 leads to the Act I closing, always skippable; a defeat or 
   await expect(node(page, 3)).toHaveAttribute('data-medal', '3');
   await expect(node(page, 4)).toHaveAttribute('data-state', 'open');
   await expect(node(page, 4)).toBeEnabled();
-  await expect(node(page, 5)).toHaveAttribute('data-state', 'ahead');
+  await expect(node(page, 5)).toHaveAttribute('data-state', 'locked');
   await expect(node(page, 5)).toBeDisabled();
   // Every win of phase 3 shows it again, and Escape skips it.
   await press(page, '[data-el="journeyList"] [data-phase="3"]', isMobile);
@@ -403,5 +403,46 @@ test('phase 4 opens only after phase 3 is won, a siege in the mine: two shafts, 
   expect(d.field.burrows).toBe(2);
   expect(d.soldiers).toEqual([]);
   expect([...(await visibleCards(page))].sort()).toEqual(['cryo', 'flak', 'nova', 'polymer', 'pulse', 'wall']);
+  expect(errors).toEqual([]);
+});
+
+test('phase 5 opens only after phase 4 is won, a lane on a long serpentine trail: the Sniper, the Disc and the Extractor join the arsenal', async ({ page, isMobile }) => {
+  test.setTimeout(200_000);
+  const errors = await boot(page);
+  await reachCanyon(page, isMobile);
+  await deploy(page, isMobile);
+  await winPhase(page, 0.9);
+  await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+  await screenActive(page, 'closing');
+  await press(page, 'section[data-screen="closing"] [data-act="continue"]', isMobile);
+  await screenActive(page, 'journey');
+  // Phase 5 is closed while phase 4 has not been won.
+  await expect(node(page, 5)).toHaveAttribute('data-state', 'locked');
+  await expect(node(page, 5)).toBeDisabled();
+  await press(page, '[data-el="journeyList"] [data-phase="4"]', isMobile);
+  await deploy(page, isMobile);
+  await winPhase(page, 0.9);
+  // The victory screen of phase 4 offers the next phase, which is now open.
+  await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+  await screenActive(page, 'briefing');
+  await expect(page.locator('section[data-screen="briefing"] h2')).toHaveText('Fungus Grove');
+  await expect(page.locator('[data-el="story"] p')).toHaveCount(3);
+  await deploy(page, isMobile);
+  const d = await diag(page);
+  expect(d.campaign).toBe(5);
+  expect(d.mode).toBe('lane');
+  expect(d.look).toBe('canyon');
+  expect(d.fieldPath, 'the long trail').toBeGreaterThan(45);
+  // Eight towers are more than one row of five: the dock groups them in division tabs, and the three new ones sit on the Heavy and Support tabs.
+  const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));
+  expect(tabs, 'Light, Heavy and Support').toEqual([1, 2, 4]);
+  const byTab: Record<number, string[]> = {};
+  for (const div of tabs) {
+    await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
+    byTab[div] = [...(await visibleCards(page))].sort() as string[];
+  }
+  expect(byTab[4], 'the Extractor is the support division').toEqual(['extractor']);
+  expect(byTab[2]).toContain('rail');
+  expect(Object.values(byTab).flat().sort(), 'every tower of the stage is on some tab, none twice').toEqual(['cryo', 'disc', 'extractor', 'flak', 'nova', 'polymer', 'pulse', 'rail']);
   expect(errors).toEqual([]);
 });

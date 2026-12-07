@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
-import { ARCHETYPES, coverage, creditsAvailable, effectiveDps, perCredit, pressureIndex, threat } from '../src/sim/economics.ts';
+import { ARCHETYPES, coverage, creditsAvailable, effectiveDps, perCredit, pressureIndex, pressureShape, threat } from '../src/sim/economics.ts';
 import { FREE_LANE_STAGE, type LaneStage } from '../src/sim/stage.ts';
 
 /**
@@ -39,6 +39,19 @@ test('pressure index of P1 and P3 matches the fit', () => {
     const stage = PHASES[phase].stage;
     want.forEach((pi, i) => expect(Math.abs(pressureIndex(stage, 'commander', i + 1) - pi), `phase ${phase + 1} wave ${i + 1}`).toBeLessThanOrEqual(0.03));
   }
+});
+
+test('the pressure shape is the index with the own Commander hardening of the stage divided out', () => {
+  // A stage with no Commander hp factor: the shape is the index. Phase 3 carries 1.15: the shape is the index over 1.15, wave by wave.
+  const p1 = PHASES[0].stage, p3 = PHASES[2].stage;
+  expect(p1.hp?.commander).toBeUndefined();
+  for (let w = 1; w <= p1.waves.length; w++) expect(pressureShape(p1, w), `phase 1 wave ${w}`).toBe(pressureIndex(p1, 'commander', w));
+  expect(p3.hp?.commander).toBe(1.15);
+  for (let w = 1; w <= p3.waves.length; w++) expect(pressureShape(p3, w), `phase 3 wave ${w}`).toBeCloseTo(pressureIndex(p3, 'commander', w) / 1.15, 10);
+  // Hardening Commander moves the index and leaves the shape where it was; Cadet and Ace never enter it.
+  const hard = { ...p1, hp: { commander: 1.5, ace: 3 } } as typeof p1;
+  expect(pressureIndex(hard, 'commander', 3)).toBeCloseTo(1.5 * pressureIndex(p1, 'commander', 3), 10);
+  expect(pressureShape(hard, 3)).toBeCloseTo(pressureShape(p1, 3), 10);
 });
 
 test('the siege fit is flat and threat is hit points hardened by armor', () => {

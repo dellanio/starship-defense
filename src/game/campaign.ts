@@ -5,6 +5,7 @@ import { PHASE1 } from './stages/phase1.ts';
 import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
 import { PHASE4 } from './stages/phase4.ts';
+import { PHASE5 } from './stages/phase5.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -75,7 +76,15 @@ export const PHASES: Phase[] = [
     ],
     stage: PHASE4,
   },
-  ahead(5, 'Fungus Grove', 2, 'A nursery. This attack is organised.'),
+  {
+    n: 5, id: 'phase-5', name: 'Fungus Grove', act: 2, mode: 'lane', look: 'canyon', playable: true,
+    story: [
+      'Fungus Grove was a research station: three long sheds along one road, and every shed is full of eggs.',
+      'This attack is organised. Something at the far end is giving the orders, and it is not a soldier.',
+      'The Sniper, the Disc launcher and the Extractor came on the next transport. The Extractor pays only to those who can wait for it.',
+    ],
+    stage: PHASE5,
+  },
   ahead(6, 'Acid Marsh', 3, 'The scientists, surrounded, studied the weak point.'),
   ahead(7, 'Ice Plateau', 3, 'Only from here does the fleet hear you. Two roads climb to the antenna.'),
   ahead(8, 'Fallen City', 3, 'There are survivors. The transport needs time.'),

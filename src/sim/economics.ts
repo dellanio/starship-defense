@@ -240,3 +240,13 @@ export function pressureIndex(stage: LaneStage | SiegeStage, d: Difficulty, wave
   const k = isLane(stage) ? PI.k.lane : PI.k.siege;
   return threat(stage, d, wave) / (k * creditsAvailable(stage, d, wave) ** PI.b);
 }
+
+/**
+ * The shape of a stage's sawtooth on Commander: the index with the stage's own Commander hp factor divided out (notes A3: a stage hp multiplier
+ * scales the threat uniformly, so it keeps the shape). The law's `k` was fitted on phases 1-3 with one or two guns; a stage whose arsenal it
+ * underrates (phase 5: at the law the role-aware bots win every difficulty) hardens Commander with `hp.commander`, which is that stage's own
+ * refit of `k`, and rule R3 judges the shape. A stage with no factor has shape = index.
+ */
+export function pressureShape(stage: LaneStage | SiegeStage, wave: number): number {
+  return pressureIndex(stage, 'commander', wave) / (stage.hp?.commander ?? 1);
+}

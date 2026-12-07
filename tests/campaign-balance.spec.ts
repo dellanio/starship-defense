@@ -88,3 +88,7 @@ test.describe('phase 3, Echo Canyon (Lane)', () => {
 // Phase 4 is measured with the `defence` plan, the same pulse / Artillery / Cryo cycle as phase 2 and the free siege: the role-aware `kit` plan
 // builds the Flak and the Polymer too and does clearly worse in a siege (see the K1.6 rulings in docs/torres-ledger.md), so it is not the yardstick here.
 test.describe('phase 4, Mine Seven (Siege)', () => targets('phase 4', siege(phase(4).stage as SiegeStage)));
+// Phase 5 is a Lane with eight towers, so it is measured with the role-aware kit players: expert = `kit`, casual = `kitCasual` (the legacy profiles
+// build only the five free-play guns and know nothing of the Disc, the Flak, the Polymer or the Extractor).
+const laneKit = (stage: LaneStage) => (level: Difficulty, who: string): number => lane(stage)(level, who === 'idle' ? 'idle' : who === 'expert' ? 'kit' : 'kitCasual');
+test.describe('phase 5, Fungus Grove (Lane)', () => targets('phase 5', laneKit(phase(5).stage as LaneStage)));

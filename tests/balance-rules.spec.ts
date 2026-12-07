@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { CATALOG_ORDER, TOWERS, type Role, type TowerKind } from '../src/sim/config.ts';
-import { ARCHETYPES, creditsAvailable, effectiveDps, income, perCredit, pressureIndex, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
+import { ARCHETYPES, creditsAvailable, effectiveDps, income, perCredit, pressureShape, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
 import { FREE_LANE_STAGE, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
 
 /**
@@ -190,7 +190,8 @@ function r3Violations(stage: LaneStage | SiegeStage, pattern: string): string[] 
   const out: string[] = [];
   const waves = stage.waves.length;
   if (pattern.length !== waves) return [`pattern "${pattern}" has ${pattern.length} letters for ${waves} waves`];
-  const pi = (w: number) => pressureIndex(stage, 'commander', w);
+  // The shape of the sawtooth: the stage's own Commander hardening (its refit of k, ledger K1.7) is divided out.
+  const pi = (w: number) => pressureShape(stage, w);
   const inc = (w: number) => income(stage, w);
   const at = (i: number) => i + 1;
   if (pattern[0] !== 'O') out.push('R3.1 wave 1 must be the opener');
@@ -234,8 +235,12 @@ test('meta: R3 can fail', () => {
   expect(r3Violations(p3, 'OPPPPPF').some((v) => v.startsWith('R3.5 final wave')), 'P3 final PI .93 < 1.0').toBe(true);
   // A phase-1 style opener (PI .48) is inside the band; an opener twice as hard is not.
   expect(r3Violations(PHASES[0].stage, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(false);
-  const harder: LaneStage = { ...PHASES[0].stage as LaneStage, hp: { commander: 2.2 } };
-  expect(r3Violations(harder, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(true);
+  // The opener's own threat doubled (wave 1 twice as big, hp unchanged) leaves the band; a Commander hardening of the whole stage does not, it is the shape that is judged.
+  const p1 = PHASES[0].stage as LaneStage;
+  const bigOpener: LaneStage = { ...p1, waves: [p1.waves[0].map((x) => ({ ...x, hpScale: x.hpScale * 2.2 })), ...p1.waves.slice(1)] };
+  expect(r3Violations(bigOpener, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(true);
+  const hardened: LaneStage = { ...p1, hp: { commander: 2.2 } };
+  expect(r3Violations(hardened, 'OPPPPF').some((v) => v.startsWith('R3.1 opener')), 'a stage-wide Commander hardening keeps the shape').toBe(false);
 });
 
 test('meta: R3.6 asks for the extractor slack only where the extractor can be built, and can fail', () => {
