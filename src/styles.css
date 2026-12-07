@@ -372,14 +372,14 @@ body.reduced-motion .alert { animation: none; }
   /* No room in the bar on phones: the camera button hangs below its right end. */
   #topbar [data-act="freecam"] { position: absolute; right: 0; top: calc(100% + 4px); height: 40px; }
   #topbar #follow { position: absolute; right: 48px; top: calc(100% + 4px); height: 40px; }
-  .card b { font-size: 11px; letter-spacing: 0.02em; }
+  .card b { font-size: 11px; letter-spacing: 0; }
   .screen[data-screen='menu'] { background: linear-gradient(0deg, rgba(12, 15, 8, 0.96) 0%, rgba(12, 15, 8, 0.76) 42%, rgba(12, 15, 8, 0.05) 75%); }
   .menu-card { margin: auto auto 0; padding: 0; gap: 11px; }
   .slider input { width: 150px; }
 }
 
 @media (max-width: 600px) and (orientation: portrait) {
-  body.siege .card b { font-size: 9px; letter-spacing: 0; }
+  body.siege .card b { font-size: 9px; letter-spacing: -0.02em; }
   .card .count { top: 23px; left: 3px; font-size: 8px; }
   .card .back { top: 23px; right: 2px; font-size: 9px; }
 }

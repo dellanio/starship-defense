@@ -115,6 +115,8 @@ const VULCAN_ACCURACY = { pack: 0.9, single: 0.8 };
 const VULCAN_SPIN = 0.85;
 
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
+  // A cone L tiles long holds 1 + 0.7 L / sigma bugs of the pack; on each, the ticks (half the armor ignored) plus the burn, which is true damage.
+  incin: (L, a) => (1 + Math.min(a.pack - 1, (0.7 * L.range) / a.sigma)) * (L.rate * hit(a, L.damage, L.armorPierce ?? 0) + (L.dot ?? 0)) * visibility(a, false, true),
   vulcan: (L, a) => L.rate * (a.boss ? 1 : VULCAN_SPIN) * (a.pack > 1 ? VULCAN_ACCURACY.pack : VULCAN_ACCURACY.single) * hit(a, L.damage, L.armorPierce ?? 0) * visibility(a, false, false),
   // The extractor deals no damage: it is judged by its payback in waves (config levels, rule R2h/R3.6), never per credit of damage.
   extractor: () => 0,

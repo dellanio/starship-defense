@@ -7,6 +7,8 @@ export const ICONS = {
   disc: svg('<circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 3l2.6 6.4L25 6.8l-2.6 6.4L29 16l-6.6 2.8L25 25.2l-6.4-2.6L16 29l-2.6-6.4L7 25.2l2.6-6.4L3 16l6.6-2.8L7 6.8l6.4 2.6z"/>'),
   extractor: svg('<path d="M16 3v6"/><path d="M9 28l7-19 7 19"/><path d="M11.6 21h8.8M13.7 15h4.6"/><path d="M5 28h22"/><circle cx="16" cy="6" r="1.6" fill="currentColor"/>'),
   optical: svg('<path d="M4 12h15l6 3v2l-6 3H4z"/><path d="M4 12v8"/><path d="M11 12V8h5v4"/><path d="M9 20v4h9v-4"/><circle cx="25" cy="16" r="1.4" fill="currentColor"/>'),
+  // A flame nozzle on a fuel tank.
+  incin: svg('<rect x="5" y="14" width="9" height="12" rx="2"/><path d="M14 18h8l3-2v6l-3-2h-8"/><path d="M27 13c2 2 2 5 0 7M29 11c3 3 3 8 0 11"/>'),
   // A six-barrel gatling on its cradle.
   vulcan: svg('<path d="M4 12h18M4 15h18M4 18h18"/><rect x="21" y="10" width="6" height="10" rx="1"/><path d="M23 20v5h-6l-3 3h12"/>'),
   tesla: svg('<path d="M10 28h12M13 28V13h6v15"/><path d="M13 17h6M13 21h6M13 25h6"/><circle cx="16" cy="8" r="3.4" fill="currentColor"/><path d="M4 15l5-2-3-5 5-2M28 15l-5-2 3-5-5-2"/>'),

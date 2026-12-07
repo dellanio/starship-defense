@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), incin: color(TOWERS.incin.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -422,6 +422,31 @@ export class Vfx {
     if (crit) { this.eject(tower, 1); this.light(x, y + 0.3, z, this.colors.muzzle, 4, 0.08); }
   }
 
+  /** Flame ticks drawn so far: the soot rides on every other tick of a jet that ticks five times a second. */
+  private flameTicks = 0;
+
+  /**
+   * The Incinerator's jet, drawn on each tick: a fan of burning fuel thrown from the nozzle along the cone toward the bug it aims at, hot yellow near the
+   * nozzle and orange as it slows, a flicker of light at the nozzle and dark soot rising where the flame ends (every other tick). Burning fuel, not a glow.
+   */
+  private flame(tower: Tower, tx: number, ty: number, tz: number): void {
+    const [x, y, z] = this.muzzle(tower);
+    const dx = tx - x, dz = tz - z, dy = ty - y, length = Math.hypot(dx, dz) || 1;
+    const base = Math.atan2(dz, dx);
+    const n = Math.ceil(7 * (this.lowQuality ? 0.5 : 1) * (this.reducedMotion ? 0.6 : 1));
+    for (let i = 0; i < n; i++) {
+      const a = base + this.rand(-0.38, 0.38);
+      const reach = length * this.rand(0.75, 1.15);
+      const life = this.rand(0.22, 0.34);
+      const speed = reach / life * 1.6;
+      const hot = i % 3 === 0;
+      this.sparks.emit(this.time, x, y, z, Math.cos(a) * speed, (dy / length) * speed * 0.5 + this.rand(0, 0.6), Math.sin(a) * speed, life,
+        hot ? this.colors.muzzle : this.colors.incin, hot ? 2.4 : 1.8, 0.07, 0.24, -0.8, 0.4, 3.2);
+    }
+    if (++this.flameTicks % 2 === 0) this.puff(x + dx * 0.9, y + 0.15, z + dz * 0.9, 2, 0.4, 0.35, 0.8);
+    this.light(x, y + 0.2, z, this.colors.incin, 2.5, 0.12);
+  }
+
   /** Rounds drawn by the Vulcan so far: its stream is up to 16 a second a gun, so the flash, the brass and the light ride on every few rounds, not on each. */
   private vulcanRounds = 0;
 
@@ -512,6 +537,8 @@ export class Vfx {
           this.decals.add('wave', t.x, t.z, 0.2, 0.9, 0.3, C.mortar, 0.5, 0.2);
         } else if (t.kind === 'tesla') {
           this.dart(t, event.tx, event.ty, event.tz);
+        } else if (t.kind === 'incin') {
+          this.flame(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'vulcan') {
           this.stream(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'optical') {

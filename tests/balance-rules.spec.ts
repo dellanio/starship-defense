@@ -40,6 +40,10 @@ const primary = (k: TowerKind) => MAIN.reduce((best, a) => (E(k, 0, a) > E(k, 0,
 const BEST = Object.fromEntries((['swarm', 'line', 'armored', 'shielded', 'boss', 'camo', 'burrow'] as ArchetypeId[])
   .map((a) => [a, Math.max(...LEGACY.flatMap((k) => LEVELS.map((l) => E(k, l, a))))])) as Record<ArchetypeId, number>;
 
+/** The same yardstick in the siege: R2h accepts a niche in either mode, as the notes' niche column does (incin: siege swarm .95). */
+const BEST_SIEGE = Object.fromEntries((['swarm', 'line', 'armored', 'shielded', 'boss', 'camo', 'burrow'] as ArchetypeId[])
+  .map((a) => [a, Math.max(...LEGACY.flatMap((k) => LEVELS.map((l) => perCredit(k, l, ARCHETYPES.siege[a], 'siege'))))])) as Record<ArchetypeId, number>;
+
 // --------------------------------------------------------------------------------------------- Rule 2
 
 function r2Violations(kinds: TowerKind[]): string[] {
@@ -80,7 +84,8 @@ function r2Violations(kinds: TowerKind[]): string[] {
     // and in the notes' niche column (mortar: swarm .45-.56 becomes .69-.86), because a shell that reaches the whole field is worth more than the same damage in a short reach.
     if (!METRIC[k]) {
       const tax = GLOBAL.includes(k) ? TAX : 1;
-      const niche = (Object.keys(BEST) as ArchetypeId[]).some((a) => Math.max(...LEVELS.map((l) => E(k, l, a))) / tax >= 0.9 * BEST[a]);
+      const niche = (Object.keys(BEST) as ArchetypeId[]).some((a) => Math.max(...LEVELS.map((l) => E(k, l, a))) / tax >= 0.9 * BEST[a]
+        || Math.max(...LEVELS.map((l) => perCredit(k, l, ARCHETYPES.siege[a], 'siege'))) / tax >= 0.9 * BEST_SIEGE[a]);
       if (!niche) out.push(`R2h ${k}: no archetype within 10% of the best old gun and no listed metric`);
     }
   }

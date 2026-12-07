@@ -67,7 +67,7 @@ export async function parseTowers(buffer: ArrayBuffer): Promise<TowerSkins> {
  * Catalog towers whose own model is not cut yet: they wear another tower's skin until their kit's model pass (docs/torres-ledger.md). The sim does not
  * care what a tower looks like; the painted ring on the pad still carries the tower's own colour. Delete a row when its model arrives.
  */
-export const STAND_IN_TOWER: Partial<Record<TowerKind, TowerKind>> = { optical: 'pulse', mortar: 'nova', tesla: 'arc', vulcan: 'pulse' };
+export const STAND_IN_TOWER: Partial<Record<TowerKind, TowerKind>> = { optical: 'pulse', mortar: 'nova', tesla: 'arc', vulcan: 'pulse', incin: 'cryo' };
 
 export interface TowerUrls { model: string; color: string; normal: string; orm: string }
 /** One catalog division's files, and the towers its model carries (the keys of its index.json). */

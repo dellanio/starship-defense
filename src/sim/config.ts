@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'optical' | 'tesla' | 'extractor';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'incin' | 'optical' | 'tesla' | 'extractor';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -25,6 +25,8 @@ export interface TowerLevel {
   dot?: number;
   /** Seconds the damage-over-time effect lasts after the last application. */
   dotTime?: number;
+  /** Width of a flame's cone in degrees (Incinerator), centred on the aim; its length is the range. */
+  cone?: number;
   /** Armor removed from bugs the tower has coated (never below zero). */
   corrode?: number;
   /** Share (0 to 1) of armor the tower's shots ignore. */
@@ -82,7 +84,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'optical', 'tesla', 'extractor'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'incin', 'optical', 'tesla', 'extractor'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -104,6 +106,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   mortar: { muzzleHeight: 0.71, muzzleReach: 0.8 },
   // Stand-in: until the Kit 2 model pass the Vulcan wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
   vulcan: { muzzleHeight: 0.58, muzzleReach: 0.79 },
+  // Stand-in: until the Kit 2 model pass the Incinerator wears the Cryo's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Cryo's numbers.
+  incin: { muzzleHeight: 0.69, muzzleReach: 0.89 },
   // Stand-in: until the Kit 2 model pass the Optical wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
   optical: { muzzleHeight: 0.58, muzzleReach: 0.79 },
   // Stand-in: until the Kit 2 model pass the Tesla wears Ricochet's skin (render/towerModels.ts STAND_IN_TOWER), so these are Ricochet's numbers.
@@ -195,6 +199,16 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 220, damage: 8, range: 4.0, rate: 12 },
       { cost: 200, damage: 13, range: 4.4, rate: 14 },
       { cost: 360, damage: 24, range: 4.8, rate: 16, armorPierce: 0.6 },
+    ],
+  },
+  incin: {
+    // Catalog #12. A flame jet: a `cone`-degree cone `range` tiles long on the bug it aims at, ticking `rate` times a second on every bug inside
+    // (`damage` a tick, half the armor ignored) and setting it burning (`dot` true damage a second for `dotTime` s, refreshed, never stacked).
+    name: 'Incinerator', role: 'Flame jet that sets the whole crowd in front of it burning', color: 0xe8743a, div: 3, roles: ['aoe'], kit: ['chemical'],
+    levels: [
+      { cost: 130, damage: 2.5, range: 2.2, rate: 5, armorPierce: 0.5, dot: 5, dotTime: 3, cone: 50 },
+      { cost: 120, damage: 5, range: 2.4, rate: 5, armorPierce: 0.5, dot: 9, dotTime: 3, cone: 50 },
+      { cost: 210, damage: 8, range: 2.8, rate: 5, armorPierce: 0.5, dot: 14, dotTime: 3, cone: 50 },
     ],
   },
   optical: {

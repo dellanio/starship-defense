@@ -697,6 +697,10 @@ export class Ui {
       const a = crit(now), b = next?.crit ? crit(next) : undefined;
       stats += `<div><dt>Crit</dt><dd>${a}${b !== undefined && b !== a ? `<em>→ ${b}</em>` : ''}</dd></div>`;
     }
+    if (now.cone) {
+      // The flame: its cone and the burn it leaves (true damage a second, for so long).
+      stats += row('Burn', now.dot ?? 0, next?.dot, (v) => `${v}/s · ${now.dotTime ?? 3} s`);
+    }
     if (tower.kind === 'vulcan') {
       // The barrels' speed right now (a quarter to full) and, from level 3, the armor its rounds ignore.
       stats += `<div><dt>Spin</dt><dd>${Math.round((tower.spin ?? 0.25) * 100)}%</dd></div>`;
