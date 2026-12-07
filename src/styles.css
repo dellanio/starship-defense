@@ -156,10 +156,14 @@ body[data-screen='playing'] #hint.show { opacity: 1; }
   body.tabbed .card { width: 74px; }
   body.tabbed .card b { font-size: 11px; letter-spacing: 0.02em; }
 }
-.card { position: relative; width: 86px; height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px 8px; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel), inset 0 -4px 0 var(--accent); transition: translate 0.12s; }
+.card { position: relative; width: 86px; height: 116px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 2px 8px; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel), inset 0 -4px 0 var(--accent); transition: translate 0.12s; }
 /* Name plate on top, silhouette in the middle, price at the foot. */
 .card b { order: 0; align-self: stretch; padding-bottom: 3px; border-bottom: 1px solid var(--line); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; text-align: center; white-space: nowrap; overflow: hidden; }
 .card i { order: 1; font-size: 32px; color: var(--accent); }
+/* A tower shows its picture (tools/make_tower_icons.py) in place of the line drawing; the sizes follow the card in each layout below. */
+.card i:has(img) { width: 66px; height: 66px; }
+.who i:has(img) { width: 38px; height: 38px; }
+.card i img, .who i img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55)); pointer-events: none; user-select: none; }
 .card span { order: 2; font-size: 13px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
 .card kbd { position: absolute; bottom: 7px; right: 7px; font: 10px ui-monospace, monospace; color: var(--muted); }
 .card:hover { translate: 0 -3px; filter: brightness(1.15); }
@@ -325,7 +329,7 @@ body.reduced-motion .alert { animation: none; }
   #strike b { font-size: 10px; }
   #strike small { font-size: 10px; line-height: 1; }
   #dock { gap: 4px; }
-  .card { flex: 1; width: auto; min-width: 0; height: 78px; }
+  .card { flex: 1; width: auto; min-width: 0; height: 94px; }
   /* Tabs span the width; the cards of the division scroll sideways when they do not all fit, never the page. */
   #dock.tabbed { align-items: stretch; }
   #dock .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
@@ -334,6 +338,7 @@ body.reduced-motion .alert { animation: none; }
   #dock.tabbed .cards::-webkit-scrollbar { display: none; }
   #dock.tabbed .card { flex: 1 0 62px; scroll-snap-align: start; }
   .card i { font-size: 27px; }
+  .card i:has(img) { width: 44px; height: 44px; }
   #inspector { flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; padding: 8px 10px 10px; }
   .who { min-width: 0; }
   #inspector dl { grid-template-columns: repeat(3, auto); gap: 2px 10px; }
@@ -413,6 +418,14 @@ body.reduced-motion .alert { animation: none; }
   .card { width: auto; height: auto; min-height: 0; justify-content: center; padding: 1px 1px 4px; }
   .card:hover, .card.on { translate: none; }
   .card i { font-size: 18px; }
+  /* The rows of this column are only as tall as the screen allows: the picture takes what its card has left, and where that is too little for name,
+     picture and price the name gives way (the button still names the tower to a screen reader). */
+  .card:has(img) { container-type: size; }
+  .card i:has(img) { width: 30px; height: clamp(14px, calc(100cqh - 23px), 30px); }
+  @container (max-height: 46px) {
+    .card:has(img) > b { display: none; }
+    .card i:has(img) { width: 32px; height: clamp(14px, calc(100cqh - 11px), 32px); }
+  }
   .card b { border-bottom: 0; padding-bottom: 0; font-size: 9px; letter-spacing: 0.02em; }
   .card span { font-size: 10px; line-height: 1; }
   /* No room for the ring: the plate fills from the bottom as the guns reload. */
@@ -439,6 +452,7 @@ body.reduced-motion .alert { animation: none; }
   #inspector dl { display: none; }
   .who { min-width: 0; gap: 5px; }
   .who i { font-size: 22px; }
+  .who i:has(img) { width: 34px; height: 34px; }
   .who b { font-size: 11px; }
   .acts { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; }
   .act { width: auto; height: auto; min-height: 44px; font-size: 9px; }

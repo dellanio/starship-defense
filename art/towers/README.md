@@ -42,3 +42,13 @@ base / head / barrel, bake onto the shared atlas; see `tools/blender/meshy_tower
 
 Known: the plan allows 10 queued tasks at once (HTTP 429 `NoMorePendingTasks` beyond that, nothing charged), so submit in batches of 10.
 Colour fidelity is partial (the cryo emitter lost its olive plates and frost), which does not matter if the game atlas replaces the colour.
+
+## Card icons - 2026-12-07
+
+`tools/make_tower_icons.py` cuts these images into the build-card and inspector pictures, `src/assets/icons/towers/<kind>.webp`:
+160 px square, lossy WebP with alpha, 6-10 KB each (21 files, about 166 KB). File names are tower kinds (`incin` and `mines` as the plan
+names them), so a kit's new tower shows its picture the moment its kind exists. The eleven checkerboard towers use their `clean/` cut; the nine
+solid ones are cut by fitting the shaded backdrop from the picture's outer ring, and the jet by GrabCut (light wing tips on light grey, plus a
+cast shadow). The Ricochet (`arc`, outside the catalog) comes from `art/meshy/reference/towers/render-ricochet/image_0.png`.
+Known: the jet keeps a faint shadow under its left wing, and the Ricochet's muzzle mouth is cut open (its inside is the backdrop's black).
+Re-run the script after replacing an image: `python -I tools/make_tower_icons.py --sheet <preview.png>`.

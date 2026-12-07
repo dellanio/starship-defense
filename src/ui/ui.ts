@@ -4,6 +4,7 @@ import type { CombatSim, Side, Tower } from '../sim/combat.ts';
 import { SOLDIER, WALL } from '../sim/siege/config.ts';
 import type { SiegeSim, Structure } from '../sim/siege/siege.ts';
 import { ICONS } from './icons.ts';
+import { towerIcon } from './towerIcons.ts';
 import { ACTS, PHASES, isOpen, type CampaignProgress, type Medal, type Phase } from '../game/campaign.ts';
 
 export type Screen = 'menu' | 'journey' | 'briefing' | 'closing' | 'playing' | 'paused' | 'settings' | 'help' | 'victory' | 'defeat';
@@ -588,7 +589,7 @@ export class Ui {
       </button>`).join('') : '');
     this.html('towers', kinds.map((kind, i) => {
       const spec = TOWERS[kind];
-      const icon = (ICONS as Record<string, string>)[kind] ?? ICONS.pulse;
+      const icon = towerIcon(kind);
       const pays = spec.levels[0].income;
       return `
     <button class="card" data-act="build" data-kind="${kind}" style="--accent:${color(kind)}" aria-label="${spec.name} tower, ${spec.levels[0].cost} credits${pays ? `, pays ${pays} credits per wave cleared` : ''}">
@@ -628,7 +629,7 @@ export class Ui {
     const now = sim.stats(tower);
     const next = tower.level < 2 ? sim.stats(tower, tower.level + 1) : null;
     this.el('#inspector').style.setProperty('--accent', color(tower.kind));
-    this.html('inIcon', ICONS[tower.kind]);
+    this.html('inIcon', towerIcon(tower.kind));
     this.text('inName', `${spec.name} Mk ${'I'.repeat(tower.level + 1)}`);
     const pays = now.income !== undefined;
     // The Mortar is aimed by the player: the line under its name says how, until a reticle is set.
