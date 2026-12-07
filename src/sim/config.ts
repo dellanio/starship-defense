@@ -7,6 +7,8 @@ export type Difficulty = 'cadet' | 'commander' | 'ace';
 export type Role = 'core' | 'aoe' | 'antiArmor' | 'control' | 'support' | 'economy' | 'detect' | 'global';
 /** The catalog's four divisions: 1 light, 2 heavy, 3 special, 4 support. The build menu groups its cards by division. */
 export type Division = 1 | 2 | 3 | 4;
+/** What a tower burns, so a Field Orders card can feed one group of towers (src/sim/cards.ts). */
+export type Kit = 'ballistic' | 'energy' | 'chemical';
 
 export interface TowerLevel {
   cost: number;
@@ -70,6 +72,8 @@ export interface TowerSpec {
   levels: [TowerLevel, TowerLevel, TowerLevel];
   /** Most towers of this kind a run may keep standing at once (selling one frees its slot). Absent: no limit. */
   limit?: number;
+  /** Card groups (Field Orders, src/sim/cards.ts): which tower cards reach this tower. Absent: only the cards for every tower. */
+  kit?: readonly Kit[];
 }
 
 export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail'];
@@ -108,7 +112,7 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
 
 export const TOWERS: Record<TowerKind, TowerSpec> = {
   pulse: {
-    name: 'Sentinel', role: 'Twin machine guns against light targets', color: 0xffc457, div: 1, roles: ['core'],
+    name: 'Sentinel', role: 'Twin machine guns against light targets', color: 0xffc457, div: 1, roles: ['core'], kit: ['ballistic'],
     levels: [
       { cost: 70, damage: 11, range: 2.6, rate: 2.8 },
       { cost: 80, damage: 18, range: 2.8, rate: 3.4 },
@@ -116,7 +120,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   flak: {
-    name: 'Flak 360', role: 'A ring of shards: short range, hits whatever crowds around it', color: 0x8fd9a8, div: 1, roles: ['aoe'],
+    name: 'Flak 360', role: 'A ring of shards: short range, hits whatever crowds around it', color: 0x8fd9a8, div: 1, roles: ['aoe'], kit: ['ballistic'],
     levels: [
       { cost: 80, damage: 12, range: 1.6, rate: 1.2, shards: 8 },
       { cost: 80, damage: 15, range: 1.7, rate: 1.3, shards: 12 },
@@ -124,7 +128,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   disc: {
-    name: 'Disc', role: 'Throws a blade down the line and it comes back the same way', color: 0xc9d6e8, div: 1, roles: ['core'],
+    name: 'Disc', role: 'Throws a blade down the line and it comes back the same way', color: 0xc9d6e8, div: 1, roles: ['core'], kit: ['ballistic'],
     levels: [
       { cost: 100, damage: 14, range: 3.0, rate: 0.7, hits: 3 },
       { cost: 100, damage: 24, range: 3.2, rate: 0.75, hits: 4 },
@@ -132,7 +136,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   polymer: {
-    name: 'Polymer', role: 'Lobs foam that slows, then eats armor and spreads', color: 0x9be04a, div: 1, roles: ['control', 'antiArmor'],
+    name: 'Polymer', role: 'Lobs foam that slows, then eats armor and spreads', color: 0x9be04a, div: 1, roles: ['control', 'antiArmor'], kit: ['chemical'],
     levels: [
       { cost: 100, damage: 0, range: 2.8, rate: 0.8, slow: 0.45, dotTime: 4 },
       { cost: 100, damage: 0, range: 3.0, rate: 0.85, slow: 0.5, splash: 0.6, dot: 6, dotTime: 4 },
@@ -140,7 +144,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   cryo: {
-    name: 'Cryo', role: 'Slows everything in its field', color: 0xa8e4ff, div: 1, roles: ['control'],
+    name: 'Cryo', role: 'Slows everything in its field', color: 0xa8e4ff, div: 1, roles: ['control'], kit: ['energy'],
     levels: [
       { cost: 90, damage: 5, range: 2.0, rate: 0.9, slow: 0.35 },
       { cost: 90, damage: 9, range: 2.25, rate: 1.0, slow: 0.45 },
@@ -149,7 +153,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
   },
   arc: {
     // Not in the catalog: division 2 only so it has a place if a menu ever groups it; free play shows five cards in one row.
-    name: 'Ricochet', role: 'Bouncing slugs, double vs shields', color: 0xc9d65c, div: 2, roles: ['core'],
+    name: 'Ricochet', role: 'Bouncing slugs, double vs shields', color: 0xc9d65c, div: 2, roles: ['core'], kit: ['energy'],
     levels: [
       { cost: 120, damage: 24, range: 2.5, rate: 1.1, chain: 3 },
       { cost: 120, damage: 40, range: 2.7, rate: 1.2, chain: 4 },
@@ -157,7 +161,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   nova: {
-    name: 'Artillery', role: 'Long-range shells with blast damage', color: 0xff8a3a, div: 2, roles: ['aoe', 'antiArmor'],
+    name: 'Artillery', role: 'Long-range shells with blast damage', color: 0xff8a3a, div: 2, roles: ['aoe', 'antiArmor'], kit: ['ballistic'],
     levels: [
       { cost: 150, damage: 46, range: 4.2, rate: 0.55, splash: 1.1 },
       { cost: 140, damage: 82, range: 4.6, rate: 0.6, splash: 1.25 },
@@ -165,7 +169,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   rail: {
-    name: 'Piercer', role: 'Heavy slug through the line, ignores armor', color: 0xff5a4a, div: 2, roles: ['antiArmor'],
+    name: 'Piercer', role: 'Heavy slug through the line, ignores armor', color: 0xff5a4a, div: 2, roles: ['antiArmor'], kit: ['ballistic'],
     levels: [
       { cost: 200, damage: 150, range: 5.0, rate: 0.4 },
       { cost: 190, damage: 290, range: 5.6, rate: 0.45 },
@@ -174,7 +178,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
   },
   mortar: {
     // Catalog #8. A lob that lands 1.6 s later, aimed at the densest cluster in reach or at the player's reticle; napalm pools at level 3 (`dot` is their burn, `dotTime` how long a pool lasts).
-    name: 'Mortar', role: 'Long-range lob that hits the thickest crowd, or wherever you aim it', color: 0xc77d4a, div: 2, roles: ['aoe', 'global'],
+    name: 'Mortar', role: 'Long-range lob that hits the thickest crowd, or wherever you aim it', color: 0xc77d4a, div: 2, roles: ['aoe', 'global'], kit: ['ballistic'],
     levels: [
       { cost: 170, damage: 40, range: 7, rate: 0.33, splash: 1.6, minRange: 1.5, flight: 1.6 },
       { cost: 160, damage: 70, range: 7.5, rate: 0.36, splash: 1.8, minRange: 1.5, flight: 1.6 },
@@ -183,7 +187,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
   },
   optical: {
     // Catalog #14. Hitscan: the tracer is drawn, the damage is instant. A core gun that is also the first detector (camouflaged and buried bugs).
-    name: 'Optical', role: 'Precision gun that crits on a cycle and sees hidden bugs', color: 0xeee3b0, div: 3, roles: ['core', 'detect'],
+    name: 'Optical', role: 'Precision gun that crits on a cycle and sees hidden bugs', color: 0xeee3b0, div: 3, roles: ['core', 'detect'], kit: ['ballistic'],
     levels: [
       { cost: 140, damage: 8, range: 3.0, rate: 4.5, crit: 5, critMul: 2.5 },
       { cost: 130, damage: 12, range: 3.2, rate: 5, crit: 4, critMul: 3, reveal: 3 },
@@ -193,7 +197,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
   tesla: {
     // Catalog #15, Ricochet's successor in the campaign. An instant chain: the first strike and its hops (`chain` bugs in all, each hop 0.8 of the last, 1.5 times as hard on a shield),
     // and every `stunEvery`-th discharge is an EMP that stuns what stands within `stunRadius` of the first strike. Drawn as a dart, a wire and sparks.
-    name: 'Tesla', role: 'Chain discharge that jumps through the pack and stuns it now and then', color: 0x6fd6b0, div: 3, roles: ['core'],
+    name: 'Tesla', role: 'Chain discharge that jumps through the pack and stuns it now and then', color: 0x6fd6b0, div: 3, roles: ['core'], kit: ['energy'],
     levels: [
       { cost: 190, damage: 30, range: 2.8, rate: 0.9, chain: 5, armorPierce: 0.5, stun: 0.5, stunEvery: 6, stunRadius: 1.5 },
       { cost: 180, damage: 46, range: 3.0, rate: 1.0, chain: 7, armorPierce: 0.5, stun: 0.7, stunEvery: 5, stunRadius: 1.5 },

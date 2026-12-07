@@ -24,6 +24,11 @@ export interface StageRules {
   breaks?: readonly number[];
   /** The stage's sawtooth, one letter per wave: O opener, P pressure, B breather, F final pressure wave with the boss. Read by the balance rules, not by the sim. */
   pattern?: string;
+  /**
+   * Field Orders (src/sim/cards.ts): after each wave in `after` is cleared the run stops on a three-card offer. `prototypes` are the towers the
+   * Prototype Clearance card may lend (the next phase's new towers). Free play and phases 1-3 leave it unset and never offer.
+   */
+  cards?: { after: readonly number[]; prototypes?: readonly TowerKind[] };
 }
 
 /**
@@ -46,6 +51,12 @@ export const ARSENAL_BY_PHASE: Record<number, readonly string[]> = (() => {
 export function arsenalFor(phase: number): TowerKind[] {
   const names = ARSENAL_BY_PHASE[phase] ?? [];
   return CATALOG_ORDER.filter((kind) => names.includes(kind));
+}
+
+/** The towers Prototype Clearance may lend in a phase: those the next phase brings in that exist yet (none after the last phase). */
+export function prototypeCandidates(phase: number): TowerKind[] {
+  const now = arsenalFor(phase);
+  return arsenalFor(phase + 1).filter((kind) => !now.includes(kind));
 }
 
 export interface LaneStage extends StageRules {
