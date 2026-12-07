@@ -4,7 +4,8 @@ import { pressureIndex } from '../src/sim/economics.ts';
 import type { LaneMap } from '../src/sim/laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from '../src/sim/stage.ts';
 import { Sim } from '../src/sim/sim.ts';
-import { economyMove, gunLine, guns, pickKind, type EconomyMode } from './kit.ts';
+import { economyMove, gunLine, guns, pickKind, settleOffer, type EconomyMode } from './kit.ts';
+import type { CardId } from '../src/sim/cards.ts';
 
 export interface Profile {
   /** How far down the ranking of tiles a placement may land: 0 is always the best one. */
@@ -159,7 +160,7 @@ export interface Run {
   earned?: number;
 }
 
-export function play(difficulty: Difficulty, name: ProfileName, seed: number, stage: LaneStage = FREE_LANE_STAGE): Run {
+export function play(difficulty: Difficulty, name: ProfileName, seed: number, stage: LaneStage = FREE_LANE_STAGE, cards?: readonly CardId[]): Run {
   const profile: Profile = PROFILES[name];
   const sim = new Sim(difficulty, seed, stage);
   // A stage may lock towers away: the bot builds only from what it owns, keeping its order.
@@ -225,6 +226,7 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
     }
     // Ten seconds to look around before calling the first wave; later waves start on their own.
     if (sim.phase === 'ready' && tick > 600) sim.callWave();
+    settleOffer(sim, cards);
     sim.step(1 / 60);
     if (sim.wave === sim.totalWaves && sim.events.some((e) => e.type === 'kill' && e.kind === 'leviathan')) finalQueen = true;
     if (sim.events.some((e) => e.type === 'kill' && e.kind === 'ram')) ramKilled = true;
@@ -253,8 +255,8 @@ export interface Survey {
   ram: number;
 }
 
-export function survey(difficulty: Difficulty, name: ProfileName, seeds: number, first = 1, stage: LaneStage = FREE_LANE_STAGE): Survey {
-  const runs = Array.from({ length: seeds }, (_, i) => play(difficulty, name, first + i, stage));
+export function survey(difficulty: Difficulty, name: ProfileName, seeds: number, first = 1, stage: LaneStage = FREE_LANE_STAGE, cards?: readonly CardId[]): Survey {
+  const runs = Array.from({ length: seeds }, (_, i) => play(difficulty, name, first + i, stage, cards));
   const won = runs.filter((r) => r.won);
   return {
     wins: won.length / runs.length,

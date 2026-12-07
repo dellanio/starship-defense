@@ -5,7 +5,8 @@ import { SOLDIER } from '../src/sim/siege/config.ts';
 import { START } from '../src/sim/siege/map.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { FREE_SIEGE_STAGE, type SiegeStage } from '../src/sim/stage.ts';
-import { guns, pickKind } from './kit.ts';
+import { guns, pickKind, settleOffer } from './kit.ts';
+import type { CardId } from '../src/sim/cards.ts';
 
 /** How well the `defence` plan is played, after the profiles of the lane bots. */
 export const SIEGE_SKILLS = {
@@ -52,7 +53,7 @@ export interface SiegeRun {
 
 export function playSiege(
   difficulty: Difficulty, plan: SiegePlan, seed: number,
-  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage } = {},
+  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined } = {},
 ): SiegeRun {
   const how = SIEGE_SKILLS[skill];
   const every = Math.round(how.think * 60);
@@ -60,7 +61,7 @@ export function playSiege(
   const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const sim = new SiegeSim(difficulty, seed, stage);
   // A stage may lock towers away: the bot builds only from what it owns, keeping its order.
-  const kinds = KINDS.filter((k) => sim.canUse(k));
+  let kinds = KINDS.filter((k) => sim.canUse(k));
   if (!free) sim.squad.soldiers.length = 0;
   let built = 0, peak = 0, lost = 0;
   const built_: Record<string, number> = {};
@@ -102,6 +103,8 @@ export function playSiege(
     }
     // Ten seconds to prepare before the first wave; later ones start on their own.
     if (sim.phase === 'ready' && tick > 600) sim.callWave();
+    // A Field Orders offer is settled at once; a lent tower joins the build cycle where it stands in it.
+    if (settleOffer(sim, cards)) kinds = KINDS.filter((k) => sim.canUse(k));
     sim.step(1 / 60);
     peak = Math.max(peak, sim.enemies.length);
     for (const e of sim.events) if (e.type === 'soldier' && e.op === 'down') lost++;

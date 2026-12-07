@@ -1,6 +1,7 @@
 // Role-aware tower choice for the simulated players: what to build next from the arsenal's roles and what the coming waves bring.
 import type { CombatSim } from '../src/sim/combat.ts';
 import { ENEMIES, TOWERS, type EnemyKind, type Role, type TowerKind } from '../src/sim/config.ts';
+import { CARDS, type CardId, type Family, type Rarity } from '../src/sim/cards.ts';
 
 const hasRole = (kind: TowerKind, role: Role) => TOWERS[kind].roles.includes(role);
 const cost = (kind: TowerKind) => TOWERS[kind].levels[0].cost;
@@ -61,7 +62,8 @@ function ahead(sim: CombatSim): { kind: EnemyKind; count: number }[] {
 
 /** The next tower the kit wants, or null when nothing in the arsenal is worth building. */
 export function pickKind(sim: CombatSim): Choice | null {
-  const arsenal = (sim.arsenal as TowerKind[]).filter((k) => sim.canUse(k));
+  // A tower lent by Prototype Clearance joins the buy list for the phase.
+  const arsenal = [...sim.arsenal, ...sim.prototypes.filter((k) => !sim.arsenal.includes(k))].filter((k) => sim.canUse(k));
   if (!arsenal.length) return null;
   const owned = (pred: (k: TowerKind) => boolean) => sim.towers.filter((t) => pred(t.kind)).length;
   const kindsWith = (role: Role) => arsenal.filter((k) => hasRole(k, role));
@@ -101,4 +103,29 @@ export function pickKind(sim: CombatSim): Choice | null {
   const score = (k: TowerKind) => (owned((x) => x === k) + 0.5) / weight(k);
   const best = open.reduce((a, b) => (score(b) < score(a) ? b : a));
   return { kind: best, urgent: false };
+}
+
+const RARITY_RANK: Record<Rarity, number> = { standard: 0, rare: 1, epic: 2, legendary: 3 };
+const FAMILY_RANK: Record<Family, number> = { ballistics: 0, technology: 1, logistics: 2, fortification: 3, command: 4 };
+
+/** The bots' Field Orders pick (spec 5.8): the rarest card; a tie goes ballistics, technology, logistics, fortification; then the first. */
+export function pickCard(sim: CombatSim): number {
+  const offer = sim.offer ?? [];
+  let best = 0;
+  for (let i = 1; i < offer.length; i++) {
+    const a = CARDS[offer[i].id], b = CARDS[offer[best].id];
+    if (RARITY_RANK[a.rarity] > RARITY_RANK[b.rarity] || (RARITY_RANK[a.rarity] === RARITY_RANK[b.rarity] && FAMILY_RANK[a.family] < FAMILY_RANK[b.family])) best = i;
+  }
+  return best;
+}
+
+/**
+ * Settles a pending offer for a simulated player: the pick rule, or, when `forced` lists cards, the next of them put in the first slot (the band
+ * test forces the weakest and the strongest pair). Returns true when a card was taken.
+ */
+export function settleOffer(sim: CombatSim, forced?: readonly CardId[]): boolean {
+  if (!sim.offer) return false;
+  const next = forced?.[sim.cards.length];
+  if (next) sim.offer[0] = { id: next };
+  return sim.takeCard(next ? 0 : pickCard(sim));
 }

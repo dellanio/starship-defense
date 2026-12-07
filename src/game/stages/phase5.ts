@@ -1,5 +1,5 @@
 import type { WaveGroup } from '../../sim/config.ts';
-import { FREE_LANE_STAGE, type LaneStage } from '../../sim/stage.ts';
+import { FREE_LANE_STAGE, prototypeCandidates, type LaneStage } from '../../sim/stage.ts';
 
 /**
  * Phase 5, Fungus Grove (Lane): the trail sweeps the board three times in long rows with a U-turn at each end, so a gun
@@ -58,4 +58,6 @@ export const PHASE5: LaneStage = {
   // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are.
   hp: { commander: 1.5, ace: 1.86 },
   pattern: 'OPPBPPBF',
+  // Field Orders after waves 3 and 6 (spec 2026-12-07-cartas 5.1); Prototype Clearance lends a tower of phase 6.
+  cards: { after: [3, 6], prototypes: prototypeCandidates(5) },
 };

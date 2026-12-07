@@ -1,5 +1,5 @@
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
-import { FREE_SIEGE_STAGE, type SiegeStage } from '../../sim/stage.ts';
+import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage } from '../../sim/stage.ts';
 
 /**
  * Phase 4, Mine Seven (Siege): the first walled base of Act II. The swarm comes out of two shafts, east and west, in seven waves
@@ -37,7 +37,7 @@ export const PHASE4: SiegeStage = {
   arsenal: ['pulse', 'cryo', 'nova', 'flak', 'polymer'],
   strike: true,
   // Cadet forgives; Ace asks for good play: the same waves with softer or tougher bugs.
-  hp: { cadet: 0.7, commander: 1, ace: 1.3 },
+  hp: { cadet: 0.7, commander: 1, ace: 1.4 },
   economy: {
     cadet: { credits: 560, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 480, lives: SIEGE_DIFFICULTY.commander.lives },
@@ -46,4 +46,6 @@ export const PHASE4: SiegeStage = {
   // The standard clear bonus (40 + 10 per wave) everywhere but the breather, which pays what the wave before it did, and a little more.
   bonus: [50, 60, 70, 128, 90, 100, 110],
   pattern: 'OPPBPPF',
+  // Field Orders after waves 2 and 5 (spec 2026-12-07-cartas 5.1); Prototype Clearance lends a tower of phase 5.
+  cards: { after: [2, 5], prototypes: prototypeCandidates(4) },
 };
