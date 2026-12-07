@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -407,6 +407,21 @@ export class Vfx {
     this.light(tower.x, y + 0.3, tower.z, this.colors.muzzle, 4, 0.1);
   }
 
+  /**
+   * The Optical's tracer: a thin streak of hot metal from the muzzle to the bug, there and gone in a few frames (the hit itself was instant). A critical
+   * round is a longer, hotter streak with a flash at the muzzle and one casing; the plain ones leave no brass, there are five of them a second.
+   */
+  private tracer(tower: Tower, tx: number, ty: number, tz: number, crit: boolean): void {
+    const [x, y, z] = this.muzzle(tower);
+    const dx = tx - x, dz = tz - z, dy = ty - y, length = Math.hypot(dx, dy, dz) || 1;
+    const life = crit ? 0.1 : 0.065;
+    const speed = length / life;
+    this.sparks.emit(this.time, x, y, z, (dx / length) * speed, (dy / length) * speed, (dz / length) * speed, life,
+      crit ? this.colors.muzzle : this.colors.optical, crit ? 3.2 : 2.4, crit ? 0.09 : 0.055, 0.02, 0, crit ? 1.8 : 1.2, 0.1);
+    this.flare(x, y, z, crit ? this.colors.muzzle : this.colors.optical, crit ? 0.4 : 0.16, 0.05, 2.4);
+    if (crit) { this.eject(tower, 1); this.light(x, y + 0.3, z, this.colors.muzzle, 4, 0.08); }
+  }
+
   /** Brass thrown out of the breech, to the right of the barrels. */
   private eject(tower: Tower, count: number): void {
     const sx = Math.cos(tower.yaw), sz = -Math.sin(tower.yaw);
@@ -444,6 +459,8 @@ export class Vfx {
           this.muzzleBlast(x, y, z, t.yaw, 0.85);
           this.eject(t, 1);
           this.light(x, 1, z, C.muzzle, 5, 0.14);
+        } else if (t.kind === 'optical') {
+          this.tracer(t, event.tx, event.ty, event.tz, !!event.crit);
         } else if (t.kind === 'flak' && event.rays) {
           this.flakBurst(t, event.rays);
         } else if (t.kind === 'disc') {
@@ -509,6 +526,11 @@ export class Vfx {
           this.decals.add('wave', event.x, event.z, 0.1, 0.5, 0.35, C.polymer, 0.6);
           this.decals.add('scorch', event.x, event.z, 0.25, 0.32, 2.4, C.polymer, 0.35, 0.05);
           break;
+        }
+        // A critical round from the Optical lands harder than its plain ones: a bigger flash and a spray of sparks.
+        if (event.crit) {
+          this.flare(event.x, event.y, event.z, C.muzzle, 0.42, 0.1, 2.4);
+          this.burst(event.x, event.y, event.z, C.muzzle, 7, 3.2, 0.26, 0.05, 2.2, 7, 0.5);
         }
         this.flare(event.x, event.y, event.z, tint, heavy ? 0.6 : shard ? 0.18 : 0.26, heavy ? 0.12 : 0.07, 1.8);
         this.burst(event.x, event.y, event.z, tint, heavy ? 10 : shard ? 2 : 4, heavy ? 4.2 : 2.6, heavy ? 0.32 : 0.2, heavy ? 0.065 : 0.045, 2, 7, 0.5);

@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'extractor';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'optical' | 'extractor';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -39,8 +39,14 @@ export interface TowerLevel {
   aura?: number;
   /** Seconds a bug is stunned. */
   stun?: number;
-  /** Every Nth hit is a critical hit (0 or missing: never). */
+  /** Length of the critical-hit cycle: `critHits` of every `crit` hits are critical (0 or missing: never), spread evenly through the cycle. */
   crit?: number;
+  /** How many hits of each cycle are critical (missing: one, so `crit: 5` is every 5th hit). */
+  critHits?: number;
+  /** Damage multiple of a critical hit. */
+  critMul?: number;
+  /** Seconds a bug the tower hits stays visible to every tower (missing: the tower does not mark). */
+  reveal?: number;
   /** Most bugs a piercing round may strike on one pass (one leg of the Disc's flight). */
   hits?: number;
 }
@@ -64,7 +70,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'extractor'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'optical', 'extractor'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -82,6 +88,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   arc: { muzzleHeight: 0.52, muzzleReach: 0.85 },
   nova: { muzzleHeight: 0.71, muzzleReach: 0.8 },
   rail: { muzzleHeight: 0.71, muzzleReach: 0.79 },
+  // Stand-in: until the Kit 2 model pass the Optical wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
+  optical: { muzzleHeight: 0.58, muzzleReach: 0.79 },
   // support/index.json: 0.602 and 0.195 times TOWER_SCALE. It never fires; the numbers are the widest slice of its drill column, where the income sparks leave.
   extractor: { muzzleHeight: 0.722, muzzleReach: 0.234 },
 };
@@ -150,6 +158,15 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 200, damage: 150, range: 5.0, rate: 0.4 },
       { cost: 190, damage: 290, range: 5.6, rate: 0.45 },
       { cost: 320, damage: 560, range: 6.4, rate: 0.52 },
+    ],
+  },
+  optical: {
+    // Catalog #14. Hitscan: the tracer is drawn, the damage is instant. A core gun that is also the first detector (camouflaged and buried bugs).
+    name: 'Optical', role: 'Precision gun that crits on a cycle and sees hidden bugs', color: 0xeee3b0, div: 3, roles: ['core', 'detect'],
+    levels: [
+      { cost: 140, damage: 8, range: 3.0, rate: 4.5, crit: 5, critMul: 2.5 },
+      { cost: 130, damage: 12, range: 3.2, rate: 5, crit: 4, critMul: 3, reveal: 3 },
+      { cost: 230, damage: 18, range: 3.5, rate: 5.5, crit: 10, critHits: 3, critMul: 3, reveal: 3 },
     ],
   },
   extractor: {

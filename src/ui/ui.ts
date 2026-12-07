@@ -1,4 +1,4 @@
-import { DIFFICULTY, ENEMIES, STRIKE, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind } from '../sim/config.ts';
+import { DIFFICULTY, ENEMIES, STRIKE, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel } from '../sim/config.ts';
 import { DIVISION_NAME, DIVISION_SHORT, ROW, dockOf, shown } from './arsenal.ts';
 import type { CombatSim, Side, Tower } from '../sim/combat.ts';
 import { SOLDIER, WALL } from '../sim/siege/config.ts';
@@ -641,6 +641,12 @@ export class Ui {
     if (now.splash) stats += row('Blast', now.splash, next?.splash, (v) => v.toFixed(1));
     if (now.chain) stats += row('Chain', now.chain, next?.chain);
     if (now.slow) stats += row('Slow', now.slow, next?.slow, (v) => `${Math.round(v * 100)}%`);
+    if (now.crit) {
+      const crit = (l: TowerLevel) => `${l.critHits ?? 1}/${l.crit} x${l.critMul ?? 1}`;
+      const a = crit(now), b = next?.crit ? crit(next) : undefined;
+      stats += `<div><dt>Crit</dt><dd>${a}${b !== undefined && b !== a ? `<em>→ ${b}</em>` : ''}</dd></div>`;
+    }
+    if (now.reveal || next?.reveal) stats += row('Mark', now.reveal ?? 0, next?.reveal, (v) => (v ? `${v} s` : 'none'));
     const standing = siegeOf(sim)?.structureAt(tower.col, tower.row);
     if (standing) stats += `<div><dt>Health</dt><dd>${Math.ceil(standing.hp)} / ${standing.maxHp}</dd></div>`;
     this.html('inStats', stats);

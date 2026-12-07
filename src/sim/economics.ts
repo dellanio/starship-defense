@@ -121,6 +121,8 @@ const FORMULAS: Partial<Record<TowerKind, Formula>> = {
     const coated = Math.min(a.pack, L.rate * (L.dotTime ?? 4) * (1 + extra(a, 2 * (L.splash ?? 0)) * 0.775));
     return coated * (L.dot ?? 0) * visibility(a, false, true);
   },
+  // A single-target instant hit; the critical cycle enters as its share of the hits (3 in 10 is 0.3). A detector, so camouflaged and buried bugs are fully visible.
+  optical: (L, a) => L.rate * hit(a, L.damage, L.armorPierce ?? 0, 1, L.crit ? (L.critHits ?? 1) / L.crit : 0, L.critMul ?? 1) * visibility(a, true, false),
   cryo: (L, a) => L.rate * Math.min(a.pack, 1 + (2 * L.range) / a.sigma) * hit(a, L.damage) * visibility(a, false, true),
   nova: (L, a) => L.rate * (hit(a, L.damage) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage)) * visibility(a, false, true),
   rail: (L, a) => L.rate * (1 + extra(a, 1.0)) * hit(a, L.damage, 1) * visibility(a, false, false),

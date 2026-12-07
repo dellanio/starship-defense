@@ -248,6 +248,14 @@ export class AudioEngine {
           // A wet thump: the glob leaving the mouth, and a low gurgle behind it.
           this.tone({ type: 'sine', from: 190 * jitter, to: 70, duration: 0.14, gain: 0.2, attack: 0.004 });
           this.noise({ duration: 0.12, gain: 0.1, from: 1100 * jitter, to: 250, type: 'lowpass', attack: 0.004 });
+        } else if (event.tower.kind === 'optical' && this.gate('optical', 0.09)) {
+          // A dry, exact crack, five a second; a critical round is the same crack with a ringing report behind it.
+          this.noise({ duration: 0.04, gain: 0.12, from: 6200 * jitter, to: 1800, type: 'lowpass', attack: 0.001 });
+          this.tone({ type: 'triangle', from: 300 * jitter, to: 120, duration: 0.05, gain: 0.1, attack: 0.001 });
+          if (event.crit) {
+            this.tone({ type: 'sine', from: 1900 * jitter, to: 1500, duration: 0.22, gain: 0.08, attack: 0.001 });
+            this.noise({ duration: 0.1, gain: 0.14, from: 3000, to: 700, type: 'lowpass' });
+          }
         } else if (event.tower.kind === 'arc' && this.gate('arc', 0.1)) {
           // Single heavy shot.
           if (this.sample('abrams', { gain: 0.5, rate: 1.3 * jitter, length: 0.5 })) return;

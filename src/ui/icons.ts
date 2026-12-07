@@ -6,6 +6,7 @@ export const ICONS = {
   flak: svg('<circle cx="16" cy="16" r="3.5" fill="currentColor"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6M7 7l4 4M25 25l-4-4M25 7l-4 4M7 25l4-4"/>'),
   disc: svg('<circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 3l2.6 6.4L25 6.8l-2.6 6.4L29 16l-6.6 2.8L25 25.2l-6.4-2.6L16 29l-2.6-6.4L7 25.2l2.6-6.4L3 16l6.6-2.8L7 6.8l6.4 2.6z"/>'),
   extractor: svg('<path d="M16 3v6"/><path d="M9 28l7-19 7 19"/><path d="M11.6 21h8.8M13.7 15h4.6"/><path d="M5 28h22"/><circle cx="16" cy="6" r="1.6" fill="currentColor"/>'),
+  optical: svg('<path d="M4 12h15l6 3v2l-6 3H4z"/><path d="M4 12v8"/><path d="M11 12V8h5v4"/><path d="M9 20v4h9v-4"/><circle cx="25" cy="16" r="1.4" fill="currentColor"/>'),
   polymer: svg('<path d="M12 4h8M13 4v8L6 25a2 2 0 002 3h16a2 2 0 002-3l-7-13V4"/><path d="M9 21h14"/><circle cx="16" cy="24.5" r="1.6" fill="currentColor"/>'),
   arc: svg('<path d="M3 26L12 9l7 13 6-11"/><circle cx="27" cy="8" r="3.5" fill="currentColor"/><path d="M9 28h6M17 25h5"/>'),
   nova: svg('<path d="M6 27h20M9 27l3-9M23 27l-3-9"/><path d="M10 18L19 5l7 5-8 11z"/><path d="M22 3l6 4"/><circle cx="16" cy="19" r="2.5" fill="currentColor"/>'),

@@ -66,7 +66,7 @@ export interface Tower {
   spent: number; kills: number; age: number;
   /** Credits this tower has paid out so far (economy towers). */
   earned: number;
-  /** Bursts fired so far by a tower whose rounds turn from one burst to the next (Flak). Absent until the first one. */
+  /** Bursts or hits fired so far by a tower whose rounds turn from one burst to the next (Flak) or whose hits run on a cycle (Optical). Absent until the first one. */
   burst?: number;
 }
 
@@ -113,8 +113,8 @@ export type Side = 'N' | 'E' | 'S' | 'W';
 export interface Ray { x: number; z: number; hit: boolean }
 
 export type SimEvent =
-  | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number; rays?: readonly Ray[] }
-  | { type: 'hit'; x: number; y: number; z: number; kind: TowerKind; shield: boolean }
+  | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number; rays?: readonly Ray[]; crit?: boolean }
+  | { type: 'hit'; x: number; y: number; z: number; kind: TowerKind; shield: boolean; crit?: boolean }
   | { type: 'cryo'; tower: Tower; radius: number }
   | { type: 'blast'; x: number; z: number; radius: number }
   | { type: 'kill'; kind: EnemyKind; x: number; y: number; z: number; reward: number }
