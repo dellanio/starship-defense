@@ -2,9 +2,13 @@ import type { CardId, Family, OfferCard } from '../sim/cards.ts';
 import { towerIcon } from './towerIcons.ts';
 
 /**
- * Pictures of the Field Orders cards. Until the card art is generated (plan task C6) every card wears its family's emblem, drawn here as a
- * stencil; the four tower cards show the tower's own picture, and Prototype Clearance the tower it lends.
+ * Pictures of the Field Orders cards. Sixteen cards wear a painted illustration (art/cards, tools/make_card_art.py); the four tower cards show
+ * the tower's own picture, and Prototype Clearance the tower it lends. The family emblems are drawn here as stencils for the small card header;
+ * the active-orders chips wear the painted emblem of the family. A picture that is missing falls back to the stencil.
  */
+const files = import.meta.glob<string>('../assets/cards/*.webp', { eager: true, query: '?url', import: 'default' });
+const ART = new Map<string, string>(Object.entries(files).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.webp'.length), url]));
+
 const svg = (body: string) => `<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 
 export const EMBLEMS: Record<Family, string> = {
@@ -21,10 +25,19 @@ export const EMBLEMS: Record<Family, string> = {
 };
 
 /** Cards that show a tower's picture instead of the emblem. */
-const TOWER_CARDS: Partial<Record<CardId, string>> = { 'chain-amplifier': 'tesla', 'cryo-saturation': 'cryo', 'heavy-shells': 'nova' };
+// Rapid Feed's illustration was refused by the image tool's moderation; the Sentinel, the fast-firing ballistic gun, stands in.
+const TOWER_CARDS: Partial<Record<CardId, string>> = { 'chain-amplifier': 'tesla', 'cryo-saturation': 'cryo', 'heavy-shells': 'nova', 'rapid-feed': 'pulse' };
 
 /** The picture of one card on offer. */
 export function cardPicture(card: OfferCard, family: Family): string {
   const tower = card.prototype ?? TOWER_CARDS[card.id];
-  return tower ? towerIcon(tower) : EMBLEMS[family];
+  if (tower) return towerIcon(tower);
+  const url = ART.get(card.id);
+  return url ? `<img class="painted" src="${url}" alt="" width="224" height="224" draggable="false" decoding="async">` : EMBLEMS[family];
+}
+
+/** The emblem an active-orders chip wears: the painted one, or the stencil while it is missing. */
+export function emblemPicture(family: Family): string {
+  const url = ART.get(`emblem-${family}`);
+  return url ? `<img src="${url}" alt="" width="96" height="96" draggable="false" decoding="async">` : EMBLEMS[family];
 }

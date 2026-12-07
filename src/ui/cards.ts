@@ -1,6 +1,6 @@
 import { CARDS, type CardId, type Family, type OfferCard, type Rarity } from '../sim/cards.ts';
 import { TOWERS } from '../sim/config.ts';
-import { EMBLEMS, cardPicture } from './cardArt.ts';
+import { EMBLEMS, cardPicture, emblemPicture } from './cardArt.ts';
 
 /** Markup of the Field Orders screen and of the active orders strip (spec 5.6). The screen is drawn by `Ui`; the picks go through `Game`. */
 
@@ -34,6 +34,6 @@ export function ordersMarkup(cards: readonly CardId[], prototypes: readonly stri
   return cards.map((id) => {
     const def = CARDS[id];
     const text = id === 'prototype-clearance' && prototypes[lent] ? effectOf({ id, prototype: prototypes[lent++] as OfferCard['prototype'] }) : def.text;
-    return `<span class="chip r-${def.rarity}" role="img" tabindex="0" title="${def.name}: ${text}" aria-label="${def.name}: ${text}"><i>${EMBLEMS[def.family]}</i></span>`;
+    return `<span class="chip r-${def.rarity}" role="img" tabindex="0" title="${def.name}: ${text}" aria-label="${def.name}: ${text}"><i>${emblemPicture(def.family)}</i></span>`;
   }).join('');
 }

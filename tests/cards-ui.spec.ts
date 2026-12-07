@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { CARDS, type CardId } from '../src/sim/cards.ts';
 
 /**
  * Field Orders on screen (docs/superpowers/specs/2026-12-07-cartas-design.md 5.6), on the three viewports of the suite: the offer appears
@@ -186,4 +187,24 @@ test('an active order shows its effect on hover or tap', async ({ page, isMobile
   if (isMobile) await chip.tap(); else await chip.hover();
   await expect.poll(() => chip.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('Every tower reaches 10% farther');
   await expect.poll(() => chip.evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('1');
+});
+
+test('every card shows its art loaded (no fallback), and the active orders wear the painted emblems', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the art is the same on every viewport; one pass is enough');
+  await boot(page);
+  await toOffer(page);
+  const ids = Object.keys(CARDS) as CardId[];
+  for (let i = 0; i < ids.length; i += 3) {
+    const offer = ids.slice(i, i + 3).map((id) => (id === 'prototype-clearance' ? { id, prototype: 'rail' } : { id }));
+    await page.evaluate((o) => window.__THREE_GAME_TEST_HOOKS__!.setOffer(o), offer);
+    const cards = page.locator('#orders .order');
+    await expect(cards.first()).toHaveAttribute('data-card', offer[0].id);
+    for (let k = 0; k < offer.length; k++) {
+      const img = cards.nth(k).locator('.art img');
+      await expect(img, `${offer[k].id} has a picture`).toHaveCount(1);
+      await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth), `${offer[k].id} loaded`).toBeGreaterThan(0);
+    }
+  }
+  await take(page, 0, false);
+  await expect.poll(() => page.locator('#active-orders .chip img').evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });
