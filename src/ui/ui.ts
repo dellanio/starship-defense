@@ -642,6 +642,12 @@ export class Ui {
       : row('Damage', now.damage, next?.damage) + row('Range', now.range, next?.range, (v) => v.toFixed(1)) + row('Rate', now.rate, next?.rate, (v) => `${v.toFixed(2)}/s`);
     if (now.splash) stats += row('Blast', now.splash, next?.splash, (v) => v.toFixed(1));
     if (now.chain) stats += row('Chain', now.chain, next?.chain);
+    if (now.stunEvery) {
+      // "0.5 s / 6": a stun of that length on every sixth discharge.
+      const emp = (l: TowerLevel) => `${l.stun} s / ${l.stunEvery}`;
+      const a = emp(now), b = next?.stunEvery ? emp(next) : undefined;
+      stats += `<div><dt>EMP</dt><dd>${a}${b !== undefined && b !== a ? `<em>→ ${b}</em>` : ''}</dd></div>`;
+    }
     if (now.slow) stats += row('Slow', now.slow, next?.slow, (v) => `${Math.round(v * 100)}%`);
     if (now.crit) {
       const crit = (l: TowerLevel) => `${l.critHits ?? 1}/${l.crit} x${l.critMul ?? 1}`;

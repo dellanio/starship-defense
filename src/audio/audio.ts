@@ -265,6 +265,11 @@ export class AudioEngine {
           if (this.sample('howitzer', { gain: 0.7, rate: jitter })) return;
           this.tone({ from: 150 * jitter, to: 46, duration: 0.28, gain: 0.34 });
           this.noise({ duration: 0.18, gain: 0.16, from: 900, to: 200, type: 'lowpass' });
+        } else if (event.tower.kind === 'tesla' && this.gate('tesla', 0.12)) {
+          // A dart's snap and a crackle of wire: a bright burst of noise, a short zap falling in pitch.
+          this.noise({ duration: 0.05, gain: 0.2, from: 6500 * jitter, to: 2400, type: 'highpass', attack: 0.001 });
+          this.noise({ duration: 0.22, gain: 0.1, from: 3400 * jitter, to: 1500, q: 2.4, delay: 0.03 });
+          this.tone({ type: 'sawtooth', from: 1500 * jitter, to: 260, duration: 0.14, gain: 0.07, attack: 0.001, filter: 3200 });
         } else if (event.tower.kind === 'mortar' && this.gate('mortar', 0.14)) {
           // A hollow thump out of the tube, lower than the Howitzer, and a short rising whistle for the bomb climbing away.
           if (!this.sample('howitzer', { gain: 0.55, rate: 0.78 * jitter })) {
@@ -293,6 +298,13 @@ export class AudioEngine {
         else if (this.gate('casualty', 0.2)) {
           this.tone({ type: 'sawtooth', from: 200, to: 55, duration: 0.4, gain: 0.18, filter: 700 });
           this.noise({ duration: 0.25, gain: 0.12, from: 800, to: 150, type: 'lowpass' });
+        }
+        break;
+      case 'chain':
+        // An EMP is a low thump with a falling whine behind the usual snap.
+        if (event.emp && this.gate('emp', 0.2)) {
+          this.tone({ from: 90, to: 38, duration: 0.3, gain: 0.3, attack: 0.002 });
+          this.tone({ type: 'sawtooth', from: 1100, to: 140, duration: 0.35, gain: 0.05, attack: 0.01, filter: 1800 });
         }
         break;
       case 'cryo':

@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), mortar: color(TOWERS.mortar.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -422,6 +422,31 @@ export class Vfx {
     if (crit) { this.eject(tower, 1); this.light(x, y + 0.3, z, this.colors.muzzle, 4, 0.08); }
   }
 
+  /**
+   * The Tesla's shot, drawn in three parts for a discharge that was instant: a dart (a short hot streak) from the muzzle to the first bug, a flash at the muzzle,
+   * and a jagged wire of sparks on every leg of the chain, thinner and dimmer the further it runs (see `wire`). The legs come with the `chain` event.
+   */
+  private dart(tower: Tower, tx: number, ty: number, tz: number): void {
+    const [x, y, z] = this.muzzle(tower);
+    const dx = tx - x, dz = tz - z, dy = ty - y, length = Math.hypot(dx, dy, dz) || 1;
+    const life = 0.07, speed = length / life;
+    this.sparks.emit(this.time, x, y, z, (dx / length) * speed, (dy / length) * speed, (dz / length) * speed, life, this.colors.white, 3, 0.11, 0.04, 0, 1.6, 0.1);
+    this.flare(x, y, z, this.colors.tesla, 0.3, 0.06, 2.4);
+    this.light(x, y + 0.2, z, this.colors.tesla, 4, 0.1);
+  }
+
+  /** One leg of the wire: sparks strung along the line with a sideways jitter, white-hot every third one, the rest the Tesla's own verdigris. */
+  private wire(ax: number, ay: number, az: number, bx: number, by: number, bz: number, power: number): void {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, length = Math.hypot(dx, dy, dz) || 1;
+    const steps = Math.max(2, Math.min(14, Math.ceil((length / 0.14) * (this.lowQuality ? 0.5 : 1))));
+    const sx = -dz / length, sz = dx / length;
+    for (let i = 1; i < steps; i++) {
+      const k = i / steps, off = this.rand(-0.09, 0.09) * Math.min(1, length);
+      this.sparks.emit(this.time, ax + dx * k + sx * off, ay + dy * k + this.rand(-0.05, 0.05), az + dz * k + sz * off, 0, 0, 0,
+        this.rand(0.14, 0.22), i % 2 === 0 ? this.colors.white : this.colors.tesla, 1.4 + 2 * power, 0.12 + 0.03 * power, 0.03, 0, 0, 1);
+    }
+  }
+
   /** Brass thrown out of the breech, to the right of the barrels. */
   private eject(tower: Tower, count: number): void {
     const sx = Math.cos(tower.yaw), sz = -Math.sin(tower.yaw);
@@ -466,6 +491,8 @@ export class Vfx {
           this.puff(x, y + 0.1, z, 6, 0.5, 0.4, 1.1);
           this.light(x, 1, z, C.muzzle, 5, 0.14);
           this.decals.add('wave', t.x, t.z, 0.2, 0.9, 0.3, C.mortar, 0.5, 0.2);
+        } else if (t.kind === 'tesla') {
+          this.dart(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'optical') {
           this.tracer(t, event.tx, event.ty, event.tz, !!event.crit);
         } else if (t.kind === 'flak' && event.rays) {
@@ -505,6 +532,22 @@ export class Vfx {
         } else {
           this.puff(x, 0.2, z, 5, 0.35, 0.35, 0.8);
           this.burst(x, 0.35, z, op === 'down' ? C.danger : C.spark, 12, 2.2, 0.4, 0.05);
+        }
+        break;
+      }
+      case 'chain': {
+        // The wire runs from the muzzle through every bug struck; an EMP adds a ring on the ground around the first one, a spray of sparks and a short flash.
+        const [mx, my, mz] = this.muzzle(event.tower);
+        let px = mx, py = my, pz = mz;
+        event.points.forEach((p, i) => {
+          this.wire(px, py, pz, p.x, p.y, p.z, 0.8 ** i);
+          px = p.x; py = p.y; pz = p.z;
+        });
+        if (event.emp && event.points.length > 0) {
+          const first = event.points[0];
+          this.decals.add('wave', first.x, first.z, 0.2, event.radius * 1.15, 0.45, C.tesla, 0.9, 0.2);
+          this.burst(first.x, 0.3, first.z, C.tesla, 14, 3.2, 0.4, 0.06, 2.2, 6, 0.4);
+          this.light(first.x, 0.8, first.z, C.tesla, 8, 0.2);
         }
         break;
       }

@@ -124,6 +124,8 @@ export type SimEvent =
   | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number; rays?: readonly Ray[]; crit?: boolean }
   | { type: 'hit'; x: number; y: number; z: number; kind: TowerKind; shield: boolean; crit?: boolean }
   | { type: 'cryo'; tower: Tower; radius: number }
+  /** A Tesla discharge: every bug it struck in order (the first, then each hop), and the EMP ring when this one carried it (radius 0 when it did not). */
+  | { type: 'chain'; tower: Tower; points: readonly { x: number; y: number; z: number }[]; emp: boolean; radius: number }
   | { type: 'blast'; x: number; z: number; radius: number }
   | { type: 'kill'; kind: EnemyKind; x: number; y: number; z: number; reward: number }
   | { type: 'shieldBreak'; x: number; y: number; z: number }

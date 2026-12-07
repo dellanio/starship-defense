@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'optical' | 'extractor';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'optical' | 'tesla' | 'extractor';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -39,6 +39,10 @@ export interface TowerLevel {
   aura?: number;
   /** Seconds a bug is stunned. */
   stun?: number;
+  /** The stun comes with every this-many-th discharge (missing: with none). */
+  stunEvery?: number;
+  /** Radius in tiles of the stun around the first bug struck. */
+  stunRadius?: number;
   /** Length of the critical-hit cycle: `critHits` of every `crit` hits are critical (0 or missing: never), spread evenly through the cycle. */
   crit?: number;
   /** How many hits of each cycle are critical (missing: one, so `crit: 5` is every 5th hit). */
@@ -74,7 +78,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'optical', 'extractor'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'optical', 'tesla', 'extractor'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -96,6 +100,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   mortar: { muzzleHeight: 0.71, muzzleReach: 0.8 },
   // Stand-in: until the Kit 2 model pass the Optical wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
   optical: { muzzleHeight: 0.58, muzzleReach: 0.79 },
+  // Stand-in: until the Kit 2 model pass the Tesla wears Ricochet's skin (render/towerModels.ts STAND_IN_TOWER), so these are Ricochet's numbers.
+  tesla: { muzzleHeight: 0.52, muzzleReach: 0.85 },
   // support/index.json: 0.602 and 0.195 times TOWER_SCALE. It never fires; the numbers are the widest slice of its drill column, where the income sparks leave.
   extractor: { muzzleHeight: 0.722, muzzleReach: 0.234 },
 };
@@ -182,6 +188,16 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 140, damage: 8, range: 3.0, rate: 4.5, crit: 5, critMul: 2.5 },
       { cost: 130, damage: 12, range: 3.2, rate: 5, crit: 4, critMul: 3, reveal: 3 },
       { cost: 230, damage: 18, range: 3.5, rate: 5.5, crit: 10, critHits: 3, critMul: 3, reveal: 3 },
+    ],
+  },
+  tesla: {
+    // Catalog #15, Ricochet's successor in the campaign. An instant chain: the first strike and its hops (`chain` bugs in all, each hop 0.8 of the last, 1.5 times as hard on a shield),
+    // and every `stunEvery`-th discharge is an EMP that stuns what stands within `stunRadius` of the first strike. Drawn as a dart, a wire and sparks.
+    name: 'Tesla', role: 'Chain discharge that jumps through the pack and stuns it now and then', color: 0x6fd6b0, div: 3, roles: ['core'],
+    levels: [
+      { cost: 190, damage: 30, range: 2.8, rate: 0.9, chain: 5, armorPierce: 0.5, stun: 0.5, stunEvery: 6, stunRadius: 1.5 },
+      { cost: 180, damage: 46, range: 3.0, rate: 1.0, chain: 7, armorPierce: 0.5, stun: 0.7, stunEvery: 5, stunRadius: 1.5 },
+      { cost: 320, damage: 70, range: 3.2, rate: 1.1, chain: 10, armorPierce: 0.5, stun: 1.0, stunEvery: 4, stunRadius: 1.5 },
     ],
   },
   extractor: {

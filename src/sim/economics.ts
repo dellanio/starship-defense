@@ -103,6 +103,11 @@ const DISC_LEG: Record<number, number> = { 3: 1.2, 4: 1.4, 6: 1.6 };
 /** Share of the Mortar's shells that land on a moving pack (1.6 s of flight); on armored bugs and bosses, which plod, they all do. */
 const MORTAR_ACCURACY = 0.8;
 
+/** The Tesla's chain: a hop reaches 1.7 tiles, each hit is 0.8 of the one before, and a shield takes 1.5 times the damage (mech/tesla.ts holds the same numbers). */
+const TESLA_REACH = 1.7;
+const TESLA_FALLOFF = 0.8;
+const TESLA_SHIELD = 1.5;
+
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   // The extractor deals no damage: it is judged by its payback in waves (config levels, rule R2h/R3.6), never per credit of damage.
   extractor: () => 0,
@@ -134,6 +139,14 @@ const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   },
   // A single-target instant hit; the critical cycle enters as its share of the hits (3 in 10 is 0.3). A detector, so camouflaged and buried bugs are fully visible.
   optical: (L, a) => L.rate * hit(a, L.damage, L.armorPierce ?? 0, 1, L.crit ? (L.critHits ?? 1) / L.crit : 0, L.critMul ?? 1) * visibility(a, true, false),
+  // The first strike and its hops (each 0.8 of the last, 1.5 times as hard on a shield), as far as the crowd is close enough for a hop (1.7 tiles between bugs).
+  // Not a detector, so a hidden bug is only hit when the chain runs through it (half the crowd); the stun is valued with the control, not here.
+  tesla: (L, a) => {
+    const targets = a.sigma <= TESLA_REACH ? Math.min(L.chain ?? 1, a.pack) : 1;
+    let sum = 0;
+    for (let i = 0; i < targets; i++) sum += hit(a, L.damage * TESLA_FALLOFF ** i, L.armorPierce ?? 0, TESLA_SHIELD);
+    return L.rate * sum * visibility(a, false, true);
+  },
   cryo: (L, a) => L.rate * Math.min(a.pack, 1 + (2 * L.range) / a.sigma) * hit(a, L.damage) * visibility(a, false, true),
   nova: (L, a) => L.rate * (hit(a, L.damage) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage)) * visibility(a, false, true),
   rail: (L, a) => L.rate * (1 + extra(a, 1.0)) * hit(a, L.damage, 1) * visibility(a, false, false),
