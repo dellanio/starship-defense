@@ -92,3 +92,5 @@ test.describe('phase 4, Mine Seven (Siege)', () => targets('phase 4', siege(phas
 // build only the five free-play guns and know nothing of the Disc, the Flak, the Polymer or the Extractor).
 const laneKit = (stage: LaneStage) => (level: Difficulty, who: string): number => lane(stage)(level, who === 'idle' ? 'idle' : who === 'expert' ? 'kit' : 'kitCasual');
 test.describe('phase 5, Fungus Grove (Lane)', () => targets('phase 5', laneKit(phase(5).stage as LaneStage)));
+// Phase 6 is a siege again, measured with the `defence` plan as phase 4 (soldiers hired by the bot once six towers stand).
+test.describe('phase 6, Acid Marsh (Siege)', () => targets('phase 6', siege(phase(6).stage as SiegeStage)));

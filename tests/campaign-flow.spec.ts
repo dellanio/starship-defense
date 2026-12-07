@@ -72,9 +72,9 @@ test('the journey shows ten phases in four acts and only phase 1 is open', async
   await expect(node(page, 1)).toBeEnabled();
   await expect(node(page, 2)).toHaveAttribute('data-state', 'locked');
   await expect(node(page, 2)).toBeDisabled();
-  // Phases 3, 4 and 5 are built but closed until the one before is won; the rest are still ahead.
-  for (const n of [3, 4, 5]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
-  for (const n of [6, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
+  // Phases 3 to 6 are built but closed until the one before is won; the rest are still ahead.
+  for (const n of [3, 4, 5, 6]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
+  for (const n of [7, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
 });
 
 test('a phase opens a briefing with its story and the scenery of the stage behind it', async ({ page, isMobile }) => {
@@ -444,5 +444,50 @@ test('phase 5 opens only after phase 4 is won, a lane on a long serpentine trail
   expect(byTab[4], 'the Extractor is the support division').toEqual(['extractor']);
   expect(byTab[2]).toContain('rail');
   expect(Object.values(byTab).flat().sort(), 'every tower of the stage is on some tab, none twice').toEqual(['cryo', 'disc', 'extractor', 'flak', 'nova', 'polymer', 'pulse', 'rail']);
+  expect(errors).toEqual([]);
+});
+
+test('phase 6 opens only after phase 5 is won, a siege in the marsh: three burrows, the squad, the Optical and the Mortar', async ({ page, isMobile }) => {
+  test.setTimeout(260_000);
+  const errors = await boot(page);
+  await reachCanyon(page, isMobile);
+  await deploy(page, isMobile);
+  await winPhase(page, 0.9);
+  await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+  await screenActive(page, 'closing');
+  await press(page, 'section[data-screen="closing"] [data-act="continue"]', isMobile);
+  await screenActive(page, 'journey');
+  await press(page, '[data-el="journeyList"] [data-phase="4"]', isMobile);
+  await deploy(page, isMobile);
+  await winPhase(page, 0.9);
+  await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+  await screenActive(page, 'briefing');
+  await deploy(page, isMobile);
+  // Phase 6 is closed while phase 5 has not been won.
+  await hook(page, 'finishRun', false, 0);
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
+  await screenActive(page, 'journey');
+  await expect(node(page, 6)).toHaveAttribute('data-state', 'locked');
+  await press(page, '[data-el="journeyList"] [data-phase="5"]', isMobile);
+  await deploy(page, isMobile);
+  await winPhase(page, 0.9);
+  await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+  await screenActive(page, 'briefing');
+  await expect(page.locator('section[data-screen="briefing"] h2')).toHaveText('Acid Marsh');
+  await expect(page.locator('[data-el="story"] p')).toHaveCount(3);
+  await deploy(page, isMobile);
+  const d = await diag(page);
+  expect(d.campaign).toBe(6);
+  expect(d.mode).toBe('siege');
+  expect(d.field.burrows).toBe(3);
+  expect(d.soldiers.length, 'a soldier comes with the base').toBeGreaterThan(0);
+  const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));
+  const seen: string[] = [];
+  for (const div of tabs) {
+    await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
+    seen.push(...[...(await visibleCards(page))].map(String));
+  }
+  for (const k of ['optical', 'mortar', 'rail', 'disc', 'extractor', 'pulse']) expect(seen, k).toContain(k);
   expect(errors).toEqual([]);
 });

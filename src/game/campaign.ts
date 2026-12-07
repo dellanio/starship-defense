@@ -6,6 +6,7 @@ import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
 import { PHASE4 } from './stages/phase4.ts';
 import { PHASE5 } from './stages/phase5.ts';
+import { PHASE6 } from './stages/phase6.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -85,7 +86,15 @@ export const PHASES: Phase[] = [
     ],
     stage: PHASE5,
   },
-  ahead(6, 'Acid Marsh', 3, 'The scientists, surrounded, studied the weak point.'),
+  {
+    n: 6, id: 'phase-6', name: 'Acid Marsh', act: 3, mode: 'siege', look: 'salt', playable: true,
+    story: [
+      'The research team at Acid Marsh is alive, walled in, and they have been watching the swarm for a month.',
+      'Their notes say some of the bugs travel under the mud and come up where the wall is weakest. Only a sharp eye sees them below.',
+      'The Optical and the Mortar came on this transport, and a squad of soldiers with them. Hold the three burrows.',
+    ],
+    stage: PHASE6,
+  },
   ahead(7, 'Ice Plateau', 3, 'Only from here does the fleet hear you. Two roads climb to the antenna.'),
   ahead(8, 'Fallen City', 3, 'There are survivors. The transport needs time.'),
   ahead(9, 'Ash Fields', 4, 'The march to the nest, with nothing behind you.'),

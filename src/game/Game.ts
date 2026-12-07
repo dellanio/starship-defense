@@ -24,6 +24,7 @@ import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
 import { PHASE4 } from './stages/phase4.ts';
 import { PHASE5 } from './stages/phase5.ts';
+import { PHASE6 } from './stages/phase6.ts';
 import { LOOKS, type Look } from '../render/looks.ts';
 import type { LaneMap } from '../sim/laneMap.ts';
 import type { SiegeMap } from '../sim/siege/siegeMap.ts';
@@ -1012,9 +1013,9 @@ export class Game {
           this.render();
           return { state: id };
         }
-        if (id !== 'salt' && id !== 'mine') throw new Error(`Unknown stage: ${id}`);
+        if (id !== 'salt' && id !== 'mine' && id !== 'marsh') throw new Error(`Unknown stage: ${id}`);
         this.seed += 1;
-        const sim = new SiegeSim(this.save.settings.difficulty, this.seed, id === 'mine' ? PHASE4 : PHASE2);
+        const sim = new SiegeSim(this.save.settings.difficulty, this.seed, id === 'mine' ? PHASE4 : id === 'marsh' ? PHASE6 : PHASE2);
         this.sim = crowded ? crowd(sim) : sim;
         this.resetRunState();
         this.showStage('siege', LOOKS.salt, sim.map);
