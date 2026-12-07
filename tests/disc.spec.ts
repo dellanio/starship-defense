@@ -72,7 +72,7 @@ const hits = (e: Enemy, per: number) => Math.round((e.maxHp - e.hp) / per);
 
 test('Disc launcher is catalog tower #3: light division, core role, three bugs per leg at level 1', () => {
   const t = TOWERS[DISC];
-  expect(t.name).toBe('Disc Launcher');
+  expect(t.name).toBe('Disc');
   expect(t.div).toBe(1);
   expect(t.roles).toEqual(['core']);
   expect(t.levels.map((l) => l.cost)).toEqual([100, 100, 170]);

@@ -46,6 +46,8 @@ export interface SiegeRun {
   soldiers: number; soldiersLost: number;
   /** The `kit` plan only: towers built per kind. */
   built?: Record<string, number>;
+  /** The `kit` plan only: bugs killed by the towers still standing at the end, per kind (a tower lost on the way takes its count with it). */
+  killsBy?: Record<string, number>;
 }
 
 export function playSiege(
@@ -109,6 +111,6 @@ export function playSiege(
     won: sim.phase === 'won', wave: sim.wave, lives: sim.lives, maxLives: sim.maxLives, towers: sim.towers.length,
     walls: sim.structures.filter((s) => s.kind !== 'tower').length, kills: sim.kills, minutes: sim.time / 60, peak,
     soldiers: sim.squad.soldiers.length, soldiersLost: lost,
-    ...(plan === 'kit' ? { built: built_ } : {}),
+    ...(plan === 'kit' ? { built: built_, killsBy: sim.towers.reduce<Record<string, number>>((by, t) => { by[t.kind] = (by[t.kind] ?? 0) + t.kills; return by; }, {}) } : {}),
   };
 }

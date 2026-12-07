@@ -104,7 +104,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     ],
   },
   disc: {
-    name: 'Disc Launcher', role: 'Throws a blade down the line and it comes back the same way', color: 0xc9d6e8, div: 1, roles: ['core'],
+    name: 'Disc', role: 'Throws a blade down the line and it comes back the same way', color: 0xc9d6e8, div: 1, roles: ['core'],
     levels: [
       { cost: 100, damage: 14, range: 3.0, rate: 0.7, hits: 3 },
       { cost: 100, damage: 24, range: 3.2, rate: 0.75, hits: 4 },
