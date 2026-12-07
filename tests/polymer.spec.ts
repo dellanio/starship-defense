@@ -70,7 +70,10 @@ test('Polymer is catalog tower #4: light division, control and anti-armor, no di
   expect(t.levels.map((l) => l.dotTime)).toEqual([4, 4, 4]);
   expect(t.levels.map((l) => l.splash ?? 0)).toEqual([0, 0.6, 0.8]);
   expect(t.levels.map((l) => l.corrode ?? 0)).toEqual([0, 0, 3]);
-  expect(CATALOG_ORDER).toEqual(['pulse', 'flak', POLYMER, 'cryo', 'nova', 'rail']);
+  // Catalog number 4: after the Flak (and the Disc, #3), before the Cryo; towers that are not built yet do not move it.
+  const placed = (k: string) => CATALOG_ORDER.indexOf(k as TowerKind);
+  expect(placed(POLYMER)).toBeGreaterThan(placed('flak'));
+  expect(placed(POLYMER)).toBeLessThan(placed('cryo'));
   expect(MECHANICS[POLYMER]).toBeDefined();
 });
 

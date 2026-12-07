@@ -239,6 +239,11 @@ export class AudioEngine {
           this.noise({ duration: 0.11, gain: 0.2, from: 5200 * jitter, to: 1400, type: 'lowpass', attack: 0.001 });
           this.noise({ duration: 0.05, gain: 0.1, from: 900, to: 300, type: 'lowpass' });
           this.tone({ type: 'triangle', from: 220 * jitter, to: 70, duration: 0.09, gain: 0.16, attack: 0.002 });
+        } else if (event.tower.kind === 'disc' && this.gate('disc', 0.18)) {
+          // A magnetic thump and a rising whine as the blade spins up and away.
+          this.tone({ type: 'sine', from: 120 * jitter, to: 55, duration: 0.1, gain: 0.2, attack: 0.002 });
+          this.tone({ type: 'sawtooth', from: 520 * jitter, to: 1500, duration: 0.22, gain: 0.07, filter: 2400, attack: 0.01 });
+          this.noise({ duration: 0.06, gain: 0.1, from: 3800, to: 900, type: 'lowpass', attack: 0.001 });
         } else if (event.tower.kind === 'polymer' && this.gate('polymer', 0.2)) {
           // A wet thump: the glob leaving the mouth, and a low gurgle behind it.
           this.tone({ type: 'sine', from: 190 * jitter, to: 70, duration: 0.14, gain: 0.2, attack: 0.004 });

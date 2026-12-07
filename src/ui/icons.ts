@@ -4,6 +4,7 @@ export const ICONS = {
   pulse: svg('<path d="M6 28h20M11 28l2-8h6l2 8"/><path d="M8 11h11l3 3v6H8z"/><path d="M19 12h11M19 17h11"/><path d="M8 20v-3H4v7"/>'),
   cryo: svg('<path d="M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13"/><path d="M12 5l4 4 4-4M12 27l4-4 4 4M5 14l5-1-1-6M27 18l-5 1 1 6M9 25l1-6-5-1M23 7l-1 6 5 1"/>'),
   flak: svg('<circle cx="16" cy="16" r="3.5" fill="currentColor"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6M7 7l4 4M25 25l-4-4M25 7l-4 4M7 25l4-4"/>'),
+  disc: svg('<circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 3l2.6 6.4L25 6.8l-2.6 6.4L29 16l-6.6 2.8L25 25.2l-6.4-2.6L16 29l-2.6-6.4L7 25.2l2.6-6.4L3 16l6.6-2.8L7 6.8l6.4 2.6z"/>'),
   polymer: svg('<path d="M12 4h8M13 4v8L6 25a2 2 0 002 3h16a2 2 0 002-3l-7-13V4"/><path d="M9 21h14"/><circle cx="16" cy="24.5" r="1.6" fill="currentColor"/>'),
   arc: svg('<path d="M3 26L12 9l7 13 6-11"/><circle cx="27" cy="8" r="3.5" fill="currentColor"/><path d="M9 28h6M17 25h5"/>'),
   nova: svg('<path d="M6 27h20M9 27l3-9M23 27l-3-9"/><path d="M10 18L19 5l7 5-8 11z"/><path d="M22 3l6 4"/><circle cx="16" cy="19" r="2.5" fill="currentColor"/>'),

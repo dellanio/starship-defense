@@ -1,6 +1,7 @@
 import type { CombatSim, Projectile, Tower } from '../combat.ts';
 import type { TowerKind, TowerLevel } from '../config.ts';
 import { flak } from './flak.ts';
+import { disc } from './disc.ts';
 import { polymer } from './polymer.ts';
 
 /**
@@ -18,6 +19,11 @@ export interface TowerMechanic {
    * the level it was fired at, so the effect does not depend on the tower still standing.
    */
   land?(sim: CombatSim, round: Projectile, owner: Tower | null): void;
+  /**
+   * A round of this kind flies a course of its own (it is not the straight homing flight of the legacy rounds): the sim calls this every
+   * step in place of the default movement, and the round stays in the air while it returns true. The owner is null when the tower was sold.
+   */
+  fly?(sim: CombatSim, round: Projectile, owner: Tower | null, dt: number): boolean;
 }
 
-export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, polymer };
+export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, disc, polymer };

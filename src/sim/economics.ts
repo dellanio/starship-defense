@@ -98,6 +98,8 @@ type Formula = (level: TowerLevel, a: Archetype, mode: Mode) => number;
  */
 const FLAK_CROSSING = 0.45;
 
+const DISC_LEG: Record<number, number> = { 3: 1.2, 4: 1.4, 6: 1.6 };
+
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   pulse: (L, a) => L.rate * hit(a, L.damage) * visibility(a, false, false),
   flak: (L, a) => {
@@ -106,6 +108,11 @@ const FORMULAS: Partial<Record<TowerKind, Formula>> = {
     const hits = Math.min(shards * FLAK_CROSSING, inDisc * Math.max(1, (shards * a.radius) / Math.PI));
     const burn = L.dot ? Math.min(inDisc, hits) * L.dot : 0;
     return (L.rate * hits * hit(a, L.damage) + burn) * visibility(a, false, true);
+  },
+  // Bugs along one leg of the blade's line: the stretch of path it covers beyond the first (1.2 / 1.4 / 1.6 tiles at the three levels, keyed by the hit cap).
+  disc: (L, a) => {
+    const cap = L.hits ?? 3;
+    return L.rate * 2 * Math.min(cap, 1 + extra(a, DISC_LEG[cap] ?? 1.2)) * hit(a, L.damage, L.armorPierce ?? 0) * visibility(a, false, true);
   },
   // Control first: the formula values only the acid (true damage on every coated bug, steady state); the slow is valued with the control towers.
   polymer: (L, a) => {

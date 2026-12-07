@@ -42,6 +42,24 @@
       "height": 0.842,
       "muzzleHeight": 0.681,
       "muzzleReach": 0.689
+    },
+    "disc": {
+      "slug": "03-disc-launcher",
+      "cell": [
+        2,
+        0
+      ],
+      "triangles": 4999,
+      "parts": {
+        "base": 1734,
+        "head": 2535,
+        "barrel": 730
+      },
+      "scale": 0.477,
+      "footprint": 0.8,
+      "height": 0.672,
+      "muzzleHeight": 0.457,
+      "muzzleReach": 0.528
     }
   }
 }

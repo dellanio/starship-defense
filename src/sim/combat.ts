@@ -70,13 +70,15 @@ export interface Tower {
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
 export interface Projectile {
-  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer'; x: number; y: number; z: number;
+  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc'; x: number; y: number; z: number;
   sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
   target: number; t: number; duration: number; damage: number; splash: number; owner: number; level: number;
   /** Bugs a ricochet or piercing slug has already struck. */
   struck: number[];
   /** Further hops a ricochet slug may still make. */
   bounces: number;
+  /** Share (0 to 1) of armor the round ignores, for a round that carries its own numbers (the Disc). */
+  pierce?: number;
 }
 
 /** Muzzle velocity in tiles per second; the artillery shell has a fixed flight time instead. */
@@ -423,7 +425,7 @@ export abstract class CombatSim {
       if (!target) continue;
       aim.x = target.x; aim.z = target.z;
       const gap = Math.hypot(target.x - t.x, target.z - t.z);
-      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' || t.kind === 'flak' || t.kind === 'polymer' ? 'pulse' : t.kind];
+      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' || t.kind === 'flak' || t.kind === 'polymer' || t.kind === 'disc' ? 'pulse' : t.kind];
       // Unguided rounds lead the target.
       if (t.kind === 'nova' || t.kind === 'rail') this.predict(target, duration, aim);
       if (t.kind !== 'cryo' && t.kind !== 'arc') {
@@ -525,6 +527,12 @@ export abstract class CombatSim {
   protected stepProjectiles(dt: number): void {
     const keep: Projectile[] = [];
     for (const p of this.projectiles) {
+      const mechanic = MECHANICS[p.kind];
+      if (mechanic?.fly) {
+        // A round that flies its own course: the mechanic moves it and says whether it is still in the air.
+        if (mechanic.fly(this, p, this.towers.find((t) => t.id === p.owner) ?? null, dt)) keep.push(p);
+        continue;
+      }
       const before = Math.min(1, p.t);
       p.t += dt / p.duration;
       const homing = p.kind === 'pulse' || p.kind === 'arc' || p.kind === 'polymer';
@@ -541,7 +549,6 @@ export abstract class CombatSim {
         continue;
       }
       if (p.t < 1) { keep.push(p); continue; }
-      const mechanic = MECHANICS[p.kind];
       if (mechanic?.land) { mechanic.land(this, p, owner); continue; }
       if (p.kind === 'nova') {
         this.events.push({ type: 'blast', x: p.tx, z: p.tz, radius: p.splash });

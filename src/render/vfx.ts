@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -446,6 +446,11 @@ export class Vfx {
           this.light(x, 1, z, C.muzzle, 5, 0.14);
         } else if (t.kind === 'flak' && event.rays) {
           this.flakBurst(t, event.rays);
+        } else if (t.kind === 'disc') {
+          // The blade leaves the slot with a snap: a thin flash and a few sparks along the barrel, and a ring on the pad.
+          const [x, y, z] = this.muzzle(t);
+          this.muzzleBlast(x, y, z, t.yaw, 0.22);
+          this.decals.add('wave', t.x, t.z, 0.2, 0.7, 0.25, C.disc, 0.45, 0.2);
         } else if (t.kind === 'polymer') {
           // A thick lob out of a wide mouth: a green gout and a low puff, no flash, no brass.
           const [x, y, z] = this.muzzle(t);

@@ -33,6 +33,20 @@ function slug(length: number, radius: number, sides = 6): THREE.BufferGeometry {
   return new THREE.LatheGeometry(profile, sides).rotateX(Math.PI / 2);
 }
 
+/** A flat saw blade lying in the XZ plane, centred on the origin: an eight-pointed star with a hub hole. */
+function blade(outer: number, inner: number, thickness: number): THREE.BufferGeometry {
+  const star = new THREE.Shape();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2, r = i % 2 === 0 ? outer : inner;
+    if (i === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r); else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  star.closePath();
+  const hub = new THREE.Path();
+  hub.absarc(0, 0, inner * 0.35, 0, Math.PI * 2, true);
+  star.holes.push(hub);
+  return new THREE.ExtrudeGeometry(star, { depth: thickness, bevelEnabled: false }).translate(0, 0, -thickness / 2).rotateX(-Math.PI / 2);
+}
+
 /** A unit-long streak trailing along -Z, bright at the head and black (invisible when additive) at the tail. */
 function streak(): THREE.BufferGeometry {
   const geometry = new THREE.OctahedronGeometry(1, 0);
@@ -56,6 +70,8 @@ const ROUNDS: Record<RoundKind, RoundStyle> = {
   arc: { body: () => new THREE.IcosahedronGeometry(0.078, 0), metal: 0xaeb58a, ember: 0x3c4a10, tracer: 0xd8e04a, length: 0.4, width: 0.05, capacity: 40 },
   rail: { body: () => slug(0.36, 0.055, 8), metal: 0xb9bdc4, ember: 0x5a1c10, tracer: 0xff6a30, length: 0.83, width: 0.075, capacity: 24 },
   nova: { body: () => slug(0.24, 0.058, 8), metal: 0x383d28, ember: 0x120c04, tracer: 0, length: 0, width: 0, capacity: 60 },
+  // A thrown saw blade: bright steel with a hot edge, spinning flat, no tracer (it is a solid thing).
+  disc: { body: () => blade(0.2, 0.125, 0.022), metal: 0xdde4ee, ember: 0x5a2a10, tracer: 0, length: 0, width: 0, capacity: 24 },
   // A glob of foam: a lumpy acid-green blob that wobbles in flight, no tracer.
   polymer: { body: () => new THREE.IcosahedronGeometry(0.1, 1), metal: 0x8fd23c, ember: 0x2f5a0c, tracer: 0, length: 0, width: 0, capacity: 30 },
 };
@@ -70,7 +86,8 @@ export class Rounds {
   private readonly dir = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly forward = new THREE.Vector3(0, 0, 1);
-  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0 };
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0, disc: 0 };
 
   constructor() {
     for (const [kind, style] of Object.entries(ROUNDS) as [RoundKind, RoundStyle][]) {
@@ -86,7 +103,7 @@ export class Rounds {
   }
 
   update(projectiles: readonly Projectile[], time: number): void {
-    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = 0;
+    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = this.counts.disc = 0;
     for (const p of projectiles) {
       const style = ROUNDS[p.kind];
       const index = this.counts[p.kind];
@@ -102,7 +119,9 @@ export class Rounds {
       const size = 1 + p.level * 0.1;
       this.p.set(p.x, p.y, p.z);
       if (p.kind === 'arc') this.spin.setFromAxisAngle(this.dir, time * 22 + p.id).multiply(this.q);
-      body.setMatrixAt(index, this.m.compose(this.p, p.kind === 'arc' ? this.spin : this.q, this.s.set(size, size, size)));
+      // The blade spins flat about the vertical, whichever way it is flying.
+      else if (p.kind === 'disc') this.spin.setFromAxisAngle(this.up, time * 38 + p.id);
+      body.setMatrixAt(index, this.m.compose(this.p, p.kind === 'arc' || p.kind === 'disc' ? this.spin : this.q, this.s.set(size, size, size)));
       if (tracer) {
         // The streak never reaches back past where the round came from.
         const length = Math.min(style.length * size, Math.max(0.05, travel * Math.min(1, p.t)));
