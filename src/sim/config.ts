@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'incin' | 'optical' | 'tesla' | 'extractor';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'optical' | 'tesla' | 'extractor';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -57,6 +57,18 @@ export interface TowerLevel {
   reveal?: number;
   /** Nearest distance in tiles at which the tower can shoot (missing: none). */
   minRange?: number;
+  /** Aircraft (Drone): airspeed in tiles a second and the radius of the circle it flies round the strip or the reticle. */
+  speed?: number;
+  orbit?: number;
+  /** Aircraft: damage of a bomb (its blast is `splash`) and the seconds between bombs while a bug it can see is under it. */
+  bomb?: number;
+  bombEvery?: number;
+  /** Aircraft: homing missiles per volley (missing: none), their damage, the seconds between volleys, how far from the plane they look, the share of armor they ignore. */
+  missiles?: number;
+  missileDamage?: number;
+  missileEvery?: number;
+  missileReach?: number;
+  missilePierce?: number;
   /** Seconds a lobbed round spends in the air. */
   flight?: number;
   /** Most bugs a piercing round may strike on one pass (one leg of the Disc's flight). */
@@ -84,7 +96,10 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'incin', 'optical', 'tesla', 'extractor'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'optical', 'tesla', 'extractor'];
+
+/** Towers the player points with a reticle (`CombatSim.setAim`) instead of a target mode: the Mortar's shells, the Drone's circle. */
+export const AIMED: readonly TowerKind[] = ['mortar', 'drone'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -106,6 +121,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   mortar: { muzzleHeight: 0.71, muzzleReach: 0.8 },
   // Stand-in: until the Kit 2 model pass the Vulcan wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
   vulcan: { muzzleHeight: 0.58, muzzleReach: 0.79 },
+  // Stand-in: until the Kit 2 model pass the Drone's airstrip wears the Extractor's skin (render/towerModels.ts STAND_IN_TOWER); the strip never fires, the plane does.
+  drone: { muzzleHeight: 0.722, muzzleReach: 0.234 },
   // Stand-in: until the Kit 2 model pass the Incinerator wears the Cryo's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Cryo's numbers.
   incin: { muzzleHeight: 0.69, muzzleReach: 0.89 },
   // Stand-in: until the Kit 2 model pass the Optical wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
@@ -199,6 +216,17 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 220, damage: 8, range: 4.0, rate: 12 },
       { cost: 200, damage: 13, range: 4.4, rate: 14 },
       { cost: 360, damage: 24, range: 4.8, rate: 16, armorPierce: 0.6 },
+    ],
+  },
+  drone: {
+    // Catalog #10. The tower is an airstrip; its plane circles the strip (or the reticle, anywhere on the field) `orbit` tiles out at `speed` (mech/drone.ts).
+    // `damage`/`rate`/`range` are its gun, fired from the plane; bombs fall while a bug it can see is under it; level 3 adds homing missiles.
+    name: 'Drone', role: 'Fighter-bomber that circles where you point it, strafing and bombing the crowd', color: 0x9aa86a, div: 2, roles: ['aoe', 'global'], kit: ['ballistic'],
+    levels: [
+      { cost: 240, damage: 10, range: 1.2, rate: 6, speed: 2.5, orbit: 2.5, bomb: 45, splash: 1.0, bombEvery: 1.8 },
+      { cost: 220, damage: 15, range: 1.2, rate: 7, speed: 2.8, orbit: 2.5, bomb: 70, splash: 1.1, bombEvery: 1.6 },
+      { cost: 380, damage: 20, range: 1.2, rate: 8, speed: 3.0, orbit: 2.5, bomb: 100, splash: 1.2, bombEvery: 1.4,
+        missiles: 2, missileDamage: 70, missileEvery: 2.5, missileReach: 3, missilePierce: 0.5 },
     ],
   },
   incin: {

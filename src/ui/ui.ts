@@ -1,4 +1,4 @@
-import { DIFFICULTY, ENEMIES, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel } from '../sim/config.ts';
+import { AIMED, DIFFICULTY, ENEMIES, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel } from '../sim/config.ts';
 import { DIVISION_NAME, DIVISION_SHORT, ROW, dockOf, shown } from './arsenal.ts';
 import type { CombatSim, Side, Tower } from '../sim/combat.ts';
 import { SOLDIER, WALL } from '../sim/siege/config.ts';
@@ -668,8 +668,8 @@ export class Ui {
     this.html('inIcon', towerIcon(tower.kind));
     this.text('inName', `${spec.name} Mk ${'I'.repeat(tower.level + 1)}`);
     const pays = now.income !== undefined;
-    // The Mortar is aimed by the player: the line under its name says how, until a reticle is set.
-    const aimHint = tower.kind === 'mortar' && !tower.aim ? ` · ${touch ? 'hold the ground to aim' : 'click the ground to aim'}` : '';
+    // The Mortar and the Drone are aimed by the player: the line under the name says how, until a reticle is set.
+    const aimHint = AIMED.includes(tower.kind) && !tower.aim ? ` · ${touch ? 'hold the ground to aim' : 'click the ground to aim'}` : '';
     this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${pays ? `${tower.earned} credits paid` : `${tower.kills} kills`}${aimHint}`);
     // Field Orders in force mark the rows they lift (the numbers shown already carry them).
     const boost = sim.cards.length ? stackMods(sim.cards, tower.kind) : {};
@@ -701,6 +701,15 @@ export class Ui {
       // The flame: its cone and the burn it leaves (true damage a second, for so long).
       stats += row('Burn', now.dot ?? 0, next?.dot, (v) => `${v}/s · ${now.dotTime ?? 3} s`);
     }
+    if (now.bomb) {
+      // The plane's bombs (damage, every so many seconds while a bug is under it) and, from level 3, its missile volleys.
+      const pair = (label: string, show: (l: TowerLevel) => string) => {
+        const x = show(now), y = next ? show(next) : undefined;
+        return `<div><dt>${label}</dt><dd>${x}${y !== undefined && y !== x ? `<em>→ ${y}</em>` : ''}</dd></div>`;
+      };
+      stats += pair('Bombs', (l) => `${l.bomb} · ${l.bombEvery} s`);
+      if (now.missiles || next?.missiles) stats += pair('Missiles', (l) => (l.missiles ? `${l.missiles} x${l.missileDamage} · ${l.missileEvery} s` : 'none'));
+    }
     if (tower.kind === 'vulcan') {
       // The barrels' speed right now (a quarter to full) and, from level 3, the armor its rounds ignore.
       stats += `<div><dt>Spin</dt><dd>${Math.round((tower.spin ?? 0.25) * 100)}%</dd></div>`;
@@ -714,9 +723,10 @@ export class Ui {
     this.text('upLabel', cost === null ? 'Maxed' : 'Upgrade');
     this.text('upCost', cost === null ? 'Mk III' : String(cost));
     this.el<HTMLButtonElement>('.act.upgrade').disabled = cost === null || sim.credits < cost;
-    const lob = tower.kind === 'mortar';
-    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : lob ? (tower.aim ? 'Reticle' : 'Auto') : MODE_LABEL[tower.mode]);
-    // The Mortar has no target mode: the button hands a reticle back to auto, so it has nothing to do while the gun is on auto.
+    const lob = AIMED.includes(tower.kind);
+    const free = tower.kind === 'drone' ? 'Strip' : 'Auto';
+    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : lob ? (tower.aim ? 'Reticle' : free) : MODE_LABEL[tower.mode]);
+    // The Mortar and the Drone have no target mode: the button hands a reticle back to auto, so it has nothing to do while the gun is on auto.
     this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || pays || (lob && !tower.aim);
     this.text('sellValue', `+${sim.sellValue(tower)}`);
   }

@@ -19,6 +19,7 @@ import { createMaterials, type Materials } from './kit.ts';
 import { PostPipeline, type Quality } from './post.ts';
 import { Units } from './units.ts';
 import { Vfx } from './vfx.ts';
+import { Airframes } from './aircraft.ts';
 
 export interface Cursor {
   /** Tile under the pointer or pending touch confirmation. */
@@ -54,6 +55,8 @@ export class View {
   private revision = -1;
   private readonly rowGhost: THREE.InstancedMesh;
   private readonly units: Units;
+  /** The towers' planes in the air (the Drone's), drawn from `Tower.craft`. */
+  private readonly airframes = new Airframes();
   private readonly vfx: Vfx;
   private readonly post: PostPipeline;
   private readonly sun = new THREE.DirectionalLight(0xffd2a4, 3);
@@ -113,6 +116,7 @@ export class View {
       hitStop: (s) => { if (!this.reducedMotion) this.hitStop = Math.max(this.hitStop, s); },
     }, quality === 'low');
     this.vfx.setPortal(this.environment.portalPosition);
+    this.scene.add(this.airframes.group);
     this.scene.add(this.environment.group, this.units.group, this.vfx.group);
     this.scene.background = this.environment.bakeBackdrop(this.renderer);
     // Distance haze: the desert fades into the same dust that fills the horizon.
@@ -399,7 +403,8 @@ export class View {
         this.scene.add(mark);
         this.aimMarks.push(mark);
       }
-      const radius = sim.stats(t).splash || 1.5;
+      // A drone's reticle is the circle its plane flies; a gun's is its blast.
+      const radius = t.kind === 'drone' ? sim.stats(t).orbit ?? 2.5 : sim.stats(t).splash || 1.5;
       mark.visible = true;
       mark.position.set(t.aim.x, 0.1, t.aim.z);
       mark.scale.setScalar(radius);
@@ -500,6 +505,7 @@ export class View {
       this.siege!.soldiers.update(siegeSim, this.time, this.rig.camera.position, this.quality === 'high' ? 9 : 6);
     }
     this.units.update(sim, this.time, extraTower, this.rig.camera.position);
+    this.airframes.update(sim.towers, dt);
     this.rig.update(dt, this.time);
     if (this.mode === 'siege') {
       // The haze follows the distance the camera has now, so zooming out does not wash the picture out

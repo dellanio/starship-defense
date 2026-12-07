@@ -114,8 +114,22 @@ const TESLA_SHIELD = 1.5;
 const VULCAN_ACCURACY = { pack: 0.9, single: 0.8 };
 const VULCAN_SPIN = 0.85;
 
+/**
+ * Share of the Drone's circle spent above the bugs (the advisor's `over`, 0.45-0.5): 0.45 at 2.5 tiles a second, growing with the airspeed (a faster plane
+ * passes over them more often) up to half the circle. Levels 1/2/3 fly at 2.5/2.8/3.0, so 0.45/0.5/0.5. The missiles look 3 tiles round the plane and count in full.
+ */
+const droneOver = (speed: number): number => Math.min(0.5, (0.45 * speed) / 2.5);
+
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   // A cone L tiles long holds 1 + 0.7 L / sigma bugs of the pack; on each, the ticks (half the armor ignored) plus the burn, which is true damage.
+  // Over the crowd for a share of its circle: the gun and the bombs (a blast on the bug under it and the pack round it, the Mortar's falloff); then the missiles.
+  // The bombs hit hidden bugs in the blast, so the whole is an area weapon's half of a camouflaged crowd.
+  drone: (L, a) => {
+    const over = droneOver(L.speed ?? 2.5);
+    const bombs = L.bomb ? (hit(a, L.bomb) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.bomb)) / (L.bombEvery ?? 1.8) : 0;
+    const missiles = L.missiles ? (L.missiles * hit(a, L.missileDamage ?? 0, L.missilePierce ?? 0)) / (L.missileEvery ?? 2.5) : 0;
+    return (over * (L.rate * hit(a, L.damage) + bombs) + missiles) * visibility(a, false, true);
+  },
   incin: (L, a) => (1 + Math.min(a.pack - 1, (0.7 * L.range) / a.sigma)) * (L.rate * hit(a, L.damage, L.armorPierce ?? 0) + (L.dot ?? 0)) * visibility(a, false, true),
   vulcan: (L, a) => L.rate * (a.boss ? 1 : VULCAN_SPIN) * (a.pack > 1 ? VULCAN_ACCURACY.pack : VULCAN_ACCURACY.single) * hit(a, L.damage, L.armorPierce ?? 0) * visibility(a, false, false),
   // The extractor deals no damage: it is judged by its payback in waves (config levels, rule R2h/R3.6), never per credit of damage.

@@ -71,7 +71,7 @@ function ranked(map: LaneMap, range: number): [number, number][] {
 }
 
 /** How a tower class wants its pad chosen beyond plain coverage (notes B0). Kinds not listed use the coverage rank, exactly as the legacy bots always did. */
-export const PLACEMENT: Partial<Record<TowerKind, 'bendInterior' | 'straightAligned'>> = { flak: 'bendInterior', disc: 'straightAligned', vulcan: 'straightAligned', incin: 'bendInterior' };
+export const PLACEMENT: Partial<Record<TowerKind, 'bendInterior' | 'straightAligned' | 'anywhere'>> = { flak: 'bendInterior', disc: 'straightAligned', vulcan: 'straightAligned', incin: 'bendInterior', drone: 'anywhere' };
 
 /** Heading of the path between two consecutive points. */
 const heading = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.atan2(b.z - a.z, b.x - a.x);
@@ -123,9 +123,11 @@ export function aligned(map: LaneMap, col: number, row: number, range: number): 
 const placements = new Map<LaneMap, Map<TowerKind, [number, number][]>>();
 /** Every pad the tower may stand on in the order its class prefers: plain coverage for the legacy guns, bends for the Flak, straight runs for the Disc. */
 export function rankFor(map: LaneMap, kind: TowerKind): [number, number][] {
-  const range = TOWERS[kind].levels[0].range;
   const rule = PLACEMENT[kind];
-  if (!rule) return ranked(map, range);
+  const first = TOWERS[kind].levels[0];
+  // A strip needs no trench-side pad: its plane circles it `orbit` tiles out and shoots `range` round itself, so that is the reach that counts.
+  const range = rule === 'anywhere' ? (first.orbit ?? 0) + first.range : first.range;
+  if (!rule || rule === 'anywhere') return ranked(map, range);
   let byKind = placements.get(map);
   if (!byKind) { byKind = new Map(); placements.set(map, byKind); }
   let list = byKind.get(kind);

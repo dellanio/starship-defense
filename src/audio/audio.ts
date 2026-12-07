@@ -269,6 +269,10 @@ export class AudioEngine {
           // A roar of burning fuel: low rushing noise, a soft whoosh on top.
           this.noise({ duration: 0.24, gain: 0.12, from: 900 * jitter, to: 420, type: 'lowpass', attack: 0.02 });
           this.noise({ duration: 0.16, gain: 0.05, from: 2600 * jitter, to: 1400, type: 'bandpass', attack: 0.01, delay: 0.02 });
+        } else if (event.tower.kind === 'drone' && this.gate('drone', 0.09)) {
+          // A plane's gun is a short dry rattle overhead, a little softer and higher than the Vulcan's.
+          this.noise({ duration: 0.03, gain: 0.1, from: 4400 * jitter, to: 2000, type: 'bandpass', attack: 0.001 });
+          this.tone({ type: 'square', from: 260 * jitter, to: 170, duration: 0.025, gain: 0.03, attack: 0.001, filter: 1800 });
         } else if (event.tower.kind === 'vulcan' && this.gate('vulcan', 0.07)) {
           // A gatling's buzz is a run of short dry ticks: one per gate, so a stream of guns stays a rattle and not a roar.
           this.noise({ duration: 0.035, gain: 0.16, from: 3800 * jitter, to: 1700, type: 'bandpass', attack: 0.001 });

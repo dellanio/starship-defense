@@ -77,11 +77,19 @@ export interface Tower {
   /** Vulcan: the hit cycle's running sum of chances (a round hits each time it passes a whole one) and the misses so far. */
   aimSum?: number;
   misses?: number;
+  /** Drone: its plane, from the step it takes off; it lives on the tower, so it goes the moment the strip is sold. */
+  craft?: Aircraft;
 }
+
+/**
+ * A tower's aircraft (Drone): where it is (height `y`), which way it flies (`yaw`, the towers' convention), how far round its circle it is (`phase`,
+ * radians), and the seconds left before the gun, the next bomb and the next missile volley. Nothing targets it.
+ */
+export interface Aircraft { x: number; y: number; z: number; yaw: number; phase: number; gun: number; bomb: number; missile: number }
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
 export interface Projectile {
-  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc' | 'mortar'; x: number; y: number; z: number;
+  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc' | 'mortar' | 'drone'; x: number; y: number; z: number;
   sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
   target: number; t: number; duration: number; damage: number; splash: number; owner: number; level: number;
   /** Bugs a ricochet or piercing slug has already struck. */
@@ -90,6 +98,8 @@ export interface Projectile {
   bounces: number;
   /** Share (0 to 1) of armor the round ignores, for a round that carries its own numbers (the Disc). */
   pierce?: number;
+  /** What a round of a tower with more than one kind of round is (the Drone's bombs and missiles). */
+  role?: 'bomb' | 'missile';
 }
 
 /** Muzzle velocity in tiles per second; the artillery shell has a fixed flight time instead. */
@@ -128,7 +138,7 @@ export type Side = 'N' | 'E' | 'S' | 'W';
 export interface Ray { x: number; z: number; hit: boolean }
 
 export type SimEvent =
-  | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number; rays?: readonly Ray[]; crit?: boolean }
+  | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number; rays?: readonly Ray[]; crit?: boolean; from?: { x: number; y: number; z: number } }
   | { type: 'hit'; x: number; y: number; z: number; kind: TowerKind; shield: boolean; crit?: boolean }
   | { type: 'cryo'; tower: Tower; radius: number }
   /** A Tesla discharge: every bug it struck in order (the first, then each hop), and the EMP ring when this one carried it (radius 0 when it did not). */

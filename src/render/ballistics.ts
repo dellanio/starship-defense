@@ -76,6 +76,8 @@ const ROUNDS: Record<RoundKind, RoundStyle> = {
   polymer: { body: () => new THREE.IcosahedronGeometry(0.1, 1), metal: 0x8fd23c, ember: 0x2f5a0c, tracer: 0, length: 0, width: 0, capacity: 30 },
   // A fat mortar bomb: heavier and blunter than the Howitzer shell, dull bronze with a hot nose, no tracer.
   mortar: { body: () => slug(0.3, 0.085, 8), metal: 0x6b5a3c, ember: 0x2a1406, tracer: 0, length: 0, width: 0, capacity: 30 },
+  // The Drone's bombs and missiles: a slim olive body with a short exhaust streak (the missile's motor; on a falling bomb it reads as its fall).
+  drone: { body: () => slug(0.2, 0.045, 8), metal: 0x5f6a3c, ember: 0x2a1406, tracer: 0xffb060, length: 0.45, width: 0.05, capacity: 40 },
 };
 
 /** How high a lobbed round arcs (the sim's own numbers), so the shell noses over along the same parabola. */
@@ -92,7 +94,7 @@ export class Rounds {
   private readonly s = new THREE.Vector3();
   private readonly forward = new THREE.Vector3(0, 0, 1);
   private readonly up = new THREE.Vector3(0, 1, 0);
-  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0, disc: 0, mortar: 0 };
+  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0, disc: 0, mortar: 0, drone: 0 };
 
   constructor() {
     for (const [kind, style] of Object.entries(ROUNDS) as [RoundKind, RoundStyle][]) {
@@ -108,7 +110,7 @@ export class Rounds {
   }
 
   update(projectiles: readonly Projectile[], time: number): void {
-    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = this.counts.disc = this.counts.mortar = 0;
+    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = this.counts.disc = this.counts.mortar = this.counts.drone = 0;
     for (const p of projectiles) {
       const style = ROUNDS[p.kind];
       const index = this.counts[p.kind];

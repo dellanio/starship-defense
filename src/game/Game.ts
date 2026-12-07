@@ -9,7 +9,7 @@ import type { Difficulty } from '../sim/config.ts';
 import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
 import { PIECE_HALF, PIECE_HEIGHT, pickPiece, type PieceBox } from '../render/picking.ts';
 import { View } from '../render/view.ts';
-import { TOWERS, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerSpec } from '../sim/config.ts';
+import { AIMED, TOWERS, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerSpec } from '../sim/config.ts';
 import { activeOf, digitKind, dockOf, neighbour } from '../ui/arsenal.ts';
 import * as lane from '../sim/map.ts';
 import { RAM, type CombatSim, type Side, type SimEvent } from '../sim/combat.ts';
@@ -483,12 +483,12 @@ export class Game {
   }
 
   /**
-   * Points the selected Mortar at the ground under the pointer (aiming again at the same spot hands the gun back to auto).
-   * Returns false when nothing was aimed: no Mortar in hand, or the pointer is on the map's edge.
+   * Points the selected Mortar (or Drone) at the ground under the pointer (aiming again at the same spot hands it back to auto / its strip).
+   * Returns false when nothing was aimed: no aimed tower in hand, or the pointer is on the map's edge.
    */
   private aimSelected(x: number, y: number): boolean {
     const tower = this.selected;
-    if (!tower || tower.kind !== 'mortar' || this.build || this.striking) return false;
+    if (!tower || !AIMED.includes(tower.kind) || this.build || this.striking) return false;
     const tile = this.bodyTile(x, y) ?? this.pickTile(x, y);
     const p = tile ? this.view.rig.pick(x, y, this.scratch) : null;
     if (!p) return false;
@@ -641,8 +641,8 @@ export class Game {
       case 'repairAll': if (this.screen === 'playing' && this.siege && !this.siege.repairAll()) this.audio.ui('deny'); break;
       case 'target': {
         const t = this.selected;
-        // The Mortar chooses by reticle, not by mode: the button hands it back to auto aim.
-        if (t?.kind === 'mortar') { if (t.aim) { this.sim.setAim(t.id, 0, null); this.audio.ui('click'); } else this.audio.ui('deny'); }
+        // The Mortar and the Drone go by reticle, not by mode: the button hands them back to auto aim (the Drone to its strip).
+        if (t && AIMED.includes(t.kind)) { if (t.aim) { this.sim.setAim(t.id, 0, null); this.audio.ui('click'); } else this.audio.ui('deny'); }
         else if (t && t.kind !== 'cryo') { t.mode = MODES[(MODES.indexOf(t.mode) + 1) % MODES.length]; this.audio.ui('click'); }
         break;
       }
