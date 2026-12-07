@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { ENEMIES, TOWER_ORDER, type EnemyKind, type TowerKind } from '../sim/config.ts';
+import { ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
 import type { CombatSim, Tower } from '../sim/combat.ts';
 import { limbPose, pickDetail, STRIDE, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
 import { createGearMaterial, createShellMaterial, type Materials, type ModelPart } from './kit.ts';
 import { towerModel, type TowerModel } from './models.ts';
 import { RamModel } from './ramModel.ts';
-import type { TowerArt, TowerSkin } from './towerModels.ts';
+import { allMaps, type TowerArt, type TowerMaps, type TowerSkin } from './towerModels.ts';
 
 const ENEMY_KINDS: SwarmKind[] = ['skitter', 'strider', 'mite', 'bulwark', 'warden', 'leviathan'];
 /** Bugs of one kind that can be drawn at once: the siege allows 200 alive. */
@@ -75,16 +75,15 @@ interface SkinSet { skin: TowerSkin; base: PartInstances; head: PartInstances; b
 interface EnemyLevel { body: PartInstances; limbs: Map<string, PartInstances> }
 interface EnemySet { model: BugModel; near: EnemyLevel; far: EnemyLevel; swarm: EnemyLevel }
 
-/** Presentation scale: units read larger than their sim footprint. */
-const TOWER_SCALE = 1.2;
 const easeOutBack = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
 
 export class Units {
   readonly group = new THREE.Group();
   private towers = new Map<string, TowerSet>();
   private skins = new Map<TowerKind, SkinSet>();
-  private readonly gear: THREE.MeshStandardMaterial;
-  private readonly gearMaps: THREE.Texture[];
+  /** One material per texture set: the shared one of the legacy turrets and one per catalog division. */
+  private readonly gears: THREE.MeshStandardMaterial[] = [];
+  private readonly gearMaps: THREE.Texture[] = [];
   private enemies = new Map<EnemyKind, EnemySet>();
   /** Siege: the bugs drawn with more than the swarm model this frame. */
   private readonly closest = new Map<number, 'near' | 'far'>();
@@ -113,7 +112,7 @@ export class Units {
 
   constructor(materials: Materials, bugs: BugSet, turrets: TowerArt, dynamicShadows: boolean) {
     this.quality = dynamicShadows ? 'high' : 'low';
-    for (const kind of TOWER_ORDER) {
+    for (const kind of Object.keys(TOWERS) as TowerKind[]) {
       for (let level = 0; level < 3; level++) {
         const model = towerModel(kind, level);
         const make = (part: ModelPart) => new PartInstances(this.group, part, materials.hull, materials.glow, 90, true);
@@ -122,10 +121,16 @@ export class Units {
         });
       }
     }
-    this.gear = createGearMaterial(turrets.maps);
-    this.gearMaps = Object.values(turrets.maps);
+    const gearOf = new Map<TowerMaps, THREE.MeshStandardMaterial>();
+    for (const maps of allMaps(turrets)) {
+      const gear = createGearMaterial(maps);
+      gearOf.set(maps, gear);
+      this.gears.push(gear);
+      this.gearMaps.push(...Object.values(maps));
+    }
     for (const [kind, skin] of Object.entries(turrets.skins) as [TowerKind, TowerSkin][]) {
-      const make = (hull: THREE.BufferGeometry) => new PartInstances(this.group, { hull, glow: null }, this.gear, materials.glow, 90, true);
+      const gear = gearOf.get(skin.maps ?? turrets.maps)!;
+      const make = (hull: THREE.BufferGeometry) => new PartInstances(this.group, { hull, glow: null }, gear, materials.glow, 90, true);
       this.skins.set(kind, { skin, base: make(skin.base), head: make(skin.head), barrel: skin.barrel ? make(skin.barrel) : null });
     }
     for (const kind of ENEMY_KINDS) {
@@ -407,7 +412,7 @@ export class Units {
 
   dispose(): void {
     for (const set of [...this.towers.values(), ...this.skins.values()]) { set.base.dispose(); set.head.dispose(); set.barrel?.dispose(); }
-    this.gear.dispose();
+    for (const gear of this.gears) gear.dispose();
     for (const map of this.gearMaps) map.dispose();
     for (const set of this.enemies.values()) {
       for (const level of this.levels(set)) { level.body.dispose(); for (const limb of level.limbs.values()) limb.dispose(); }

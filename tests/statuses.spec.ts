@@ -153,7 +153,7 @@ test('mechanic randomness does not move the shared stream', () => {
 });
 
 test('a registered mechanic replaces the legacy step for its kind', () => {
-  expect(Object.keys(MECHANICS), 'the registry starts empty').toEqual([]);
+  for (const legacy of ['pulse', 'cryo', 'arc', 'nova', 'rail']) expect(Object.keys(MECHANICS), `${legacy} keeps the legacy step`).not.toContain(legacy);
   const sim = field();
   const tower = sim.place('pulse', ...PAD)!;
   sim.spawn('strider', 1, 3);

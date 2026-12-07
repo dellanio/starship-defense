@@ -1,5 +1,6 @@
 import type { CombatSim, Tower } from '../combat.ts';
 import type { TowerKind, TowerLevel } from '../config.ts';
+import { flak } from './flak.ts';
 
 /**
  * A catalog tower's own behaviour. When a kind has an entry here, `stepTowers` hands the tower to it and skips the legacy
@@ -13,4 +14,4 @@ export interface TowerMechanic {
   step(sim: CombatSim, tower: Tower, stats: TowerLevel, dt: number): void;
 }
 
-export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = {};
+export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak };

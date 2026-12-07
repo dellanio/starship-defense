@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ENEMIES, TOWERS } from '../sim/config.ts';
-import { muzzleHeight, muzzleReach, type Projectile, type SimEvent, type Tower } from '../sim/sim.ts';
+import { muzzleHeight, muzzleReach, type Projectile, type Ray, type SimEvent, type Tower } from '../sim/sim.ts';
 import { createOrdnance, Rounds, type Ordnance } from './ballistics.ts';
 
 const TAU = Math.PI * 2;
@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -390,6 +390,23 @@ export class Vfx {
     if (power > 0.3) this.puff(x + fx * 0.15, y - 0.05, z + fz * 0.15, Math.ceil(power * 5), power * 0.5, 0.2 + power * 0.35, 0.7);
   }
 
+  /** The Flak's ring: a streak of hot metal along every ray, a flash at the hub and a low puff of smoke. */
+  private flakBurst(tower: Tower, rays: readonly Ray[]): void {
+    const y = muzzleHeight(tower.kind);
+    const life = 0.11;
+    this.flare(tower.x, y, tower.z, this.colors.muzzle, 0.55, 0.06, 2.2);
+    const step = this.lowQuality ? 2 : 1;
+    for (let i = 0; i < rays.length; i += step) {
+      const dx = rays[i].x - tower.x, dz = rays[i].z - tower.z, length = Math.hypot(dx, dz) || 1;
+      const start = Math.min(0.25, length * 0.4);
+      const speed = (length - start) / life;
+      this.sparks.emit(this.time, tower.x + (dx / length) * start, y, tower.z + (dz / length) * start,
+        (dx / length) * speed, 0, (dz / length) * speed, life, this.colors.spark, 2.6, 0.07, 0.025, 0, 1.1, 0.1);
+    }
+    this.puff(tower.x, y - 0.1, tower.z, 3, 0.35, 0.3, 0.5);
+    this.light(tower.x, y + 0.3, tower.z, this.colors.muzzle, 4, 0.1);
+  }
+
   /** Brass thrown out of the breech, to the right of the barrels. */
   private eject(tower: Tower, count: number): void {
     const sx = Math.cos(tower.yaw), sz = -Math.sin(tower.yaw);
@@ -427,6 +444,8 @@ export class Vfx {
           this.muzzleBlast(x, y, z, t.yaw, 0.85);
           this.eject(t, 1);
           this.light(x, 1, z, C.muzzle, 5, 0.14);
+        } else if (t.kind === 'flak' && event.rays) {
+          this.flakBurst(t, event.rays);
         } else if (t.kind === 'rail') {
           const [x, y, z] = this.muzzle(t);
           this.muzzleBlast(x, y, z, t.yaw, 1.2 + t.level * 0.15);
@@ -471,10 +490,12 @@ export class Vfx {
       case 'hit': {
         const tint = event.shield ? C.shield : C.spark;
         const heavy = event.kind === 'rail';
-        this.flare(event.x, event.y, event.z, tint, heavy ? 0.6 : 0.26, heavy ? 0.12 : 0.07, 1.8);
-        this.burst(event.x, event.y, event.z, tint, heavy ? 10 : 4, heavy ? 4.2 : 2.6, heavy ? 0.32 : 0.2, heavy ? 0.065 : 0.045, 2, 7, 0.5);
+        // A flak burst lands up to sixteen shards at once: each gets a flash and a pinch of sparks, no gore of its own.
+        const shard = event.kind === 'flak';
+        this.flare(event.x, event.y, event.z, tint, heavy ? 0.6 : shard ? 0.18 : 0.26, heavy ? 0.12 : 0.07, 1.8);
+        this.burst(event.x, event.y, event.z, tint, heavy ? 10 : shard ? 2 : 4, heavy ? 4.2 : 2.6, heavy ? 0.32 : 0.2, heavy ? 0.065 : 0.045, 2, 7, 0.5);
         // A round that gets through throws gore; a heavy one also knocks chips loose.
-        if (!event.shield) this.burst(event.x, event.y, event.z, C.goo, heavy ? 9 : 2, heavy ? 3 : 1.6, 0.34, heavy ? 0.07 : 0.045, 1.1, 8, 0.25);
+        if (!event.shield && !shard) this.burst(event.x, event.y, event.z, C.goo, heavy ? 9 : 2, heavy ? 3 : 1.6, 0.34, heavy ? 0.07 : 0.045, 1.1, 8, 0.25);
         if (heavy) this.rubble(event.x, event.z, 4, 2.2, 0.6);
         break;
       }

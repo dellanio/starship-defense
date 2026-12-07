@@ -3,7 +3,7 @@ import { Game } from './game/Game.ts';
 import { loadBase } from './render/baseModel.ts';
 import { loadSoldier } from './render/soldierModel.ts';
 import { loadSwarm } from './render/bugModels.ts';
-import { loadTowers } from './render/towerModels.ts';
+import { loadTowers, type DivisionUrls } from './render/towerModels.ts';
 import towerColor from './assets/towers/color.webp?url';
 import towerNormal from './assets/towers/normal.webp?url';
 import towerOrm from './assets/towers/orm.webp?url';
@@ -17,6 +17,16 @@ import soldierColor from './assets/soldier/color.webp?url';
 import soldierNormal from './assets/soldier/normal.webp?url';
 import soldierOrm from './assets/soldier/orm.webp?url';
 import soldierModel from './assets/soldier/soldier.glb?url';
+
+// Each catalog division is a folder of its own (tools/blender/catalog_towers.py): <name>.glb, three atlas maps and an index.json of its towers.
+const divisionFiles = import.meta.glob<string>('./assets/towers/*/*.{glb,webp}', { eager: true, query: '?url', import: 'default' });
+const divisionIndexes = import.meta.glob<{ towers: Record<string, unknown> }>('./assets/towers/*/index.json', { eager: true, import: 'default' });
+const divisions: DivisionUrls[] = Object.entries(divisionIndexes).map(([path, index]) => {
+  const folder = path.slice(0, path.lastIndexOf('/'));
+  const name = folder.slice(folder.lastIndexOf('/') + 1);
+  const file = (leaf: string) => divisionFiles[`${folder}/${leaf}`];
+  return { model: file(`${name}.glb`), color: file('color.webp'), normal: file('normal.webp'), orm: file('orm.webp'), kinds: Object.keys(index.towers) };
+});
 
 const swarmFiles = import.meta.glob<string>(['./assets/swarm/*/model.glb', './assets/swarm/atlas-*.webp'], { eager: true, query: '?url', import: 'default' });
 
@@ -35,7 +45,7 @@ function showBootError(error: unknown): void {
 
 const art = Promise.all([
   loadSwarm(swarmFiles),
-  loadTowers({ model: towerModel, color: towerColor, normal: towerNormal, orm: towerOrm }),
+  loadTowers({ model: towerModel, color: towerColor, normal: towerNormal, orm: towerOrm }, divisions),
   loadBase({ model: baseModel, color: baseColor, normal: baseNormal, orm: baseOrm, glow: baseGlow }),
   loadSoldier({ model: soldierModel, color: soldierColor, normal: soldierNormal, orm: soldierOrm }),
 ]).then(([bugs, towers, base, soldier]) => ({ bugs, towers, base, soldier }));

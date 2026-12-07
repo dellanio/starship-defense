@@ -3,6 +3,7 @@ const svg = (body: string) => `<svg viewBox="0 0 32 32" aria-hidden="true" fill=
 export const ICONS = {
   pulse: svg('<path d="M6 28h20M11 28l2-8h6l2 8"/><path d="M8 11h11l3 3v6H8z"/><path d="M19 12h11M19 17h11"/><path d="M8 20v-3H4v7"/>'),
   cryo: svg('<path d="M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13"/><path d="M12 5l4 4 4-4M12 27l4-4 4 4M5 14l5-1-1-6M27 18l-5 1 1 6M9 25l1-6-5-1M23 7l-1 6 5 1"/>'),
+  flak: svg('<circle cx="16" cy="16" r="3.5" fill="currentColor"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6M7 7l4 4M25 25l-4-4M25 7l-4 4M7 25l4-4"/>'),
   arc: svg('<path d="M3 26L12 9l7 13 6-11"/><circle cx="27" cy="8" r="3.5" fill="currentColor"/><path d="M9 28h6M17 25h5"/>'),
   nova: svg('<path d="M6 27h20M9 27l3-9M23 27l-3-9"/><path d="M10 18L19 5l7 5-8 11z"/><path d="M22 3l6 4"/><circle cx="16" cy="19" r="2.5" fill="currentColor"/>'),
   rail: svg('<path d="M3 29l7-7M7 18L22 3l3 3-15 15zM14 25L29 10l-3-3-15 15z"/><path d="M24 2l6 6"/>'),

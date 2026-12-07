@@ -27,7 +27,7 @@ test('every kind has division, roles and art', () => {
 test('legacy muzzle values unchanged', () => {
   const height = { pulse: 0.58, cryo: 0.69, arc: 0.52, nova: 0.71, rail: 0.71 };
   const reach = { pulse: 0.79, cryo: 0.89, arc: 0.85, nova: 0.8, rail: 0.79 };
-  for (const kind of ['pulse', 'cryo', 'arc', 'nova', 'rail'] as TowerKind[]) {
+  for (const kind of ['pulse', 'cryo', 'arc', 'nova', 'rail'] as const) {
     expect(muzzleHeight(kind), `${kind} height`).toBe(height[kind]);
     expect(muzzleReach(kind), `${kind} reach`).toBe(reach[kind]);
     expect(TOWER_ART[kind], kind).toEqual({ muzzleHeight: height[kind], muzzleReach: reach[kind] });

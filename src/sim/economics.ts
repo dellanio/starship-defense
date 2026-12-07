@@ -92,8 +92,21 @@ export const extra = (a: Archetype, len: number): number => Math.min(a.pack - 1,
 
 type Formula = (level: TowerLevel, a: Archetype, mode: Mode) => number;
 
+/**
+ * Share of a Flak's rays that cross the trench. The advisor's tables use the bend value in both modes (0.3 straight, 0.45 bend, 0.6 U-bend,
+ * 0.75 siege crowd at a wall); the bots' surveys on real stages are what tell the difference.
+ */
+const FLAK_CROSSING = 0.45;
+
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   pulse: (L, a) => L.rate * hit(a, L.damage) * visibility(a, false, false),
+  flak: (L, a) => {
+    const shards = L.shards ?? 8;
+    const inDisc = Math.min(a.pack, 1 + (2 * L.range) / a.sigma);
+    const hits = Math.min(shards * FLAK_CROSSING, inDisc * Math.max(1, (shards * a.radius) / Math.PI));
+    const burn = L.dot ? Math.min(inDisc, hits) * L.dot : 0;
+    return (L.rate * hits * hit(a, L.damage) + burn) * visibility(a, false, true);
+  },
   cryo: (L, a) => L.rate * Math.min(a.pack, 1 + (2 * L.range) / a.sigma) * hit(a, L.damage) * visibility(a, false, true),
   nova: (L, a) => L.rate * (hit(a, L.damage) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage)) * visibility(a, false, true),
   rail: (L, a) => L.rate * (1 + extra(a, 1.0)) * hit(a, L.damage, 1) * visibility(a, false, false),

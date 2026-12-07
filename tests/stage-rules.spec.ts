@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
-import { CLEAR_BONUS, WAVE_BREAK, type Difficulty } from '../src/sim/config.ts';
+import { CLEAR_BONUS, TOWERS, WAVE_BREAK, type Difficulty } from '../src/sim/config.ts';
 import { creditsAvailable, income } from '../src/sim/economics.ts';
 import { SIEGE_BREAK } from '../src/sim/siege/config.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
@@ -87,5 +87,5 @@ test('ARSENAL_BY_PHASE is cumulative, adds at most 3 per phase, has all 20 by ph
   expect(previous.length).toBe(20);
   // Phases 1-3 are the campaign as shipped; kinds that do not exist yet are filtered out when read.
   for (const n of [1, 2, 3]) expect(arsenalFor(n), `phase ${n}`).toEqual(PHASES[n - 1].stage.arsenal);
-  expect(arsenalFor(10).every((k) => ['pulse', 'cryo', 'nova', 'rail'].includes(k)), 'only implemented kinds are offered').toBe(true);
+  expect(arsenalFor(10).every((k) => k in TOWERS), 'only implemented kinds are offered').toBe(true);
 });

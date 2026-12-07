@@ -49,8 +49,9 @@ test('the wave meter and the strike charge follow the battle', async ({ page }) 
     const fill = document.querySelector<HTMLElement>('[data-el="waveFill"]')!;
     return { wave: fill.getBoundingClientRect().width / fill.parentElement!.getBoundingClientRect().width, charge: Number(getComputedStyle(document.querySelector('#strike')!).getPropertyValue('--charge')) };
   });
+  // The meter slides to its width with a CSS transition: wait for it instead of catching it half way when the machine is busy.
+  await expect.poll(async () => (await meter()).wave).toBeCloseTo(7 / 15, 1);
   const playing = await meter();
-  expect(playing.wave).toBeCloseTo(7 / 15, 1);
   expect(playing.charge).toBeGreaterThanOrEqual(0);
   expect(playing.charge).toBeLessThanOrEqual(1);
   await page.evaluate(() => window.__THREE_GAME_TEST_HOOKS__!.setState('start'));

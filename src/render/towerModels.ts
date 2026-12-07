@@ -9,18 +9,29 @@ import type { SoldierArt } from './soldierModel.ts';
 
 export const SKINNED = ['pulse', 'cryo', 'arc', 'nova', 'rail'] as const;
 
+export interface TowerMaps { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }
+
 export interface TowerSkin {
   base: THREE.BufferGeometry;
   /** Turns toward the target. */
   head: THREE.BufferGeometry;
   /** Slides back on recoil; the coolant sprayer has none. */
   barrel: THREE.BufferGeometry | null;
+  /** The textures this turret is cut for. The five legacy turrets share `TowerArt.maps`; a catalog turret carries its division's atlas. */
+  maps?: TowerMaps;
 }
 
 export type TowerSkins = Partial<Record<TowerKind, TowerSkin>>;
 
-/** All turrets share one set of textures. */
-export interface TowerArt { skins: TowerSkins; maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture } }
+/** `maps` is the set the five legacy turrets share; catalog turrets that carry their own are in `skins[kind].maps`. */
+export interface TowerArt { skins: TowerSkins; maps: TowerMaps }
+
+/** Every distinct texture set of the turrets, the shared one first. */
+export function allMaps(art: TowerArt): TowerMaps[] {
+  const sets = new Set<TowerMaps>([art.maps]);
+  for (const skin of Object.values(art.skins)) if (skin?.maps) sets.add(skin.maps);
+  return [...sets];
+}
 
 export interface Art { bugs: BugSet; towers: TowerArt; base: BaseArt; soldier: SoldierArt }
 
@@ -53,8 +64,10 @@ export async function parseTowers(buffer: ArrayBuffer): Promise<TowerSkins> {
 }
 
 export interface TowerUrls { model: string; color: string; normal: string; orm: string }
+/** One catalog division's files, and the towers its model carries (the keys of its index.json). */
+export interface DivisionUrls extends TowerUrls { kinds: readonly string[] }
 
-export async function loadTowers(urls: TowerUrls): Promise<TowerArt> {
+async function loadSet(urls: TowerUrls, kinds: readonly string[] | null): Promise<{ skins: Record<string, TowerSkin>; maps: TowerMaps }> {
   const loader = new THREE.TextureLoader();
   // The boot screen reports any failure to load models, hence the shared wording.
   const texture = async (url: string, colour = false): Promise<THREE.Texture> => {
@@ -67,8 +80,16 @@ export async function loadTowers(urls: TowerUrls): Promise<TowerArt> {
   const model = async () => {
     const response = await fetch(urls.model);
     if (!response.ok) throw new Error(`Bug model set failed to load: turrets ${response.status}`);
-    return parseTowers(await response.arrayBuffer());
+    const buffer = await response.arrayBuffer();
+    return kinds ? parseSkins(buffer, kinds) : parseTowers(buffer);
   };
   const [skins, color, normal, orm] = await Promise.all([model(), texture(urls.color, true), texture(urls.normal), texture(urls.orm)]);
   return { skins, maps: { color, normal, orm } };
+}
+
+export async function loadTowers(urls: TowerUrls, divisions: readonly DivisionUrls[] = []): Promise<TowerArt> {
+  const [legacy, ...loaded] = await Promise.all([loadSet(urls, null), ...divisions.map((d) => loadSet(d, d.kinds))]);
+  const skins: Record<string, TowerSkin> = { ...legacy.skins };
+  for (const division of loaded) for (const [kind, skin] of Object.entries(division.skins)) skins[kind] = { ...skin, maps: division.maps };
+  return { skins, maps: legacy.maps };
 }

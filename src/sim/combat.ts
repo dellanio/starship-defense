@@ -64,6 +64,8 @@ export interface Tower {
   id: number; kind: TowerKind; level: number; col: number; row: number; x: number; z: number;
   cooldown: number; yaw: number; recoil: number; mode: TargetMode; amp: boolean;
   spent: number; kills: number; age: number;
+  /** Bursts fired so far by a tower whose rounds turn from one burst to the next (Flak). Absent until the first one. */
+  burst?: number;
 }
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
@@ -103,8 +105,11 @@ export interface Strike { x: number; z: number; time: number }
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 
+/** One hitscan ray of a burst: where it ended (at the first bug it crossed, or at the end of its range). */
+export interface Ray { x: number; z: number; hit: boolean }
+
 export type SimEvent =
-  | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number }
+  | { type: 'shoot'; tower: Tower; tx: number; ty: number; tz: number; rays?: readonly Ray[] }
   | { type: 'hit'; x: number; y: number; z: number; kind: TowerKind; shield: boolean }
   | { type: 'cryo'; tower: Tower; radius: number }
   | { type: 'blast'; x: number; z: number; radius: number }
@@ -410,7 +415,7 @@ export abstract class CombatSim {
       if (!target) continue;
       aim.x = target.x; aim.z = target.z;
       const gap = Math.hypot(target.x - t.x, target.z - t.z);
-      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' ? 'pulse' : t.kind];
+      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' || t.kind === 'flak' ? 'pulse' : t.kind];
       // Unguided rounds lead the target.
       if (t.kind === 'nova' || t.kind === 'rail') this.predict(target, duration, aim);
       if (t.kind !== 'cryo' && t.kind !== 'arc') {

@@ -234,6 +234,11 @@ export class AudioEngine {
           this.noise({ duration: 0.07, gain: 0.17, from: 3600 * jitter, to: 900, type: 'lowpass', attack: 0.002 });
           this.noise({ duration: 0.025, gain: 0.07, from: 4200, type: 'highpass', attack: 0.001 });
           this.tone({ type: 'triangle', from: 170 * jitter, to: 62, duration: 0.06, gain: 0.13, attack: 0.002 });
+        } else if (event.tower.kind === 'flak' && this.gate('flak', 0.12)) {
+          // A ring of shards leaving at once: a sharp crack with a short pop under it.
+          this.noise({ duration: 0.11, gain: 0.2, from: 5200 * jitter, to: 1400, type: 'lowpass', attack: 0.001 });
+          this.noise({ duration: 0.05, gain: 0.1, from: 900, to: 300, type: 'lowpass' });
+          this.tone({ type: 'triangle', from: 220 * jitter, to: 70, duration: 0.09, gain: 0.16, attack: 0.002 });
         } else if (event.tower.kind === 'arc' && this.gate('arc', 0.1)) {
           // Single heavy shot.
           if (this.sample('abrams', { gain: 0.5, rate: 1.3 * jitter, length: 0.5 })) return;
