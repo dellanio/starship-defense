@@ -38,6 +38,7 @@ interface Window {
     frameMs: { median: number; p95: number };
     renderer: { calls: number; triangles: number; geometries: number; textures: number };
     canvas: { clientWidth: number; clientHeight: number; width: number; height: number; dpr: number };
+    orders: { offer: string[] | null; cards: string[]; prototypes: string[] };
   };
   __THREE_GAME_TEST_HOOKS__?: {
     seed: (value: number) => void;
@@ -45,6 +46,9 @@ interface Window {
     /** Ends the run at once: a win with this share of the base left, or a defeat. */
     spawnBoss: (kind: 'leviathan' | 'ram', ready?: boolean, at?: 'start' | 'last') => void;
     jumpToWave: (n: number) => void;
+    wipeWave: () => void;
+    setOffer: (cards: { id: string; prototype?: string }[]) => void;
+    placeAndSelect: (kind: string) => void;
     /** Puts `count` bugs of a kind on the field now (the waves do not carry every kind yet). */
     spawnBugs: (kind: string, count?: number, hpScale?: number) => void;
     startLaneStage: (waypoints: [number, number][]) => void;

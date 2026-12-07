@@ -315,6 +315,11 @@ export abstract class CombatSim {
 
   canUse(kind: TowerKind): boolean { return this.arsenal.includes(kind) || this.prototypes.includes(kind); }
 
+  /** What may be built now: the stage's arsenal and any tower lent by Prototype Clearance (the dock lays these out). */
+  get buildable(): readonly TowerKind[] {
+    return this.prototypes.length ? [...this.arsenal, ...this.prototypes.filter((k) => !this.arsenal.includes(k))] : this.arsenal;
+  }
+
   /** True when the run already keeps as many towers of this kind as it may (`TowerSpec.limit`); selling one frees a slot. */
   atLimit(kind: TowerKind): boolean {
     const cap = TOWERS[kind].limit;

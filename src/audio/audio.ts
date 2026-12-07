@@ -375,6 +375,20 @@ export class AudioEngine {
       case 'waveClear':
         this.chime([69, 74, 77, 81], 0.09);
         break;
+      case 'offer':
+        // Field Orders coming in: a short teletype burst, eight keys typed over half a second.
+        for (let i = 0; i < 8; i++) {
+          this.noise({ duration: 0.025, gain: 0.09, from: 3200 + (i % 3) * 600, to: 1400, type: 'bandpass', q: 3, delay: i * 0.06 + (i % 2) * 0.012, attack: 0.001 });
+          this.tone({ type: 'square', from: 1800 + (i % 4) * 90, duration: 0.012, gain: 0.025, delay: i * 0.06, filter: 2600 });
+        }
+        this.tone({ type: 'triangle', from: midi(81), duration: 0.12, gain: 0.05, delay: 0.52 });
+        break;
+      case 'card':
+        // The order is stamped: a dull thud with the slap of the rubber.
+        this.tone({ from: 140, to: 52, duration: 0.18, gain: 0.32, attack: 0.002 });
+        this.noise({ duration: 0.09, gain: 0.18, from: 1800, to: 300, type: 'lowpass', attack: 0.001 });
+        this.noise({ duration: 0.04, gain: 0.08, from: 5200, type: 'highpass', attack: 0.001, delay: 0.01 });
+        break;
       case 'place':
         this.tone({ from: 190, to: 70, duration: 0.2, gain: 0.3 });
         this.noise({ duration: 0.3, gain: 0.1, from: 600, to: 3600, q: 2, attack: 0.08 });

@@ -13,7 +13,6 @@ import { TOWERS, type Division, type EnemyKind, type TargetMode, type TowerKind,
 import { activeOf, digitKind, dockOf, neighbour } from '../ui/arsenal.ts';
 import * as lane from '../sim/map.ts';
 import { RAM, type CombatSim, type Side, type SimEvent } from '../sim/combat.ts';
-import { WALL } from '../sim/siege/config.ts';
 import * as siegeMap from '../sim/siege/map.ts';
 import { SiegeSim } from '../sim/siege/siege.ts';
 import { Sim } from '../sim/sim.ts';
@@ -454,7 +453,7 @@ export class Game {
     if (!siege) return;
     if (!siege.placeRow(run)) this.audio.ui('deny');
     this.pendingRow = null;
-    if (siege.credits < WALL.cost) this.build = null;
+    if (siege.credits < siege.wallCost) this.build = null;
   }
 
   /** Selects a tower or, in the siege, a wall piece. */
@@ -561,12 +560,12 @@ export class Game {
 
   /** The division tab on show: the one chosen, or the first that has a tower. */
   private activeDivision(): Division {
-    return activeOf(dockOf(this.sim.arsenal), this.division);
+    return activeOf(dockOf(this.sim.buildable), this.division);
   }
 
   /** The tower the digit key picks in the build menu as it stands (the nth card on show). */
   private towerOnDigit(digit: number): TowerKind | undefined {
-    return digitKind(dockOf(this.sim.arsenal), this.sim.arsenal, this.activeDivision(), digit);
+    return digitKind(dockOf(this.sim.buildable), this.sim.buildable, this.activeDivision(), digit);
   }
 
   private chooseBuild(kind: BuildKind): void {
@@ -581,6 +580,13 @@ export class Game {
     if (this.build === kind) { this.build = null; return; }
     this.build = kind;
     this.audio.ui('select');
+  }
+
+/** Takes a Field Orders card from the offer on show; a build tool in hand is put down so the next tap does not build. */
+  private takeCard(index: number): void {
+    if (this.screen !== 'playing' || !this.sim.takeCard(index)) { this.audio.ui('deny'); return; }
+    this.build = null;
+    this.pendingTile = null;
   }
 
   private dispatch(action: UiAction): void {
@@ -610,6 +616,7 @@ export class Game {
       case 'settings': case 'help': this.audio.ui('click'); this.returnScreen = this.screen; this.setScreen(action.type); break;
       case 'back': this.audio.ui('click'); this.setScreen(this.returnScreen); break;
       case 'build': if (this.screen === 'playing') this.chooseBuild(action.kind); break;
+      case 'card': this.takeCard(action.index); break;
       case 'division': if (this.screen === 'playing' && action.div !== this.activeDivision()) { this.division = action.div; this.audio.ui('tick'); } break;
       case 'upgrade': if (this.selectedId !== null && !this.sim.upgrade(this.selectedId)) this.audio.ui('deny'); break;
       case 'sell':
@@ -723,6 +730,12 @@ export class Game {
     if (this.screen !== 'playing') return;
     // Let a focused button handle its own activation keys.
     if ((code === 'Space' || code === 'Enter') && event.target instanceof HTMLButtonElement) return;
+    // While Field Orders are on offer, 1-3 pick a card and nothing else reaches the build menu.
+    if (this.sim.offer) {
+      const pick = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+      if (pick) { event.preventDefault(); if (Number(pick[1]) <= this.sim.offer.length) this.takeCard(Number(pick[1]) - 1); }
+      return;
+    }
     const digit = /^(?:Digit|Numpad)([1-6])$/.exec(code);
     if (code === 'Digit7' || code === 'Numpad7') this.dispatch({ type: 'hire' });
     else if (digit) {
@@ -730,7 +743,7 @@ export class Game {
       const kind = digit[1] === '6' ? 'wall' : this.towerOnDigit(Number(digit[1]));
       if (kind) this.chooseBuild(kind);
     } else if (code === 'BracketLeft' || code === 'BracketRight') {
-      const dock = dockOf(this.sim.arsenal);
+      const dock = dockOf(this.sim.buildable);
       if (dock.tabbed) this.dispatch({ type: 'division', div: neighbour(dock, this.activeDivision(), code === 'BracketRight' ? 1 : -1) });
     }
     else if (code === 'KeyE') this.dispatch({ type: this.selectedId !== null || this.pickedId !== null ? 'repair' : 'repairAll' });
@@ -918,6 +931,7 @@ export class Game {
       freeCamera: this.freeCamera,
       look: this.view.lookId,
       campaign: this.campaign?.phase.n ?? 0,
+      orders: { offer: this.sim.offer?.map((c) => c.id) ?? null, cards: [...this.sim.cards], prototypes: [...this.sim.prototypes] },
       stageBuilds: this.view.stageBuilds,
       fieldPath: this.view.fieldPath,
       boss: this.view.bossInfo,
@@ -1073,6 +1087,22 @@ export class Game {
       },
       /** Starts wave n of the stage on show now, skipping the ones before it (development builds only). */
       jumpToWave: (n: number) => { this.sim.wave = n - 1; this.sim.callWave(); },
+      /** Strikes down every bug of the wave under way, on the field and still to come, so it clears at the next step (development builds only). */
+      wipeWave: () => {
+        (this.sim as unknown as { queue: unknown[] }).queue.length = 0;
+        for (const e of this.sim.enemies) if (e.alive) this.sim.damage(e, 1e9, null, true);
+      },
+      /** Puts these cards on offer in place of the drawn ones (development builds only): to show a card the seed did not draw. */
+      setOffer: (cards: { id: string; prototype?: string }[]) => { this.sim.offer = cards as typeof this.sim.offer; },
+      /** Buys a tower of this kind on the first free spot and selects it (development builds only). */
+      placeAndSelect: (kind: string) => {
+        this.sim.credits += TOWERS[kind as TowerKind].levels[0].cost;
+        for (let row = 0; row < 30; row++) for (let col = 0; col < 30; col++) {
+          if (!this.sim.canBuild(col, row)) continue;
+          const tower = this.sim.place(kind as TowerKind, col, row);
+          if (tower) { this.selectedId = tower.id; return; }
+        }
+      },
       finishRun: (won: boolean, integrity = 1) => {
         if (this.screen !== 'playing' || this.sim.over) return;
         this.sim.lives = Math.max(won ? 1 : 0, Math.round(this.sim.maxLives * integrity));

@@ -1,10 +1,12 @@
-import { DIFFICULTY, ENEMIES, STRIKE, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel } from '../sim/config.ts';
+import { DIFFICULTY, ENEMIES, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel } from '../sim/config.ts';
 import { DIVISION_NAME, DIVISION_SHORT, ROW, dockOf, shown } from './arsenal.ts';
 import type { CombatSim, Side, Tower } from '../sim/combat.ts';
 import { SOLDIER, WALL } from '../sim/siege/config.ts';
 import type { SiegeSim, Structure } from '../sim/siege/siege.ts';
 import { ICONS } from './icons.ts';
 import { towerIcon } from './towerIcons.ts';
+import { offerMarkup, ordersMarkup } from './cards.ts';
+import { stackMods } from '../sim/cards.ts';
 import { ACTS, PHASES, isOpen, type CampaignProgress, type Medal, type Phase } from '../game/campaign.ts';
 
 export type Screen = 'menu' | 'journey' | 'briefing' | 'closing' | 'playing' | 'paused' | 'settings' | 'help' | 'victory' | 'defeat';
@@ -31,6 +33,7 @@ export type UiAction =
   | { type: 'settings' } | { type: 'help' } | { type: 'back' }
   | { type: 'build'; kind: BuildKind } | { type: 'division'; div: Division } | { type: 'upgrade' } | { type: 'sell' } | { type: 'target' } | { type: 'deselect' }
   | { type: 'repair' } | { type: 'repairAll' } | { type: 'hire' }
+  | { type: 'card'; index: number }
   | { type: 'wave' } | { type: 'strike' } | { type: 'speed' } | { type: 'mute' } | { type: 'confirm' } | { type: 'cancel' }
   | { type: 'campaign' } | { type: 'phase'; n: number } | { type: 'deploy' } | { type: 'journey' } | { type: 'next' } | { type: 'continue' }
   | { type: 'alert'; x: number; z: number } | { type: 'follow' } | { type: 'freecam' } | { type: 'freeze' } | { type: 'recenter' }
@@ -86,6 +89,7 @@ const SHELL = `
 </header>
 <div id="boss" class="hud" hidden><label data-t="bossName">Queen</label><div class="boss-bar"><span data-el="boss"></span></div></div>
 <div id="banner" aria-live="assertive"></div>
+<div id="active-orders" class="hud" data-el="activeOrders" aria-label="Field orders in force" hidden></div>
 <div id="alerts" class="hud"></div>
 <button id="repair" class="hud" data-act="repairAll" hidden>${ICONS.repair}<span>Repair all</span><small data-t="repairAllCost"></small></button>
 <div id="hint" class="hud" aria-live="polite"></div>
@@ -136,6 +140,14 @@ const SHELL = `
     <button data-act="freecam"><i>${ICONS.close}</i><span>Exit</span></button>
   </div>
 </div>
+
+<section id="orders" role="dialog" aria-modal="true" aria-labelledby="ordersTitle" hidden>
+  <div class="terminal">
+    <header><small>Field Orders · Command uplink</small><h2 id="ordersTitle">Select one</h2></header>
+    <div class="offer" data-el="offer"></div>
+    <button class="confirm" data-act="takeCard" disabled hidden>${ICONS.check}<span>Confirm</span></button>
+  </div>
+</section>
 
 <section class="screen" data-screen="menu">
   <div class="menu-card">
@@ -243,6 +255,9 @@ export class Ui {
   private readonly cache = new Map<string, string>();
   private bannerTimer = 0;
   private resultShown: Screen | null = null;
+  /** Field Orders on touch: the card a tap has highlighted, waiting for Confirm. */
+  private orderPick: number | null = null;
+  private touchMode = false;
 
   constructor(root: HTMLElement, private readonly dispatch: (action: UiAction) => void) {
     this.root = root;
@@ -266,6 +281,13 @@ export class Ui {
       this.dispatch({ type: 'alert', x: Number(button.dataset.x), z: Number(button.dataset.z) });
     } else if (button.dataset.set) {
       this.dispatch({ type: 'setting', key: button.dataset.set as keyof Settings, value: button.dataset.value as Settings[keyof Settings] });
+    } else if (button.dataset.act === 'card') {
+      // A click takes the card; on touch a tap only highlights it, and Confirm takes it, so a stray tap never picks.
+      const index = Number(button.dataset.index);
+      if (this.touchMode) this.orderPick = index;
+      else this.dispatch({ type: 'card', index });
+    } else if (button.dataset.act === 'takeCard') {
+      if (this.orderPick !== null) this.dispatch({ type: 'card', index: this.orderPick });
     } else if (button.dataset.act === 'build') {
       this.dispatch({ type: 'build', kind: button.dataset.kind as TowerKind });
     } else if (button.dataset.act === 'division') {
@@ -488,7 +510,21 @@ export class Ui {
     const siege = siegeOf(sim);
     document.body.classList.toggle('siege', !!siege);
     this.text('lede', LEDE[s.menuMode]);
-    this.syncDock(sim.arsenal, s.division);
+    this.syncDock(sim.buildable, s.division);
+    this.touchMode = s.touch;
+    const offer = s.screen === 'playing' && !sim.over ? sim.offer : null;
+    this.el('#orders').hidden = !offer;
+    document.body.classList.toggle('ordering', !!offer);
+    if (!offer) this.orderPick = null;
+    else {
+      this.html('offer', offerMarkup(offer, this.orderPick, !s.touch));
+      const take = this.el<HTMLButtonElement>('#orders .confirm');
+      take.hidden = !s.touch;
+      take.disabled = this.orderPick === null;
+    }
+    this.els.get('activeOrders')!.hidden = sim.cards.length === 0;
+    this.html('activeOrders', ordersMarkup(sim.cards, sim.prototypes));
+    const wallCost = siege?.wallCost ?? WALL.cost;
     this.root.querySelectorAll<HTMLButtonElement>('.card').forEach((card) => {
       const kind = card.dataset.kind as BuildKind | 'soldier';
       // The soldier is hired on the spot: no tool to hold, no tile to pick.
@@ -496,13 +532,13 @@ export class Ui {
       if (kind === 'wall') card.hidden = !siege;
       else card.hidden = !sim.canUse(kind);
       card.classList.toggle('on', s.build === kind);
-      card.classList.toggle('poor', sim.credits < (kind === 'wall' ? WALL.cost : TOWERS[kind].levels[0].cost));
+      card.classList.toggle('poor', sim.credits < (kind === 'wall' ? wallCost : TOWERS[kind].levels[0].cost));
       // A kind the run may only keep so many of: once they all stand, the card shows Max and cannot be picked.
       const capped = kind !== 'wall' && sim.atLimit(kind);
       card.classList.toggle('capped', capped);
       card.disabled = capped;
       const price = card.querySelector('span');
-      if (price && kind !== 'wall') price.textContent = capped ? 'Max' : String(TOWERS[kind].levels[0].cost);
+      if (price) price.textContent = kind === 'wall' ? String(wallCost) : capped ? 'Max' : String(TOWERS[kind].levels[0].cost);
       card.setAttribute('aria-pressed', String(s.build === kind));
     });
 
@@ -524,7 +560,7 @@ export class Ui {
     strike.classList.toggle('on', s.striking);
     strike.classList.toggle('ready', !strike.disabled);
     this.text('strikeSub', cooling ? `${Math.ceil(sim.strikeCooldown)}s` : sim.phase !== 'running' ? 'Standby' : s.touch ? 'Ready' : 'Q');
-    strike.style.setProperty('--charge', String(Math.round((1 - sim.strikeCooldown / STRIKE.cooldown) * 100) / 100));
+    strike.style.setProperty('--charge', String(Math.round((1 - sim.strikeCooldown / sim.strikeRecharge) * 100) / 100));
 
     const inspector = this.el('#inspector');
     const tower = s.selected;
@@ -558,13 +594,13 @@ export class Ui {
     const confirm = this.el('#confirm');
     confirm.hidden = !(s.build && (s.pendingTile || s.pendingRow) && s.screen === 'playing');
     if (!confirm.hidden) {
-      let cost = s.build === 'wall' ? WALL.cost : TOWERS[s.build!].levels[0].cost;
+      let cost = s.build === 'wall' ? wallCost : TOWERS[s.build!].levels[0].cost;
       let label = `Deploy · ${cost}`;
       if (siege && s.pendingRow) {
         // Only what can really go up is counted.
-        const count = Math.min(Math.floor(sim.credits / WALL.cost), s.pendingRow.filter((t) => siege.canBuild(t.col, t.row)).length);
-        label = `Deploy ${count} · ${count * WALL.cost}`;
-        cost = count ? WALL.cost : Infinity;
+        const count = Math.min(Math.floor(sim.credits / wallCost), s.pendingRow.filter((t) => siege.canBuild(t.col, t.row)).length);
+        label = `Deploy ${count} · ${count * wallCost}`;
+        cost = count ? wallCost : Infinity;
       }
       this.text('confirmLabel', label);
       this.el<HTMLButtonElement>('#confirm .yes').disabled = sim.credits < cost;
@@ -635,8 +671,14 @@ export class Ui {
     // The Mortar is aimed by the player: the line under its name says how, until a reticle is set.
     const aimHint = tower.kind === 'mortar' && !tower.aim ? ` · ${touch ? 'hold the ground to aim' : 'click the ground to aim'}` : '';
     this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${pays ? `${tower.earned} credits paid` : `${tower.kills} kills`}${aimHint}`);
-    const row = (label: string, a: number, b: number | undefined, format = (v: number) => String(v)) =>
-      `<div><dt>${label}</dt><dd>${format(a)}${b !== undefined && b !== a ? `<em>→ ${format(b)}</em>` : ''}</dd></div>`;
+    // Field Orders in force mark the rows they lift (the numbers shown already carry them).
+    const boost = sim.cards.length ? stackMods(sim.cards, tower.kind) : {};
+    const lifted: Record<string, boolean> = {
+      Damage: !!boost.damage || (!!boost.damageWhileIntact && sim.lives >= sim.maxLives), Range: !!boost.range, Rate: !!boost.rate,
+      Blast: !!boost.splash, Chain: !!boost.chain, Slow: !!boost.slow,
+    };
+    const row = (label: string, a: number, b: number | undefined, format = (v: number) => String(Math.round(v * 10) / 10)) =>
+      `<div><dt>${label}</dt><dd>${lifted[label] ? '<i class="order-up" title="Field Orders">▲</i>' : ''}${format(a)}${b !== undefined && b !== a ? `<em>→ ${format(b)}</em>` : ''}</dd></div>`;
     // An income tower never fires: its card is the sum it pays when a wave is cleared, not a gun.
     let stats = pays
       ? row('Income', now.income!, next?.income, (v) => `+${v}/wave`)
