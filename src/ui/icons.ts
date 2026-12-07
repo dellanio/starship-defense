@@ -12,6 +12,8 @@ export const ICONS = {
   // A six-barrel gatling on its cradle.
   // A fighter-bomber seen from above: fuselage, swept wings, tailplane, and a bomb falling from under it.
   drone: svg('<path d="M16 4v18"/><path d="M5 15l11-4 11 4"/><path d="M11 22h10"/><circle cx="16" cy="27" r="1.8" fill="currentColor"/>'),
+  // A flask on a gear: the rig that boosts its neighbours and throws acid.
+  overclock: svg('<circle cx="16" cy="21" r="7"/><path d="M16 11v3M16 28v3M6 21H9M23 21h3M9 14l2 2M23 14l-2 2"/><path d="M13 3h6M14 3v6l-2 4h8l-2-4V3"/>'),
   // A radar dish on a mast with two sweep arcs.
   radar: svg('<path d="M16 28v-9"/><path d="M10 28h12"/><path d="M8 12a9 9 0 0 0 14 7z"/><path d="M15 15l5-5"/><path d="M22 5a7 7 0 0 1 5 5M21 1.5a11 11 0 0 1 9 9"/>'),
   vulcan: svg('<path d="M4 12h18M4 15h18M4 18h18"/><rect x="21" y="10" width="6" height="10" rx="1"/><path d="M23 20v5h-6l-3 3h12"/>'),

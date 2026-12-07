@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'optical' | 'tesla' | 'extractor' | 'radar';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -45,9 +45,14 @@ export interface TowerLevel {
   auraRange?: number;
   /** Aura (Radar): thermal vision, the towers in it target camouflaged and buried bugs in their own range as a detector does. */
   thermal?: boolean;
-  /** Aura (Radar): rate added to the ballistic towers in it (a fraction) and the share of armor their shots ignore. */
+  /** Aura: rate added to the towers it lifts (a fraction), the share of armor their shots ignore, and damage added a projectile, shard or tick. */
   auraRate?: number;
   auraPierce?: number;
+  auraDamage?: number;
+  /** Aura: only towers of this card group take the rate and pierce part (the Radar's level 3: the ballistic towers). Absent: every fighting tower. */
+  auraKit?: Kit;
+  /** Aura: most towers it lifts, the strongest first (Overclock). Absent: every fighting tower in reach. */
+  auraMax?: number;
   /** Seconds a bug is stunned. */
   stun?: number;
   /** The stun comes with every this-many-th discharge (missing: with none). */
@@ -103,7 +108,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'optical', 'tesla', 'extractor', 'radar'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'optical', 'tesla', 'overclock', 'extractor', 'radar'];
 
 /** Towers the player points with a reticle (`CombatSim.setAim`) instead of a target mode: the Mortar's shells, the Drone's circle. */
 export const AIMED: readonly TowerKind[] = ['mortar', 'drone'];
@@ -137,6 +142,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   // Stand-in: until the Kit 2 model pass the Tesla wears Ricochet's skin (render/towerModels.ts STAND_IN_TOWER), so these are Ricochet's numbers.
   tesla: { muzzleHeight: 0.52, muzzleReach: 0.85 },
   // support/index.json: 0.602 and 0.195 times TOWER_SCALE. It never fires; the numbers are the widest slice of its drill column, where the income sparks leave.
+  // Stand-in: until the Kit 2 model pass the Overclock wears the Polymer's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Polymer's numbers.
+  overclock: { muzzleHeight: 0.817, muzzleReach: 0.827 },
   extractor: { muzzleHeight: 0.722, muzzleReach: 0.234 },
   // Stand-in: until the Kit 2 model pass the Radar wears the Flak's skin (render/towerModels.ts STAND_IN_TOWER), its head turning as a sweep; it never fires.
   radar: { muzzleHeight: 0.643, muzzleReach: 0.571 },
@@ -267,6 +274,16 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 320, damage: 70, range: 3.2, rate: 1.1, chain: 10, armorPierce: 0.5, stun: 1.0, stunEvery: 4, stunRadius: 1.5 },
     ],
   },
+  overclock: {
+    // Catalog #16. A support tower that fights: an acid flask lobbed `range` tiles (`splash` blast, `corrode` armor eaten for `dotTime` s) and an aura on up to
+    // `auraMax` towers within `aura` tiles, the strongest first: `auraRate` more rate and `auraDamage` more damage (the Cryo and the Polymer the rate only).
+    name: 'Overclock', role: 'Lifts the rate and damage of the three strongest towers beside it; throws acid that eats armor', color: 0xb6c84a, div: 3, roles: ['support'], kit: ['chemical'],
+    levels: [
+      { cost: 150, damage: 10, range: 3, rate: 0.5, splash: 0.8, corrode: 2, dotTime: 3, aura: 2, auraMax: 3, auraRate: 0.2, auraDamage: 1 },
+      { cost: 130, damage: 16, range: 3, rate: 0.55, splash: 0.9, corrode: 3, dotTime: 3, aura: 2, auraMax: 3, auraRate: 0.25, auraDamage: 2 },
+      { cost: 230, damage: 24, range: 3, rate: 0.6, splash: 1.0, corrode: 3, dotTime: 3, aura: 2, auraMax: 3, auraRate: 0.3, auraDamage: 3 },
+    ],
+  },
   extractor: {
     // Never fires, so damage, range and rate are zero: it pays `income` credits when a wave is cleared (a flat sum, no compounding), two at most.
     name: 'Extractor', role: 'Pays credits every time a wave is cleared', color: 0xd9953a, div: 4, roles: ['economy'], limit: 2,
@@ -283,7 +300,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     levels: [
       { cost: 200, damage: 0, range: 3.0, rate: 0, aura: 3.0, auraRange: 0.15 },
       { cost: 180, damage: 0, range: 3.2, rate: 0, aura: 3.2, auraRange: 0.15, thermal: true },
-      { cost: 300, damage: 0, range: 3.5, rate: 0, aura: 3.5, auraRange: 0.2, thermal: true, auraRate: 0.15, auraPierce: 0.25 },
+      { cost: 300, damage: 0, range: 3.5, rate: 0, aura: 3.5, auraRange: 0.2, thermal: true, auraRate: 0.15, auraPierce: 0.25, auraKit: 'ballistic' },
     ],
   },
 };

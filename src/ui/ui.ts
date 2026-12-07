@@ -725,6 +725,13 @@ export class Ui {
       stats += `<div><dt>Spin</dt><dd>${Math.round((tower.spin ?? 0.25) * 100)}%</dd></div>`;
       if (now.armorPierce || next?.armorPierce) stats += row('Pierce', now.armorPierce ?? 0, next?.armorPierce, (v) => (v ? `${Math.round(v * 100)}%` : 'none'));
     }
+    if (now.auraMax) {
+      // A support tower that also fights (the Overclock): the rate and damage it gives its strongest neighbours, its reach in tiles and how many it lifts.
+      stats += row('Boost', now.auraRate ?? 0, next?.auraRate, pct) + row('Bonus', now.auraDamage ?? 0, next?.auraDamage, (v) => `+${v}`)
+        + row('Aura', now.aura ?? 0, next?.aura, (v) => v.toFixed(1)) + row('Lifts', now.auraMax, next?.auraMax);
+    }
+    // Acid (the Polymer's goo, the Overclock's flask): the armor it eats off the bugs it coats, while the coat lasts.
+    if (now.corrode || next?.corrode) stats += row('Acid', now.corrode ?? 0, next?.corrode, (v) => (v ? `-${v}` : 'none'));
     if (now.reveal || next?.reveal) stats += row('Mark', now.reveal ?? 0, next?.reveal, (v) => (v ? `${v} s` : 'none'));
     const standing = siegeOf(sim)?.structureAt(tower.col, tower.row);
     if (standing) stats += `<div><dt>Health</dt><dd>${Math.ceil(standing.hp)} / ${standing.maxHp}</dd></div>`;

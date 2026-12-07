@@ -109,15 +109,17 @@ function withTowerLevels(kind: TowerKind, edit: (levels: (typeof TOWERS)[TowerKi
     body();
   } finally {
     // Keys the edit added are taken out again, not just the old values put back.
-    levels.forEach((l, i) => { for (const key of Object.keys(l)) if (!(key in saved[i])) delete (l as Record<string, unknown>)[key]; Object.assign(l, saved[i]); });
+    levels.forEach((l, i) => { for (const key of Object.keys(l)) if (!(key in saved[i])) delete (l as unknown as Record<string, unknown>)[key]; Object.assign(l, saved[i]); });
   }
 }
 /**
  * R2i (notes A, synergy cap): a support tower and the towers it lifts, all at level 3, must not be worth more per credit than 1.5 times the best single
- * tower of the catalog on that archetype. The lifted set is `max` towers of one kind (a cluster of 4 when the aura has no cap, as the Radar's), each with the
- * aura's level 3 gift (rate and armor ignored; range does not change the saturated value); the support tower's price is in the bill.
+ * tower of the catalog on that archetype. The lifted set is `auraMax` towers of one kind (a cluster of 4 when the aura has no cap, as the Radar's), each with
+ * the aura's level 3 gift: rate and armor ignored (only for the `auraKit` card group when it names one), damage added (not for the Cryo and the Polymer);
+ * range does not change the saturated value. The support tower's price is in the bill, and so is its own fire (the Overclock's flask).
  */
 const CLUSTER = 4;
+const RATE_ONLY: TowerKind[] = ['cryo', 'polymer'];
 function r2iViolations(): string[] {
   const out: string[] = [];
   const fighting = CATALOG_ORDER.filter((k) => !NO_DPS.includes(k) && !TOWERS[k].roles.some((r) => r === 'support' || r === 'economy'));
@@ -126,10 +128,15 @@ function r2iViolations(): string[] {
     for (const a of [...MAIN, 'boss' as ArchetypeId]) {
       const best = Math.max(...fighting.flatMap((k) => LEVELS.map((l) => E(k, l, a))));
       for (const k of fighting) {
-        const lifted = !gift.auraRate && !gift.auraPierce ? false : (TOWERS[k].kit ?? []).includes('ballistic');
+        const size = gift.auraMax ?? CLUSTER;
+        const rated = (!!gift.auraRate || !!gift.auraPierce) && (!gift.auraKit || (TOWERS[k].kit ?? []).includes(gift.auraKit));
+        const dmg = RATE_ONLY.includes(k) ? 0 : gift.auraDamage ?? 0;
         let one = SLOT(k, 2, a);
-        if (lifted) withTowerLevels(k, (levels) => { levels[2].rate *= 1 + (gift.auraRate ?? 0); levels[2].armorPierce = Math.max(levels[2].armorPierce ?? 0, gift.auraPierce ?? 0); }, () => { one = SLOT(k, 2, a); });
-        const value = (CLUSTER * one) / (CLUSTER * cumulativeCost(k, 2) + cumulativeCost(sup, 2));
+        if (rated || dmg) withTowerLevels(k, (levels) => {
+          if (rated) { levels[2].rate *= 1 + (gift.auraRate ?? 0); levels[2].armorPierce = Math.max(levels[2].armorPierce ?? 0, gift.auraPierce ?? 0); }
+          levels[2].damage += dmg;
+        }, () => { one = SLOT(k, 2, a); });
+        const value = (size * one + SLOT(sup, 2, a)) / (size * cumulativeCost(k, 2) + cumulativeCost(sup, 2));
         if (value > 1.5 * best) out.push(`R2i ${sup} x ${k} on ${a}: ${value.toFixed(2)} > 1.5 x ${best.toFixed(2)}`);
       }
     }

@@ -244,6 +244,10 @@ export class AudioEngine {
           this.tone({ type: 'sine', from: 120 * jitter, to: 55, duration: 0.1, gain: 0.2, attack: 0.002 });
           this.tone({ type: 'sawtooth', from: 520 * jitter, to: 1500, duration: 0.22, gain: 0.07, filter: 2400, attack: 0.01 });
           this.noise({ duration: 0.06, gain: 0.1, from: 3800, to: 900, type: 'lowpass', attack: 0.001 });
+        } else if (event.tower.kind === 'overclock' && this.gate('overclock', 0.2)) {
+          // A flask leaving the arm: a short whoosh and the slosh of liquid.
+          this.noise({ duration: 0.16, gain: 0.09, from: 900 * jitter, to: 2400, type: 'bandpass', attack: 0.01 });
+          this.tone({ type: 'sine', from: 240 * jitter, to: 160, duration: 0.1, gain: 0.1, attack: 0.004 });
         } else if (event.tower.kind === 'polymer' && this.gate('polymer', 0.2)) {
           // A wet thump: the glob leaving the mouth, and a low gurgle behind it.
           this.tone({ type: 'sine', from: 190 * jitter, to: 70, duration: 0.14, gain: 0.2, attack: 0.004 });
@@ -333,6 +337,13 @@ export class AudioEngine {
         if (this.gate('hit', 0.05)) this.noise({ duration: 0.05, gain: event.shield ? 0.07 : 0.06, from: event.shield ? 6200 : 1300, q: event.shield ? 4 : 1.2 });
         break;
       case 'blast':
+        if (event.acid) {
+          // Glass breaking and acid hissing on the ground, no boom.
+          if (!this.gate('acid', 0.12)) return;
+          this.noise({ duration: 0.08, gain: 0.12, from: 5200 * jitter, to: 3000, type: 'highpass', attack: 0.001 });
+          this.noise({ duration: 0.7, gain: 0.07, from: 4200, to: 2200, type: 'highpass', attack: 0.05 });
+          return;
+        }
         if (!this.gate('blast', 0.09)) return;
         if (this.sample('blast', { gain: 0.6, rate: 1.25 * jitter, length: 0.9 })) return;
         this.noise({ duration: 0.55, gain: 0.32, from: 1500 * jitter, to: 110, type: 'lowpass' });

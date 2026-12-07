@@ -136,6 +136,9 @@ const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   extractor: () => 0,
   // The Radar deals no damage either: it is judged by the detection it gives (rule R2h's listed metric) and by its synergy row (R2i).
   radar: () => 0,
+  // The Overclock's own flask only (its aura is valued with the support rules, R2i): a blast on the bug and the pack round it, the Howitzer's falloff.
+  // The acid's corrosion is left out, as the advisor's table does.
+  overclock: (L, a) => L.rate * (hit(a, L.damage) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage)) * visibility(a, false, true),
   pulse: (L, a) => L.rate * hit(a, L.damage) * visibility(a, false, false),
   flak: (L, a) => {
     const shards = L.shards ?? 8;

@@ -91,7 +91,7 @@ export interface Aircraft { x: number; y: number; z: number; yaw: number; phase:
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
 export interface Projectile {
-  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc' | 'mortar' | 'drone'; x: number; y: number; z: number;
+  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc' | 'mortar' | 'drone' | 'overclock'; x: number; y: number; z: number;
   sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
   target: number; t: number; duration: number; damage: number; splash: number; owner: number; level: number;
   /** Bugs a ricochet or piercing slug has already struck. */
@@ -149,7 +149,7 @@ export type SimEvent =
   | { type: 'cryo'; tower: Tower; radius: number }
   /** A Tesla discharge: every bug it struck in order (the first, then each hop), and the EMP ring when this one carried it (radius 0 when it did not). */
   | { type: 'chain'; tower: Tower; points: readonly { x: number; y: number; z: number }[]; emp: boolean; radius: number }
-  | { type: 'blast'; x: number; z: number; radius: number }
+  | { type: 'blast'; x: number; z: number; radius: number; acid?: boolean }
   | { type: 'kill'; kind: EnemyKind; x: number; y: number; z: number; reward: number }
   | { type: 'shieldBreak'; x: number; y: number; z: number }
   | { type: 'spawn'; kind: EnemyKind; x: number; z: number }
@@ -736,7 +736,7 @@ export abstract class CombatSim {
       const k = Math.min(1, p.t);
       p.x = p.sx + (p.tx - p.sx) * k;
       p.z = p.sz + (p.tz - p.sz) * k;
-      p.y = p.sy + (p.ty - p.sy) * k + (p.kind === 'nova' ? Math.sin(k * Math.PI) * 2.2 : p.kind === 'mortar' ? Math.sin(k * Math.PI) * 3.4 : p.kind === 'polymer' ? Math.sin(k * Math.PI) * 0.35 : 0);
+      p.y = p.sy + (p.ty - p.sy) * k + (p.kind === 'nova' ? Math.sin(k * Math.PI) * 2.2 : p.kind === 'mortar' ? Math.sin(k * Math.PI) * 3.4 : p.kind === 'polymer' ? Math.sin(k * Math.PI) * 0.35 : p.kind === 'overclock' ? Math.sin(k * Math.PI) * 1.2 : 0);
       const owner = this.towers.find((t) => t.id === p.owner) ?? null;
       if (p.kind === 'rail') {
         this.pierce(p, before, k, owner);

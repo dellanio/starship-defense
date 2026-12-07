@@ -78,10 +78,12 @@ const ROUNDS: Record<RoundKind, RoundStyle> = {
   mortar: { body: () => slug(0.3, 0.085, 8), metal: 0x6b5a3c, ember: 0x2a1406, tracer: 0, length: 0, width: 0, capacity: 30 },
   // The Drone's bombs and missiles: a slim olive body with a short exhaust streak (the missile's motor; on a falling bomb it reads as its fall).
   drone: { body: () => slug(0.2, 0.045, 8), metal: 0x5f6a3c, ember: 0x2a1406, tracer: 0xffb060, length: 0.45, width: 0.05, capacity: 40 },
+  // The Overclock's acid flask: a squat glass canister, sickly yellow-green, tumbling in a short lob, no tracer.
+  overclock: { body: () => new THREE.CylinderGeometry(0.07, 0.07, 0.17, 10), metal: 0xb6c84a, ember: 0x3c4a10, tracer: 0, length: 0, width: 0, capacity: 24 },
 };
 
 /** How high a lobbed round arcs (the sim's own numbers), so the shell noses over along the same parabola. */
-const LOB: Partial<Record<RoundKind, number>> = { nova: 2.2, mortar: 3.4 };
+const LOB: Partial<Record<RoundKind, number>> = { nova: 2.2, mortar: 3.4, overclock: 1.2 };
 
 export class Rounds {
   readonly group = new THREE.Group();
@@ -94,7 +96,7 @@ export class Rounds {
   private readonly s = new THREE.Vector3();
   private readonly forward = new THREE.Vector3(0, 0, 1);
   private readonly up = new THREE.Vector3(0, 1, 0);
-  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0, disc: 0, mortar: 0, drone: 0 };
+  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0, disc: 0, mortar: 0, drone: 0, overclock: 0 };
 
   constructor() {
     for (const [kind, style] of Object.entries(ROUNDS) as [RoundKind, RoundStyle][]) {
@@ -110,7 +112,7 @@ export class Rounds {
   }
 
   update(projectiles: readonly Projectile[], time: number): void {
-    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = this.counts.disc = this.counts.mortar = this.counts.drone = 0;
+    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = this.counts.disc = this.counts.mortar = this.counts.drone = this.counts.overclock = 0;
     for (const p of projectiles) {
       const style = ROUNDS[p.kind];
       const index = this.counts[p.kind];
