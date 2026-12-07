@@ -29,6 +29,8 @@ async function toOffer(page: Page, stage: 'mine' | 'grove' = 'mine', wave = 2): 
     h.wipeWave();
   }, [stage, wave] as const);
   await expect(page.locator('#orders')).toBeVisible();
+  // Picks are refused for the first 0.4 s of the offer, so a key or click meant for the build menu cannot take a card unread.
+  await page.waitForTimeout(450);
 }
 
 const take = async (page: Page, index: number, touch: boolean) => {
@@ -103,6 +105,7 @@ test('pause and resume keep the same offer; restart clears the orders', async ({
   if (isMobile) await resume.tap(); else await resume.click();
   await expect(page.locator('#orders')).toBeVisible();
   expect((await diag(page)).orders.offer).toEqual(offer);
+  await page.waitForTimeout(450); // the grace counts again from the resume
   await take(page, 0, isMobile);
   await expect(page.locator('#active-orders .chip')).toHaveCount(1);
   await page.evaluate(() => window.__THREE_GAME_TEST_HOOKS__!.startStage('mine'));
@@ -151,4 +154,36 @@ test('a Prototype card shows its tower picture and that tower joins the dock aft
   // Six towers now: the dock groups them into division tabs, and the Piercer is a heavy gun.
   await page.locator('#dock .tab', { hasText: /Heavy|HVY/ }).first().evaluate((b) => (b as HTMLButtonElement).click());
   await expect(page.locator('#dock .card[data-kind="rail"]')).toBeVisible();
+});
+
+test('a key pressed as the offer opens, or held down, takes nothing', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'keys are a desktop input');
+  await boot(page);
+  await page.evaluate(() => { const h = window.__THREE_GAME_TEST_HOOKS__!; h.startStage('mine'); h.jumpToWave(2); });
+  // A fresh stage takes keys only once it has settled; let it settle, so only the offer's own grace is under test.
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__THREE_GAME_TEST_HOOKS__!.wipeWave());
+  await page.waitForFunction(() => !!(window.__THREE_GAME_DIAGNOSTICS__ as unknown as Diag).orders.offer);
+  // Dispatched in the page, so the key lands in the same breath the offer opens.
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', key: '2', bubbles: true })));
+  await page.waitForTimeout(600); // long enough for the diagnostics to catch up; an ignored key stays ignored
+  expect((await diag(page)).orders.cards, 'a key in the first moment of the offer').toEqual([]);
+  await page.waitForTimeout(450);
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', key: '2', repeat: true, bubbles: true })));
+  await page.waitForTimeout(600);
+  expect((await diag(page)).orders.cards, 'a held key').toEqual([]);
+  await page.keyboard.press('Digit2');
+  await expect.poll(async () => (await diag(page)).orders.cards.length).toBe(1);
+});
+
+test('an active order shows its effect on hover or tap', async ({ page, isMobile }) => {
+  await boot(page);
+  await toOffer(page);
+  await page.evaluate(() => window.__THREE_GAME_TEST_HOOKS__!.setOffer([{ id: 'targeting-uplink' }, { id: 'supply-drop' }, { id: 'rapid-feed' }]));
+  await expect(page.locator('#orders .order').first()).toHaveAttribute('data-card', 'targeting-uplink');
+  await take(page, 0, isMobile);
+  const chip = page.locator('#active-orders .chip').first();
+  if (isMobile) await chip.tap(); else await chip.hover();
+  await expect.poll(() => chip.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('Every tower reaches 10% farther');
+  await expect.poll(() => chip.evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('1');
 });

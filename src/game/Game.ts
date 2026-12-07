@@ -33,6 +33,9 @@ const MODES: TargetMode[] = ['first', 'strong', 'close'];
 type Tile = { col: number; row: number };
 const SIDE_NAMES: Record<Side, string> = { N: 'north', E: 'east', S: 'south', W: 'west' };
 
+/** How long the Field Orders screen refuses picks after it appears, in ms (its fade-in is 0.35 s). */
+const OFFER_GRACE_MS = 400;
+
 export class Game {
   private readonly save = loadSave();
   private readonly view: View;
@@ -70,6 +73,8 @@ export class Game {
   private accumulator = 0;
   private seed = 1;
   private frame = 0;
+  /** When the Field Orders screen last appeared (performance.now ms); Infinity while it is not on show. */
+  private offerShownAt = Infinity;
   private resultDelay = 0;
   private frozen = false;
   private freeCamera = false;
@@ -584,6 +589,8 @@ export class Game {
 
 /** Takes a Field Orders card from the offer on show; a build tool in hand is put down so the next tap does not build. */
   private takeCard(index: number): void {
+    // The first moment of the offer takes nothing: a key or click meant for the build menu must not take a card unread.
+    if (performance.now() - this.offerShownAt < OFFER_GRACE_MS) return;
     if (this.screen !== 'playing' || !this.sim.takeCard(index)) { this.audio.ui('deny'); return; }
     this.build = null;
     this.pendingTile = null;
@@ -733,7 +740,7 @@ export class Game {
     // While Field Orders are on offer, 1-3 pick a card and nothing else reaches the build menu.
     if (this.sim.offer) {
       const pick = /^(?:Digit|Numpad)([1-9])$/.exec(code);
-      if (pick) { event.preventDefault(); if (Number(pick[1]) <= this.sim.offer.length) this.takeCard(Number(pick[1]) - 1); }
+      if (pick) { event.preventDefault(); if (!event.repeat && Number(pick[1]) <= this.sim.offer.length) this.takeCard(Number(pick[1]) - 1); }
       return;
     }
     const digit = /^(?:Digit|Numpad)([1-6])$/.exec(code);
@@ -882,6 +889,9 @@ export class Game {
 
   private render(): void {
     const playing = this.screen === 'playing';
+    // The offer's grace counts from each time the offer screen appears (again after a pause).
+    if (!(playing && this.sim.offer && !this.sim.over)) this.offerShownAt = Infinity;
+    else if (this.offerShownAt === Infinity) this.offerShownAt = performance.now();
     const run = this.row ?? this.pendingRow;
     // While a run is drawn or pending, the single-tile cursor stays out of the way.
     const tile = run ? null : this.pendingTile ?? this.hoverTile;

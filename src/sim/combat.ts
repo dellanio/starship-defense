@@ -234,6 +234,8 @@ export abstract class CombatSim {
     if (def.economy?.credits) this.credits += def.economy.credits;
     if (card.prototype) this.prototypes.push(card.prototype);
     this.applyBase(def.base);
+    // A Strike card shortens the recharge already running too, so the wait is never longer than the new recharge.
+    this.strikeCooldown = Math.min(this.strikeCooldown, this.strikeRecharge);
     this.events.push({ type: 'card', card });
     return true;
   }

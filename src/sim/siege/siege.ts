@@ -544,9 +544,12 @@ export class SiegeSim extends CombatSim {
       for (const t of this.towers) t.age += dt;
       return;
     }
-    this.time += dt;
     this.waveTime += dt;
-    this.strikeCooldown = Math.max(0, this.strikeCooldown - dt);
+    // While Field Orders wait, nothing moves: the Strike does not recharge and the combat clock stands.
+    if (!this.offer) {
+      this.time += dt;
+      this.strikeCooldown = Math.max(0, this.strikeCooldown - dt);
+    }
     this.baseTimer += dt;
     this.fieldAge += dt;
     // Wounded structures get cheaper to break, so routes are weighed again twice a second.

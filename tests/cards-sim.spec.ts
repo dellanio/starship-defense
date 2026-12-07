@@ -273,3 +273,24 @@ function freeTile(sim: CombatSim): [number, number] {
   for (let row = 0; row < 30; row++) for (let col = 0; col < 30; col++) if (sim.canBuild(col, row)) return [col, row];
   throw new Error('no free tile');
 }
+
+test('the Strike does not recharge while an offer waits (nothing moves until a card is taken)', () => {
+  for (const sim of [lane(), siege()]) {
+    toOffer(sim);
+    expect(sim.offer).not.toBeNull();
+    sim.strikeCooldown = 20;
+    const time = sim.time;
+    for (let i = 0; i < 50; i++) sim.step(0.1);
+    expect(sim.strikeCooldown).toBe(20);
+    expect(sim.time).toBe(time);
+  }
+});
+
+test('a Strike card taken mid-recharge leaves no more cooldown than the new recharge', () => {
+  const sim = lane();
+  toOffer(sim);
+  sim.strikeCooldown = STRIKE.cooldown;
+  sim.offer![0] = { id: 'orbital-priority' };
+  expect(sim.takeCard(0)).toBe(true);
+  expect(sim.strikeCooldown).toBeLessThanOrEqual(sim.strikeRecharge);
+});

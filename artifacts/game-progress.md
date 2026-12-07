@@ -172,3 +172,12 @@ the Disc is renamed "Disc" so every catalog name fits its plate (tests/dock-name
 Open for the director's playtest: the Flak is nearly idle in the siege (3 kills per tower against 41 for the Nova; ruling and fix options in the ledger);
 placeholder story and canyon/salt looks for phases 4 and 5; Disc and Extractor albedo contrast; bosses (Matriarch, Reaper) are out of the program.
 Next: Kit 2 (Burrower, Optical, Mortar, Tesla, Vulcan, Incinerator, Drone, Radar, Overclock, Stalker; phases 6-8), then Kit 3 and Part C.
+
+## 2026-12-07 - Field Orders (cards), gate C7 (plan docs/superpowers/plans/2026-12-07-cartas.md, spec docs/superpowers/specs/2026-12-07-cartas-design.md)
+Done: a deck of 20 cards in four rarities and five families; phases 4 and 5 offer three cards after two marked waves each, and the pick lasts that phase only.
+Prototype Clearance lends a tower from the next phase. The sim, economics and bots apply the cards; rule R2k caps any pair at x1.5. The offer screen works on
+desktop with keys 1-3 or a click, and on touch with a tap then Confirm. Active orders sit in the HUD with a hover/tap plate, and the inspector marks
+boosted numbers. The final review's three Important findings were fixed, plus the negative Strike ring. Win rates with cards: P4 cadet 90 / commander
+expert 100, casual 70 / ace expert 80, casual 0; P5 100 / 100, 55 / 80, 5. Full suite 727 passed (Vulcan's 12 RED are the K2.5 test-first file).
+Open: C6 card art (Codex, 24 images, waits for the user's yes; emblems and tower pictures stand in); deferred minors in the cards ledger.
+Next: C6 after the yes; then the tower program resumes at K2.5 Vulcan.

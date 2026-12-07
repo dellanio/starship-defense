@@ -107,9 +107,12 @@ export class Sim extends CombatSim {
       for (const t of this.towers) t.age += dt;
       return;
     }
-    this.time += dt;
     this.waveTime += dt;
-    this.strikeCooldown = Math.max(0, this.strikeCooldown - dt);
+    // While Field Orders wait, nothing moves: the Strike does not recharge and the combat clock stands.
+    if (!this.offer) {
+      this.time += dt;
+      this.strikeCooldown = Math.max(0, this.strikeCooldown - dt);
+    }
 
     while (this.queue.length && this.queue[0].time <= this.waveTime) {
       const s = this.queue.shift()!;

@@ -34,6 +34,6 @@ export function ordersMarkup(cards: readonly CardId[], prototypes: readonly stri
   return cards.map((id) => {
     const def = CARDS[id];
     const text = id === 'prototype-clearance' && prototypes[lent] ? effectOf({ id, prototype: prototypes[lent++] as OfferCard['prototype'] }) : def.text;
-    return `<span class="chip r-${def.rarity}" role="img" tabindex="0" title="${def.name}: ${text}" aria-label="${def.name}: ${text}">${EMBLEMS[def.family]}</span>`;
+    return `<span class="chip r-${def.rarity}" role="img" tabindex="0" title="${def.name}: ${text}" aria-label="${def.name}: ${text}"><i>${EMBLEMS[def.family]}</i></span>`;
   }).join('');
 }
