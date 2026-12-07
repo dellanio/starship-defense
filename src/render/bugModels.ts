@@ -8,8 +8,8 @@ import type { ModelPart } from './kit.ts';
 export type SwarmKind = Exclude<EnemyKind, 'ram' | StandInKind>;
 
 /** Kinds with no model of their own yet: they are drawn with another kind's model, tinted and sized by the renderer (a real model costs Meshy credits). */
-export type StandInKind = 'burrower';
-export const STAND_IN: Record<StandInKind, SwarmKind> = { burrower: 'mite' };
+export type StandInKind = 'burrower' | 'stalker';
+export const STAND_IN: Record<StandInKind, SwarmKind> = { burrower: 'mite', stalker: 'skitter' };
 /** The model a kind is drawn with, or null for the Ram. */
 export const modelKind = (kind: EnemyKind): SwarmKind | null => kind === 'ram' ? null : kind in STAND_IN ? STAND_IN[kind as StandInKind] : kind as SwarmKind;
 

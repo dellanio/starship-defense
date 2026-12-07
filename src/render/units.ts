@@ -25,6 +25,10 @@ const BIG: ReadonlySet<EnemyKind> = new Set(['bulwark', 'warden', 'leviathan', '
 /** The Burrower is drawn with the Hatchling's model: darker, bigger, and sunk into the sand while it is underground. */
 const BURROWER_TINT = new THREE.Color(0.62, 0.52, 0.46);
 const BURROWER_SIZE = ENEMIES.burrower.radius / ENEMIES.mite.radius;
+// The Stalker wears the Scout's shell (a stand-in): dull and dusty while it is hidden, so it melts into the ground without a glow, and its own colours
+// while something has revealed it, so the player sees what the towers see. Per-instance colour can only darken, so "desaturated" is a grey-olive dimming.
+const CAMO_TINT = new THREE.Color(0.42, 0.44, 0.38);
+const STALKER_SIZE = ENEMIES.stalker.radius / ENEMIES.skitter.radius;
 /** How far down it sinks (in model units, before the size) and how long the dive or the rise takes. */
 const SINK = { depth: 0.38, time: 0.3 };
 const UP = new THREE.Vector3(0, 1, 0);
@@ -358,9 +362,10 @@ export class Units {
       // Foam on the shell: acid green over whatever the frost did, so a coated bug reads at a glance.
       if (e.coat) this.tint.multiply(COAT_TINT);
       if (spec.burrow) this.tint.multiply(BURROWER_TINT).multiplyScalar(1 - sunk * 0.35);
+      if (e.camo && e.reveal <= 0) this.tint.multiply(CAMO_TINT);
       if (set) {
         this.euler.set(0, yaw, Math.sin(stride) * (flying ? 0 : 0.035));
-        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear) * (spec.burrow ? BURROWER_SIZE : 1)));
+        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear) * (spec.burrow ? BURROWER_SIZE : e.kind === 'stalker' ? STALKER_SIZE : 1)));
         const detail = crowd ? this.closest.get(e.id) ?? 'swarm'
           : eye === null ? 'far' : pickDetail(eye.distanceTo(this.pos.set(e.x, spec.hover, e.z)), this.quality);
         const level = set[detail];

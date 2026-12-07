@@ -24,7 +24,7 @@ export interface FocusInput {
 export interface Focus { kind: FocusKind; x: number; z: number; zoom: number; side: Side | null }
 
 export const FOCUS = {
-  weight: { skitter: 1, strider: 1, mite: 1, burrower: 1, warden: 1, bulwark: 3, leviathan: 3, ram: 3 } as Record<EnemyKind, number>,
+  weight: { skitter: 1, strider: 1, mite: 1, burrower: 1, stalker: 1, warden: 1, bulwark: 3, leviathan: 3, ram: 3 } as Record<EnemyKind, number>,
   /** Weight inside the starting yard (or biting the base) that counts as an invasion. */
   invasion: 3,
   /** Tiles from a standing piece within which the Queen takes the camera. */

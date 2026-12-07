@@ -831,6 +831,8 @@ export abstract class CombatSim {
       for (const e of this.enemies) {
         if (e.alive && Math.hypot(e.x - s.x, e.z - s.z) <= STRIKE.radius + ENEMIES[e.kind].radius * 0.5) {
           this.damage(e, this.strikeDamage, null, true);
+          // The shells show what they land on: a camouflaged bug is revealed to every tower for a few seconds (a buried one stays hidden).
+          if (!e.underground) this.reveal(e, STRIKE.reveal);
         }
       }
     }

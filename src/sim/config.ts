@@ -1,5 +1,5 @@
 export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar';
-export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
+export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower' | 'stalker';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
 
@@ -333,6 +333,8 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
   ram: { name: 'Ram', trait: 'Boss', hp: 2600, shield: 0, armor: 6, speed: 0.5, reward: 300, leak: 12, radius: 0.8, hover: 0.55 },
   // Dives and resurfaces (BURROW below): speed is the surfaced one. Underground only a detector reaches it; the siege makes it surface to bite a wall.
   burrower: { name: 'Burrower', trait: 'Burrows', hp: 120, shield: 0, armor: 2, speed: 1.1, reward: 12, leak: 1, radius: 0.3, hover: 0.1, burrow: true },
+  // Notes D1: camouflaged. Only a detector picks it, unless something revealed it for a few seconds; area weapons hit it anyway.
+  stalker: { name: 'Stalker', trait: 'Camouflaged', hp: 70, shield: 0, armor: 0, speed: 1.5, reward: 9, leak: 2, radius: 0.26, hover: 0.3, camo: true },
 };
 
 /** The Burrower's cycle: seconds on the surface, seconds underground, and its walking speed below ground (a slow does not touch it there). */
@@ -380,7 +382,7 @@ export const waveHpScale = (wave: number, difficulty: Difficulty): number =>
 /** Credits paid for clearing a wave. */
 export const CLEAR_BONUS = { base: 30, perWave: 5 };
 
-export const STRIKE = { cooldown: 40, delay: 0.85, radius: 1.7, damage: 200, damagePerWave: 40 };
+export const STRIKE = { cooldown: 40, delay: 0.85, radius: 1.7, damage: 200, damagePerWave: 40, reveal: 3 };
 export const SELL_REFUND = 0.7;
 export const WAVE_BREAK = 16;
 export const AMP_BONUS = 1.3;

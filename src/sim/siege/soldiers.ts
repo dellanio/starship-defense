@@ -216,7 +216,8 @@ export class Squad {
     const reach = s.stance === 'wall' ? SOLDIER.wallRange : SOLDIER.range;
     let best: Enemy | null = null, score = Infinity;
     for (const e of this.field.enemies) {
-      if (!e.alive || e.underground) continue;
+      // A soldier picks his target like a gun that is not a detector: a camouflaged bug only while something has revealed it.
+      if (!e.alive || e.underground || (e.camo && e.reveal <= 0)) continue;
       const d = Math.hypot(e.x - s.x, e.z - s.z);
       if (d > reach + ENEMIES[e.kind].radius * 0.5) continue;
       const rank = e.attacking && this.field.atBase(e) ? d - 100 : d;

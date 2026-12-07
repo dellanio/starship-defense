@@ -46,6 +46,8 @@ export const ICONS = {
   bulwark: svg('<path d="M16 4c7 2 10 8 9 15l-4 6H11l-4-6C6 12 9 6 16 4zM8 12h16M8 18h16M11 25l-2 4M21 25l2 4M7 15l-5 3M25 15l5 3"/>'),
   warden: svg('<path d="M16 8l3 5-1 8-2 6-2-6-1-8zM13 13C8 6 3 6 2 10c1 5 6 6 11 5M19 13c5-7 10-7 11-3-1 5-6 6-11 5M14 8l-3-4M18 8l3-4"/>'),
   ram: svg('<path d="M16 6c7 1 11 6 10 13l-3 7H9l-3-7C5 12 9 7 16 6zM9 13h14M11 19h10M3 9l5 3M29 9l-5 3M10 26l-2 4M22 26l2 4"/><path d="M12 6L9 1M20 6l3-5"/>'),
+  // A scout's outline broken into dashes: a bug you only half see.
+  stalker: svg('<path d="M8 18c0-5 4-8 8-8s8 3 8 8" stroke-dasharray="3 3"/><path d="M8 18h16" stroke-dasharray="2 3"/><path d="M10 18l-4 5M22 18l4 5M13 18l-2 6M19 18l2 6"/><circle cx="13" cy="14" r="1" fill="currentColor"/><circle cx="19" cy="14" r="1" fill="currentColor"/>'),
   burrower: svg('<path d="M4 24c4-1 6-6 12-6s8 5 12 6M10 18l2-6 4 3 4-3 2 6M7 28h18M12 28l-1 3M20 28l1 3"/>'),
   leviathan: svg('<path d="M16 9c6 3 9 9 7 15l-7 6-7-6c-2-6 1-12 7-15zM12 10L7 2l-1 8M20 10l5-8 1 8M10 15l-8-1M22 15l8-1M10 22l-7 6M22 22l7 6"/><circle cx="16" cy="19" r="3" fill="currentColor"/>'),
 };

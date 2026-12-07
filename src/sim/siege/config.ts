@@ -35,6 +35,7 @@ export const SIEGE_ENEMIES: Record<EnemyKind, { structure: number; base: number;
   // The Ram is a lane boss: the siege never spawns it.
   ram: { structure: 26, base: 4, reward: 150, hp: 0.4 },
   burrower: { structure: 3, base: 0.5, reward: 6, hp: 0.65 },
+  stalker: { structure: 2, base: 0.4, reward: 5, hp: 0.6 },
 };
 
 export const siegeHpScale = (wave: number): number => 1 + 0.12 * (wave - 1) + 0.006 * (wave - 1) ** 2;
