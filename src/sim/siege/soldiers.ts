@@ -216,7 +216,7 @@ export class Squad {
     const reach = s.stance === 'wall' ? SOLDIER.wallRange : SOLDIER.range;
     let best: Enemy | null = null, score = Infinity;
     for (const e of this.field.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.underground) continue;
       const d = Math.hypot(e.x - s.x, e.z - s.z);
       if (d > reach + ENEMIES[e.kind].radius * 0.5) continue;
       const rank = e.attacking && this.field.atBase(e) ? d - 100 : d;

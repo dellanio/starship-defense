@@ -126,6 +126,7 @@ body[data-screen='playing'] #hint.show { opacity: 1; }
 .chip.warden { color: #c9a2ff; }
 .chip.bulwark { color: #dcc9a4; }
 .chip.mite { color: #a9db58; }
+.chip.burrower { color: #c79a6a; }
 .call { position: relative; overflow: hidden; width: 118px; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-transform: uppercase; letter-spacing: 0.08em; font-size: 13px; font-weight: 700; background: var(--amber-plate); color: #1c1405; clip-path: var(--notch); }
 .call small { font-size: 11px; color: #3d2a08; font-weight: 600; min-height: 14px; }
 .call em { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: #3d2a08; transform-origin: left; }
@@ -262,6 +263,7 @@ h1 span { display: block; font-weight: 300; letter-spacing: 0.42em; font-size: 0
 .chip.side i.warden { color: #c9a2ff; }
 .chip.side i.bulwark { color: #dcc9a4; }
 .chip.side i.mite { color: #a9db58; }
+.chip.side i.burrower { color: #c79a6a; }
 #repair { position: absolute; left: calc(12px + var(--safe-l)); bottom: calc(var(--console-h, 110px) + 44px); pointer-events: auto; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel); }
 #repair[hidden] { display: none; }
 #alerts { position: absolute; inset: 0; pointer-events: none; }

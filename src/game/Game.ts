@@ -9,7 +9,7 @@ import type { Difficulty } from '../sim/config.ts';
 import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
 import { PIECE_HALF, PIECE_HEIGHT, pickPiece, type PieceBox } from '../render/picking.ts';
 import { View } from '../render/view.ts';
-import { TOWERS, type Division, type TargetMode, type TowerKind, type TowerSpec } from '../sim/config.ts';
+import { TOWERS, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerSpec } from '../sim/config.ts';
 import { activeOf, digitKind, dockOf, neighbour } from '../ui/arsenal.ts';
 import * as lane from '../sim/map.ts';
 import { RAM, type CombatSim, type Side, type SimEvent } from '../sim/combat.ts';
@@ -1032,6 +1032,15 @@ export class Game {
         if (kind === 'ram' && this.sim instanceof Sim) {
           if (at === 'last') boss.dist = this.sim.map.bends().at(-1)!.distance + 0.05;
           if (ready) boss.boss!.timer = RAM.interval;
+        }
+      },
+      /** Puts bugs of one kind on the field now, a little apart (development builds only): to look at a kind the waves do not carry yet. */
+      spawnBugs: (kind: string, count = 1, hpScale = 1) => {
+        const sim = this.sim as Sim | SiegeSim;
+        if (sim.phase === 'ready') sim.phase = 'running';
+        for (let i = 0; i < count; i++) {
+          if (sim instanceof Sim) sim.spawn(kind as EnemyKind, hpScale, i * 0.7);
+          else sim.spawn(kind as EnemyKind, hpScale);
         }
       },
       /** Starts wave n of the stage on show now, skipping the ones before it (development builds only). */

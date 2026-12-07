@@ -45,6 +45,8 @@ interface Window {
     /** Ends the run at once: a win with this share of the base left, or a defeat. */
     spawnBoss: (kind: 'leviathan' | 'ram', ready?: boolean, at?: 'start' | 'last') => void;
     jumpToWave: (n: number) => void;
+    /** Puts `count` bugs of a kind on the field now (the waves do not carry every kind yet). */
+    spawnBugs: (kind: string, count?: number, hpScale?: number) => void;
     startLaneStage: (waypoints: [number, number][]) => void;
     /** Starts a free-play stage offering exactly these towers; names that are not towers yet get Sentinel stand-ins spread over the divisions. */
     startArsenal: (arsenal: string[], mode?: 'lane' | 'siege') => void;

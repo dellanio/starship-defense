@@ -4,8 +4,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { EnemyKind } from '../sim/config.ts';
 import type { ModelPart } from './kit.ts';
 
-/** The kinds that walk in the swarm: every enemy but the Ram, whose model lives in ramModel.ts. */
-export type SwarmKind = Exclude<EnemyKind, 'ram'>;
+/** The kinds with a model of their own in the swarm: every enemy but the Ram (ramModel.ts) and the stand-ins below. */
+export type SwarmKind = Exclude<EnemyKind, 'ram' | StandInKind>;
+
+/** Kinds with no model of their own yet: they are drawn with another kind's model, tinted and sized by the renderer (a real model costs Meshy credits). */
+export type StandInKind = 'burrower';
+export const STAND_IN: Record<StandInKind, SwarmKind> = { burrower: 'mite' };
+/** The model a kind is drawn with, or null for the Ram. */
+export const modelKind = (kind: EnemyKind): SwarmKind | null => kind === 'ram' ? null : kind in STAND_IN ? STAND_IN[kind as StandInKind] : kind as SwarmKind;
 
 /** The swarm: Meshy models cut into animated parts, see tools/blender/meshy_bug.py. */
 

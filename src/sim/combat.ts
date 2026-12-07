@@ -1,7 +1,7 @@
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
 import {
-  AMP_BONUS, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
+  AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel,
 } from './config.ts';
 
@@ -400,9 +400,18 @@ export abstract class CombatSim {
     }
   }
 
+  /**
+   * The Burrower's cycle runs on its own age: up for `BURROW.surfaced` seconds, down for `BURROW.underground`, up again. A bug that was biting
+   * on the step before stays on the surface (in the siege it must surface to cross or chew a wall).
+   */
+  private cycle(e: Enemy): void {
+    e.underground = !e.attacking && e.age % (BURROW.surfaced + BURROW.underground) >= BURROW.surfaced;
+  }
+
   /** Hit flash, slow wearing off and shields recharging; the same in both modes. */
   protected recover(e: Enemy, dt: number): void {
     e.age += dt;
+    if (ENEMIES[e.kind].burrow) this.cycle(e);
     e.hitFlash = Math.max(0, e.hitFlash - dt * 7);
     if (e.slowTime > 0) { e.slowTime -= dt; if (e.slowTime <= 0) e.slow = 0; }
     if (e.maxShield > 0) {
@@ -415,6 +424,8 @@ export abstract class CombatSim {
   /** How much of its speed a bug keeps while slowed; the Queen shrugs off half, and a stunned bug keeps none. */
   protected pace(e: Enemy): number {
     if (e.stun > 0) return 0;
+    // Below ground a Burrower is faster and nothing slows it.
+    if (e.underground) return BURROW.speed / ENEMIES[e.kind].speed;
     return 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' ? 0.5 : 1);
   }
 
@@ -520,6 +531,8 @@ export abstract class CombatSim {
   /** `pierce` (0 to 1) is the share of armor the hit ignores; 0 is the ordinary rule. */
   damage(e: Enemy, amount: number, source: Tower | null, ignoreArmor: boolean, pierce = 0): void {
     if (!e.alive) return;
+    // Underground only a detector reaches it: not an ordinary tower, a splash, a strike or a soldier's round.
+    if (e.underground && !(source && TOWERS[source.kind].roles.includes('detect'))) return;
     const spec = ENEMIES[e.kind];
     e.hitFlash = 1;
     e.shieldDelay = 3;

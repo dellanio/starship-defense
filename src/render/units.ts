@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
+import { BURROW, ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
 import type { CombatSim, Tower } from '../sim/combat.ts';
-import { limbPose, pickDetail, STRIDE, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
+import { limbPose, modelKind, pickDetail, STRIDE, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
 import { createGearMaterial, createShellMaterial, type Materials, type ModelPart } from './kit.ts';
 import { towerModel, type TowerModel } from './models.ts';
 import { RamModel } from './ramModel.ts';
@@ -22,6 +22,11 @@ const COAT_TINT = new THREE.Color(0.78, 1.25, 0.55);
 const LIFT_IN_CROWD: Partial<Record<EnemyKind, number>> = { mite: 1.6, skitter: 1.3 };
 /** The kinds that carry a health bar in a swarm. */
 const BIG: ReadonlySet<EnemyKind> = new Set(['bulwark', 'warden', 'leviathan', 'ram']);
+/** The Burrower is drawn with the Hatchling's model: darker, bigger, and sunk into the sand while it is underground. */
+const BURROWER_TINT = new THREE.Color(0.62, 0.52, 0.46);
+const BURROWER_SIZE = ENEMIES.burrower.radius / ENEMIES.mite.radius;
+/** How far down it sinks (in model units, before the size) and how long the dive or the rise takes. */
+const SINK = { depth: 0.38, time: 0.3 };
 const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 
@@ -334,12 +339,16 @@ export class Units {
     const crowd = sim.mode === 'siege';
     if (crowd) this.rankByCamera(sim, eye);
     for (const e of sim.enemies) {
-      const set = this.enemies.get(e.kind);
+      const model = modelKind(e.kind);
+      const set = model ? this.enemies.get(model) : undefined;
       const spec = ENEMIES[e.kind];
       const yaw = Math.atan2(e.dx, e.dz);
-      const stride = set ? e.dist * STRIDE[e.kind as SwarmKind] : 0;
+      const stride = set ? e.dist * STRIDE[model!] : 0;
       const flying = e.kind === 'warden';
-      const bob = flying ? Math.sin(time * 3 + e.id) * 0.06 : Math.abs(Math.sin(stride)) * 0.022;
+      // A burrower sinks as it dives and rises as it comes up (the cycle runs on its age); it never sinks while it chews.
+      const phase = e.age % (BURROW.surfaced + BURROW.underground);
+      const sunk = !spec.burrow ? 0 : e.underground ? Math.min(1, (phase - BURROW.surfaced) / SINK.time) : phase < SINK.time && e.age >= SINK.time ? 1 - phase / SINK.time : 0;
+      const bob = flying ? Math.sin(time * 3 + e.id) * 0.06 : Math.abs(Math.sin(stride)) * 0.022 - sunk * SINK.depth * BURROWER_SIZE;
       const appear = Math.min(1, e.age * 3.5);
       const flash = e.hitFlash * 1.2;
       // Frost cools the shell without washing out which bug it is.
@@ -348,9 +357,10 @@ export class Units {
       if (crowd && LIFT_IN_CROWD[e.kind]) this.tint.multiplyScalar(LIFT_IN_CROWD[e.kind]!);
       // Foam on the shell: acid green over whatever the frost did, so a coated bug reads at a glance.
       if (e.coat) this.tint.multiply(COAT_TINT);
+      if (spec.burrow) this.tint.multiply(BURROWER_TINT).multiplyScalar(1 - sunk * 0.35);
       if (set) {
         this.euler.set(0, yaw, Math.sin(stride) * (flying ? 0 : 0.035));
-        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear)));
+        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear) * (spec.burrow ? BURROWER_SIZE : 1)));
         const detail = crowd ? this.closest.get(e.id) ?? 'swarm'
           : eye === null ? 'far' : pickDetail(eye.distanceTo(this.pos.set(e.x, spec.hover, e.z)), this.quality);
         const level = set[detail];

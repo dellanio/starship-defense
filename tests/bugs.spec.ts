@@ -10,8 +10,8 @@ import { createSeededRandom } from '../src/utils/random.ts';
 // Checks the models cut by tools/blender/meshy_bug.py plus the limb animation math; no browser needed.
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'assets are platform independent'));
 
-// The Ram is not part of the swarm: it has its own model (tests/ram-render.spec.ts).
-const KINDS = (Object.keys(ENEMIES) as EnemyKind[]).filter((k): k is SwarmKind => k !== 'ram');
+// The Ram is not part of the swarm: it has its own model (tests/ram-render.spec.ts); the Burrower borrows the Hatchling's until it has one.
+const KINDS = (Object.keys(ENEMIES) as EnemyKind[]).filter((k): k is SwarmKind => k in SWARM);
 /** Triangle ceilings per bug at each detail level: swarm kinds stay light. */
 const BUDGET: Record<SwarmKind, { near: number; far: number }> = {
   mite: { near: 3000, far: 1000 }, skitter: { near: 5000, far: 1700 }, strider: { near: 9000, far: 2800 },

@@ -1,5 +1,5 @@
 export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'extractor';
-export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram';
+export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
 
@@ -189,7 +189,12 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
   leviathan: { name: 'Queen', trait: 'Titan', hp: 3600, shield: 900, armor: 5, speed: 0.46, reward: 220, leak: 10, radius: 0.75, hover: 0.7 },
   // The campaign's first boss. Its fight rules (warning, charge, stun) live in combat.ts under RAM; it never leaks, it stays at the base.
   ram: { name: 'Ram', trait: 'Boss', hp: 2600, shield: 0, armor: 6, speed: 0.5, reward: 300, leak: 12, radius: 0.8, hover: 0.55 },
+  // Dives and resurfaces (BURROW below): speed is the surfaced one. Underground only a detector reaches it; the siege makes it surface to bite a wall.
+  burrower: { name: 'Burrower', trait: 'Burrows', hp: 120, shield: 0, armor: 2, speed: 1.1, reward: 12, leak: 1, radius: 0.3, hover: 0.1, burrow: true },
 };
+
+/** The Burrower's cycle: seconds on the surface, seconds underground, and its walking speed below ground (a slow does not touch it there). */
+export const BURROW = { surfaced: 2.0, underground: 2.5, speed: 1.5 };
 
 export interface WaveGroup {
   kind: EnemyKind;
