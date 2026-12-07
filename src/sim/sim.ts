@@ -28,6 +28,7 @@ export class Sim extends CombatSim {
     this.corners = this.map.bends();
     this.arsenal = stage.arsenal;
     this.strikeEnabled = stage.strike;
+    this.cardPlan = stage.cards;
     this.provision(stage.economy[difficulty]);
   }
 
@@ -35,7 +36,7 @@ export class Sim extends CombatSim {
   /** The break after the wave just played: the standard one, plus whatever the stage adds for it. */
   get breakLength(): number { return WAVE_BREAK + (this.stage.breaks?.[this.wave - 1] ?? 0); }
   /** A new wave may be called once the current one has finished spawning. */
-  get canCallWave(): boolean { return !this.over && this.queue.length === 0 && this.wave < this.stage.waves.length; }
+  get canCallWave(): boolean { return !this.over && !this.offer && this.queue.length === 0 && this.wave < this.stage.waves.length; }
   private get clearBonus(): number { return this.stage.bonus?.[this.wave - 1] ?? CLEAR_BONUS.base + this.wave * CLEAR_BONUS.perWave; }
   /**
    * Credits paid for calling now: the time skipped during a break, or, while the current
@@ -125,15 +126,15 @@ export class Sim extends CombatSim {
 
     if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {
       this.waveActive = false;
-      const bonus = this.clearBonus;
+      const bonus = this.clearPay(this.clearBonus);
       this.credits += bonus;
       this.score += bonus * 4;
       const income = this.collectIncome();
       this.events.push({ type: 'waveClear', wave: this.wave, bonus, ...(income > 0 ? { income } : {}) });
       if (this.wave >= this.stage.waves.length) this.finish(true);
-      else this.nextWaveIn = this.breakLength;
+      else { this.nextWaveIn = this.breakLength; this.maybeOffer(); }
     }
-    if (!this.over && Number.isFinite(this.nextWaveIn)) {
+    if (!this.over && !this.offer && Number.isFinite(this.nextWaveIn)) {
       this.nextWaveIn -= dt;
       if (this.nextWaveIn <= 0) { this.nextWaveIn = 0; this.callWave(); }
     }

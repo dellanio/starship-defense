@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
+import { CARDS, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
 import {
   AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel,
@@ -144,6 +145,8 @@ export type SimEvent =
   | { type: 'strikeImpact'; x: number; z: number; radius: number }
   | { type: 'bossPhase'; x: number; z: number }
   | { type: 'boss'; op: 'warn' | 'charge' | 'impact' | 'stun' | 'recover' | 'rage' | 'base'; x: number; z: number }
+  | { type: 'offer'; cards: OfferCard[] }
+  | { type: 'card'; card: OfferCard }
   | { type: 'end'; victory: boolean };
 
 export type Phase = 'ready' | 'running' | 'won' | 'lost';
@@ -186,12 +189,92 @@ export abstract class CombatSim {
   /** Towers that may be built in this run, and whether the artillery strike is available. */
   arsenal: readonly TowerKind[] = TOWER_ORDER;
   strikeEnabled = true;
+  /** Field Orders taken this phase (src/sim/cards.ts); empty outside the campaign phases that offer them. */
+  cards: CardId[] = [];
+  /** The three cards on offer, while the run waits for a pick between waves. */
+  offer: OfferCard[] | null = null;
+  /** Towers lent by Prototype Clearance for this phase. */
+  prototypes: TowerKind[] = [];
+  /** Waves after which an offer opens, and the towers Prototype Clearance may lend (the stage's `cards`; unset: never). */
+  protected cardPlan: { after: readonly number[]; prototypes?: readonly TowerKind[] } | undefined;
+  private offersMade = 0;
+  /** Fractions of a credit Salvage Crews has earned, paid once they add up. */
+  private salvage = 0;
+  /** A stream of its own for the card draw, so the offers never move the streams of the bugs or the towers. */
+  private readonly cardRng: () => number;
 
   constructor(difficulty: Difficulty, seed: number) {
     this.difficulty = difficulty;
     this.rng = createSeededRandom(seed);
     this.mechRng = createSeededRandom((seed ^ 0x9e3779b9) >>> 0);
+    this.cardRng = createSeededRandom((seed ^ 0x85ebca6b) >>> 0);
   }
+
+  // ----------------------------------------------------------------- field orders
+
+  /** Opens an offer if a marked wave has been cleared since the last one (called by each mode after its clear, unless the run is over). */
+  protected maybeOffer(): void {
+    const marked = this.cardPlan?.after[this.offersMade];
+    if (marked === undefined || this.wave < marked || this.over) return;
+    this.offer = drawOffer({
+      mode: this.mode, arsenal: this.arsenal, taken: this.cards, offerIndex: this.offersMade === 0 ? 0 : 1,
+      wavesLeftWithBonus: Math.max(0, this.totalWaves - this.wave - 1), prototypeCandidates: this.cardPlan?.prototypes ?? [],
+    }, this.cardRng);
+    this.offersMade += 1;
+    this.events.push({ type: 'offer', cards: this.offer });
+  }
+
+  /** Takes the card in this slot of the pending offer: it holds until the end of the phase. */
+  takeCard(index: number): boolean {
+    const card = this.offer?.[index];
+    if (!card) return false;
+    this.offer = null;
+    this.cards.push(card.id);
+    const def = CARDS[card.id];
+    if (def.economy?.credits) this.credits += def.economy.credits;
+    if (card.prototype) this.prototypes.push(card.prototype);
+    this.applyBase(def.base);
+    this.events.push({ type: 'card', card });
+    return true;
+  }
+
+  /** What a card does to the base when it is taken; the siege adds the walls. */
+  protected applyBase(base: (typeof CARDS)[CardId]['base']): void {
+    if (base?.lives && this.mode === 'lane') { this.lives += base.lives; this.maxLives += base.lives; }
+    if (base?.livesShare && this.mode === 'siege') {
+      const extra = Math.ceil(this.maxLives * base.livesShare);
+      this.lives += extra;
+      this.maxLives += extra;
+    }
+  }
+
+  /** The sum of one numeric field over the cards taken. */
+  protected cardSum(of: (card: (typeof CARDS)[CardId]) => number | undefined): number {
+    let sum = 0;
+    for (const id of this.cards) sum += of(CARDS[id]) ?? 0;
+    return sum;
+  }
+
+  /** A wave's clear bonus with War Bonds (never the early-call bonus). */
+  protected clearPay(bonus: number): number {
+    const extra = this.cardSum((c) => c.economy?.clearBonus);
+    return extra ? Math.round(bonus * (1 + extra)) : bonus;
+  }
+
+  /** A kill's credits with Salvage Crews; the fractions add up across kills. */
+  private killPay(reward: number): number {
+    const extra = this.cardSum((c) => c.economy?.killCredits);
+    if (!extra) return reward;
+    this.salvage += reward * extra;
+    const paid = Math.floor(this.salvage + 1e-9);
+    this.salvage -= paid;
+    return reward + paid;
+  }
+
+  /** Seconds the Strike takes to recharge. */
+  get strikeRecharge(): number { return STRIKE.cooldown / (1 + this.cardSum((c) => c.base?.strikeRecharge)); }
+  /** Damage of a Strike landing now. */
+  get strikeDamage(): number { return (STRIKE.damage + STRIKE.damagePerWave * this.wave) * (1 + this.cardSum((c) => c.base?.strikeDamage)); }
 
   /** The next number of the mechanics' own random stream. */
   mechRandom(): number { return this.mechRng(); }
@@ -234,7 +317,7 @@ export abstract class CombatSim {
   protected abstract brood(e: Enemy): void;
   protected reward(kind: EnemyKind): number { return ENEMIES[kind].reward; }
 
-  canUse(kind: TowerKind): boolean { return this.arsenal.includes(kind); }
+  canUse(kind: TowerKind): boolean { return this.arsenal.includes(kind) || this.prototypes.includes(kind); }
 
   /** True when the run already keeps as many towers of this kind as it may (`TowerSpec.limit`); selling one frees a slot. */
   atLimit(kind: TowerKind): boolean {
@@ -267,7 +350,24 @@ export abstract class CombatSim {
   stats(tower: Tower, level = tower.level): TowerLevel {
     const base = TOWERS[tower.kind].levels[level];
     const own = tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
-    return this.auras.length === 0 ? own : this.buffed(tower, own);
+    const aided = this.auras.length === 0 ? own : this.buffed(tower, own);
+    return this.cards.length === 0 ? aided : this.ordered(tower.kind, aided);
+  }
+
+  /** The tower's numbers with the Field Orders taken this phase, applied after the amp and the auras. */
+  private ordered(kind: TowerKind, level: TowerLevel): TowerLevel {
+    const m = stackMods(this.cards, kind);
+    const damage = (m.damage ?? 0) + (m.damageWhileIntact && this.lives >= this.maxLives ? m.damageWhileIntact : 0);
+    const out: TowerLevel = { ...level };
+    if (damage) out.damage = level.damage * (1 + damage);
+    if (m.rate) out.rate = level.rate * (1 + m.rate);
+    if (m.range) out.range = level.range * (1 + m.range);
+    if (m.splash && level.splash) out.splash = level.splash * (1 + m.splash);
+    if (m.dot && level.dot) out.dot = level.dot * (1 + m.dot);
+    if (m.armorPierce) out.armorPierce = Math.min(1, (level.armorPierce ?? 0) + m.armorPierce);
+    if (m.chain && level.chain !== undefined) out.chain = level.chain + m.chain;
+    if (m.slow && level.slow !== undefined) out.slow = level.slow + m.slow;
+    return out;
   }
 
   /** The tower's numbers with every aura that reaches it: only the strongest `max` neighbours of an aura's owner take it. */
@@ -317,7 +417,10 @@ export abstract class CombatSim {
   }
 
   upgradeCost(tower: Tower): number | null {
-    return tower.level >= 2 ? null : TOWERS[tower.kind].levels[tower.level + 1].cost;
+    if (tower.level >= 2) return null;
+    const cost = TOWERS[tower.kind].levels[tower.level + 1].cost;
+    const discount = this.cards.length ? this.cardSum((c) => c.economy?.upgradeDiscount) : 0;
+    return discount ? Math.floor(cost * (1 - discount)) : cost;
   }
 
   upgrade(id: number): boolean {
@@ -336,7 +439,7 @@ export abstract class CombatSim {
 
   strike(x: number, z: number): boolean {
     if (!this.strikeEnabled || this.phase !== 'running' || this.strikeCooldown > 0) return false;
-    this.strikeCooldown = STRIKE.cooldown;
+    this.strikeCooldown = this.strikeRecharge;
     this.strikes.push({ x, z, time: STRIKE.delay });
     this.events.push({ type: 'strikeMark', x, z });
     return true;
@@ -576,7 +679,7 @@ export abstract class CombatSim {
       }
     }
     if (e.hp <= 0) {
-      const reward = this.reward(e.kind);
+      const reward = this.killPay(this.reward(e.kind));
       e.alive = false;
       e.burn = null; e.coat = null; e.stun = 0;
       this.credits += reward;
@@ -698,7 +801,7 @@ export abstract class CombatSim {
       this.events.push({ type: 'strikeImpact', x: s.x, z: s.z, radius: STRIKE.radius });
       for (const e of this.enemies) {
         if (e.alive && Math.hypot(e.x - s.x, e.z - s.z) <= STRIKE.radius + ENEMIES[e.kind].radius * 0.5) {
-          this.damage(e, STRIKE.damage + STRIKE.damagePerWave * this.wave, null, true);
+          this.damage(e, this.strikeDamage, null, true);
         }
       }
     }

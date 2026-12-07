@@ -68,10 +68,19 @@ export class SiegeSim extends CombatSim {
     this.map = siegeMapFor(stage);
     this.arsenal = stage.arsenal;
     this.strikeEnabled = stage.strike;
+    this.cardPlan = stage.cards;
     this.provision(stage.economy[difficulty]);
     for (const s of START) this.addStructure(s.kind, s.col, s.row, START_HP[s.kind], 0, null, true);
     this.squad = new Squad(this);
     if (stage.soldiers) for (let i = 0; i < SOLDIER.free; i++) this.squad.hire(true);
+  }
+
+  /** Field Repairs puts every damaged wall, gate and post back to full the moment it is taken. */
+  protected override applyBase(base: Parameters<CombatSim['applyBase']>[0]): void {
+    super.applyBase(base);
+    if (!base?.repairWalls) return;
+    for (const s of this.structures) if (s.kind !== 'tower' && s.hp < s.maxHp) s.hp = s.maxHp;
+    this.changed();
   }
 
   /** A fresh id, for what the squad adds to the field. */
@@ -89,7 +98,7 @@ export class SiegeSim extends CombatSim {
   /** The break after the wave just played: the standard one, plus whatever the stage adds for it. */
   get breakLength(): number { return SIEGE_BREAK + (this.stage.breaks?.[this.wave - 1] ?? 0); }
   /** Waves never overlap: the next one can only be called once the field is clear. */
-  get canCallWave(): boolean { return !this.over && !this.waveActive && this.wave < this.stage.waves.length; }
+  get canCallWave(): boolean { return !this.over && !this.offer && !this.waveActive && this.wave < this.stage.waves.length; }
   get earlyBonus(): number { return Number.isFinite(this.nextWaveIn) ? Math.ceil(this.nextWaveIn) * 2 : 0; }
 
   preview(waveIndex: number): WavePreview[] {
@@ -155,11 +164,18 @@ export class SiegeSim extends CombatSim {
     return tower;
   }
 
+  /** Price of a new wall, with Field Repairs. */
+  get wallCost(): number {
+    const discount = this.cards.length ? this.cardSum((c) => c.base?.wallDiscount) : 0;
+    return discount ? Math.round(WALL.cost * (1 - discount)) : WALL.cost;
+  }
+
   placeWall(col: number, row: number): boolean {
-    if (!this.canBuild(col, row) || this.credits < WALL.cost) return false;
+    const cost = this.wallCost;
+    if (!this.canBuild(col, row) || this.credits < cost) return false;
     this.clearFor(col, row);
-    this.credits -= WALL.cost;
-    const s = this.addStructure('wall', col, row, WALL.hp, WALL.cost, null, false);
+    this.credits -= cost;
+    const s = this.addStructure('wall', col, row, WALL.hp, cost, null, false);
     this.events.push({ type: 'wall', op: 'place', x: s.x, z: s.z });
     return true;
   }
@@ -566,7 +582,7 @@ export class SiegeSim extends CombatSim {
     if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {
       this.waveActive = false;
       this.baseDamage = 0;
-      const bonus = this.stage.bonus?.[this.wave - 1] ?? CLEAR_REWARD.base + this.wave * CLEAR_REWARD.perWave;
+      const bonus = this.clearPay(this.stage.bonus?.[this.wave - 1] ?? CLEAR_REWARD.base + this.wave * CLEAR_REWARD.perWave);
       this.credits += bonus;
       this.score += bonus * 4;
       this.rubble = [];
@@ -575,9 +591,9 @@ export class SiegeSim extends CombatSim {
       const income = this.collectIncome();
       this.events.push({ type: 'waveClear', wave: this.wave, bonus, ...(income > 0 ? { income } : {}) });
       if (this.wave >= this.stage.waves.length) this.finish(true);
-      else this.nextWaveIn = this.breakLength;
+      else { this.nextWaveIn = this.breakLength; this.maybeOffer(); }
     }
-    if (!this.over && Number.isFinite(this.nextWaveIn)) {
+    if (!this.over && !this.offer && Number.isFinite(this.nextWaveIn)) {
       this.nextWaveIn -= dt;
       if (this.nextWaveIn <= 0) { this.nextWaveIn = 0; this.callWave(); }
     }
