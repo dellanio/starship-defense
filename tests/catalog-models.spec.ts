@@ -100,6 +100,14 @@ test('at least the proof tower (flak) has been processed', () => {
   expect(index.towers.flak.slug).toBe('02-flak-360');
 });
 
+test('the Polymer (K1.2) has been processed with a recoiling barrel', () => {
+  const index = JSON.parse(readFileSync(join(ROOT, 'light', 'index.json'), 'utf8')) as Index;
+  expect(Object.keys(index.towers)).toContain('polymer');
+  expect(index.towers.polymer.slug).toBe('04-polymer-acid');
+  expect(index.towers.polymer.parts.barrel, 'the muzzle tube recoils').not.toBeNull();
+  expect(new Set(Object.values(index.towers).map((t) => t.cell.join(','))).size, 'its own atlas cell').toBe(Object.keys(index.towers).length);
+});
+
 test('meta: the checks fail on a tower that floats, is too big, or reads the wrong cell', async () => {
   const index = JSON.parse(readFileSync(join(ROOT, 'light', 'index.json'), 'utf8')) as Index;
   const file = readFileSync(join(ROOT, 'light', 'light.glb'));

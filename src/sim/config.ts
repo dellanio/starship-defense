@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'cryo' | 'arc' | 'nova' | 'rail';
+export type TowerKind = 'pulse' | 'flak' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -60,7 +60,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'cryo', 'nova', 'rail'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'polymer', 'cryo', 'nova', 'rail'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -70,6 +70,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   pulse: { muzzleHeight: 0.58, muzzleReach: 0.79 },
   // The processed model's own numbers (src/assets/towers/light/index.json: 0.536 and 0.476) times TOWER_SCALE; a tower that fires all round has no barrel, so the reach is its head.
   flak: { muzzleHeight: 0.643, muzzleReach: 0.571 },
+  // index.json: 0.681 and 0.689 times TOWER_SCALE (the glob leaves the end of the recoiling muzzle tube).
+  polymer: { muzzleHeight: 0.817, muzzleReach: 0.827 },
   cryo: { muzzleHeight: 0.69, muzzleReach: 0.89 },
   arc: { muzzleHeight: 0.52, muzzleReach: 0.85 },
   nova: { muzzleHeight: 0.71, muzzleReach: 0.8 },
@@ -91,6 +93,14 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 80, damage: 12, range: 1.6, rate: 1.2, shards: 8 },
       { cost: 80, damage: 15, range: 1.7, rate: 1.3, shards: 12 },
       { cost: 140, damage: 19, range: 1.8, rate: 1.4, shards: 16, dot: 5, dotTime: 2 },
+    ],
+  },
+  polymer: {
+    name: 'Polymer', role: 'Lobs foam that slows, then eats armor and spreads', color: 0x9be04a, div: 1, roles: ['control', 'antiArmor'],
+    levels: [
+      { cost: 100, damage: 0, range: 2.8, rate: 0.8, slow: 0.45, dotTime: 4 },
+      { cost: 100, damage: 0, range: 3.0, rate: 0.85, slow: 0.5, splash: 0.6, dot: 6, dotTime: 4 },
+      { cost: 170, damage: 0, range: 3.2, rate: 0.9, slow: 0.55, splash: 0.8, dot: 14, dotTime: 4, corrode: 3 },
     ],
   },
   cryo: {

@@ -24,6 +24,24 @@
       "height": 0.707,
       "muzzleHeight": 0.536,
       "muzzleReach": 0.476
+    },
+    "polymer": {
+      "slug": "04-polymer-acid",
+      "cell": [
+        1,
+        0
+      ],
+      "triangles": 4866,
+      "parts": {
+        "base": 2766,
+        "head": 1881,
+        "barrel": 219
+      },
+      "scale": 0.6123,
+      "footprint": 0.76,
+      "height": 0.842,
+      "muzzleHeight": 0.681,
+      "muzzleReach": 0.689
     }
   }
 }

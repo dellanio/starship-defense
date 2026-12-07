@@ -56,6 +56,8 @@ const ROUNDS: Record<RoundKind, RoundStyle> = {
   arc: { body: () => new THREE.IcosahedronGeometry(0.078, 0), metal: 0xaeb58a, ember: 0x3c4a10, tracer: 0xd8e04a, length: 0.4, width: 0.05, capacity: 40 },
   rail: { body: () => slug(0.36, 0.055, 8), metal: 0xb9bdc4, ember: 0x5a1c10, tracer: 0xff6a30, length: 0.83, width: 0.075, capacity: 24 },
   nova: { body: () => slug(0.24, 0.058, 8), metal: 0x383d28, ember: 0x120c04, tracer: 0, length: 0, width: 0, capacity: 60 },
+  // A glob of foam: a lumpy acid-green blob that wobbles in flight, no tracer.
+  polymer: { body: () => new THREE.IcosahedronGeometry(0.1, 1), metal: 0x8fd23c, ember: 0x2f5a0c, tracer: 0, length: 0, width: 0, capacity: 30 },
 };
 
 export class Rounds {
@@ -68,7 +70,7 @@ export class Rounds {
   private readonly dir = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly forward = new THREE.Vector3(0, 0, 1);
-  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0 };
+  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0 };
 
   constructor() {
     for (const [kind, style] of Object.entries(ROUNDS) as [RoundKind, RoundStyle][]) {
@@ -84,7 +86,7 @@ export class Rounds {
   }
 
   update(projectiles: readonly Projectile[], time: number): void {
-    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = 0;
+    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = 0;
     for (const p of projectiles) {
       const style = ROUNDS[p.kind];
       const index = this.counts[p.kind];

@@ -107,6 +107,11 @@ const FORMULAS: Partial<Record<TowerKind, Formula>> = {
     const burn = L.dot ? Math.min(inDisc, hits) * L.dot : 0;
     return (L.rate * hits * hit(a, L.damage) + burn) * visibility(a, false, true);
   },
+  // Control first: the formula values only the acid (true damage on every coated bug, steady state); the slow is valued with the control towers.
+  polymer: (L, a) => {
+    const coated = Math.min(a.pack, L.rate * (L.dotTime ?? 4) * (1 + extra(a, 2 * (L.splash ?? 0)) * 0.775));
+    return coated * (L.dot ?? 0) * visibility(a, false, true);
+  },
   cryo: (L, a) => L.rate * Math.min(a.pack, 1 + (2 * L.range) / a.sigma) * hit(a, L.damage) * visibility(a, false, true),
   nova: (L, a) => L.rate * (hit(a, L.damage) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage)) * visibility(a, false, true),
   rail: (L, a) => L.rate * (1 + extra(a, 1.0)) * hit(a, L.damage, 1) * visibility(a, false, false),

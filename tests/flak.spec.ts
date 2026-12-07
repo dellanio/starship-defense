@@ -64,7 +64,7 @@ test('Flak 360 is catalog tower #2: cheap, short, light division, area role', ()
   expect(t.levels.map((l) => l.shards)).toEqual([8, 12, 16]);
   expect(t.levels.map((l) => l.dot ?? 0)).toEqual([0, 0, 5]);
   expect(t.levels[2].dotTime).toBe(2);
-  expect(CATALOG_ORDER).toEqual(['pulse', FLAK, 'cryo', 'nova', 'rail']);
+  expect(CATALOG_ORDER.slice(0, 2), 'catalog number 2, right after the Sentinel').toEqual(['pulse', FLAK]);
   expect(TOWER_ORDER, 'free play keeps its five').toEqual(['pulse', 'cryo', 'arc', 'nova', 'rail']);
   expect(MECHANICS[FLAK], 'registered').toBeDefined();
 });

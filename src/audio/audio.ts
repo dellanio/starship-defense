@@ -239,6 +239,10 @@ export class AudioEngine {
           this.noise({ duration: 0.11, gain: 0.2, from: 5200 * jitter, to: 1400, type: 'lowpass', attack: 0.001 });
           this.noise({ duration: 0.05, gain: 0.1, from: 900, to: 300, type: 'lowpass' });
           this.tone({ type: 'triangle', from: 220 * jitter, to: 70, duration: 0.09, gain: 0.16, attack: 0.002 });
+        } else if (event.tower.kind === 'polymer' && this.gate('polymer', 0.2)) {
+          // A wet thump: the glob leaving the mouth, and a low gurgle behind it.
+          this.tone({ type: 'sine', from: 190 * jitter, to: 70, duration: 0.14, gain: 0.2, attack: 0.004 });
+          this.noise({ duration: 0.12, gain: 0.1, from: 1100 * jitter, to: 250, type: 'lowpass', attack: 0.004 });
         } else if (event.tower.kind === 'arc' && this.gate('arc', 0.1)) {
           // Single heavy shot.
           if (this.sample('abrams', { gain: 0.5, rate: 1.3 * jitter, length: 0.5 })) return;

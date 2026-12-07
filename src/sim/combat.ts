@@ -70,7 +70,7 @@ export interface Tower {
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
 export interface Projectile {
-  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail'; x: number; y: number; z: number;
+  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer'; x: number; y: number; z: number;
   sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
   target: number; t: number; duration: number; damage: number; splash: number; owner: number; level: number;
   /** Bugs a ricochet or piercing slug has already struck. */
@@ -178,6 +178,13 @@ export abstract class CombatSim {
 
   /** The next number of the mechanics' own random stream. */
   mechRandom(): number { return this.mechRng(); }
+
+  /** Puts a round in the air for a tower mechanic: the sim numbers it, the mechanic's `land` hook decides what happens when it arrives. */
+  launch(round: Omit<Projectile, 'id'>): Projectile {
+    const p: Projectile = { id: this.nextId++, ...round };
+    this.projectiles.push(p);
+    return p;
+  }
 
   abstract get totalWaves(): number;
   /** Seconds of the countdown between waves. */
@@ -386,11 +393,12 @@ export abstract class CombatSim {
     this.events.push({ type: 'end', victory });
   }
 
-  pickTarget(t: Tower, range: number): Enemy | null {
+  /** The bug the tower would shoot; `accept` narrows the choice (a tower that prefers some bugs asks twice, narrow first). */
+  pickTarget(t: Tower, range: number, accept?: (e: Enemy) => boolean): Enemy | null {
     let best: Enemy | null = null;
     let bestScore = -Infinity;
     for (const e of this.enemies) {
-      if (!e.alive || ((e.camo || e.underground) && !this.canTarget(e, t))) continue;
+      if (!e.alive || ((e.camo || e.underground) && !this.canTarget(e, t)) || (accept && !accept(e))) continue;
       const d = Math.hypot(e.x - t.x, e.z - t.z);
       if (d > range + ENEMIES[e.kind].radius * 0.5) continue;
       const score = t.mode === 'first' ? this.progress(e) : t.mode === 'strong' ? e.hp + e.shield + this.progress(e) * 0.001 : -d;
@@ -415,7 +423,7 @@ export abstract class CombatSim {
       if (!target) continue;
       aim.x = target.x; aim.z = target.z;
       const gap = Math.hypot(target.x - t.x, target.z - t.z);
-      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' || t.kind === 'flak' ? 'pulse' : t.kind];
+      const duration = t.kind === 'nova' ? SHELL_FLIGHT : gap / SPEED[t.kind === 'cryo' || t.kind === 'flak' || t.kind === 'polymer' ? 'pulse' : t.kind];
       // Unguided rounds lead the target.
       if (t.kind === 'nova' || t.kind === 'rail') this.predict(target, duration, aim);
       if (t.kind !== 'cryo' && t.kind !== 'arc') {
@@ -519,13 +527,13 @@ export abstract class CombatSim {
     for (const p of this.projectiles) {
       const before = Math.min(1, p.t);
       p.t += dt / p.duration;
-      const homing = p.kind === 'pulse' || p.kind === 'arc';
+      const homing = p.kind === 'pulse' || p.kind === 'arc' || p.kind === 'polymer';
       const target = homing ? this.enemies.find((e) => e.id === p.target && e.alive) : undefined;
       if (target) { p.tx = target.x; p.tz = target.z; p.ty = ENEMIES[target.kind].hover; }
       const k = Math.min(1, p.t);
       p.x = p.sx + (p.tx - p.sx) * k;
       p.z = p.sz + (p.tz - p.sz) * k;
-      p.y = p.sy + (p.ty - p.sy) * k + (p.kind === 'nova' ? Math.sin(k * Math.PI) * 2.2 : 0);
+      p.y = p.sy + (p.ty - p.sy) * k + (p.kind === 'nova' ? Math.sin(k * Math.PI) * 2.2 : p.kind === 'polymer' ? Math.sin(k * Math.PI) * 0.35 : 0);
       const owner = this.towers.find((t) => t.id === p.owner) ?? null;
       if (p.kind === 'rail') {
         this.pierce(p, before, k, owner);
@@ -533,6 +541,8 @@ export abstract class CombatSim {
         continue;
       }
       if (p.t < 1) { keep.push(p); continue; }
+      const mechanic = MECHANICS[p.kind];
+      if (mechanic?.land) { mechanic.land(this, p, owner); continue; }
       if (p.kind === 'nova') {
         this.events.push({ type: 'blast', x: p.tx, z: p.tz, radius: p.splash });
         for (const e of this.enemies) {

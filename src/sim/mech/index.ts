@@ -1,6 +1,7 @@
-import type { CombatSim, Tower } from '../combat.ts';
+import type { CombatSim, Projectile, Tower } from '../combat.ts';
 import type { TowerKind, TowerLevel } from '../config.ts';
 import { flak } from './flak.ts';
+import { polymer } from './polymer.ts';
 
 /**
  * A catalog tower's own behaviour. When a kind has an entry here, `stepTowers` hands the tower to it and skips the legacy
@@ -12,6 +13,11 @@ import { flak } from './flak.ts';
 export interface TowerMechanic {
   /** Called every step for every tower of the kind once it has deployed; `stats` already carries the amp bonus. */
   step(sim: CombatSim, tower: Tower, stats: TowerLevel, dt: number): void;
+  /**
+   * A round of this kind (launched with `sim.launch`) has arrived. The owner is null when the tower was sold in flight; the round carries
+   * the level it was fired at, so the effect does not depend on the tower still standing.
+   */
+  land?(sim: CombatSim, round: Projectile, owner: Tower | null): void;
 }
 
-export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak };
+export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, polymer };

@@ -54,6 +54,9 @@ DIVISIONS = {1: 'light', 2: 'heavy', 3: 'special', 4: 'support'}
 CATALOG = {
     # Flak 360: a ring base and yoke, then an octagonal head with four twin-barrel pods; it fires all round, so no recoiling barrel.
     '02-flak-360': dict(kind='flak', div=1, forward='-Y', split=0.146, barrel=None, pivot=None, width=0.8),
+    # Polymer: octagonal base, a geared yoke, then a head carrying the acid tank and a long flared muzzle (the recoiling barrel, from y -0.46 forward).
+    # Measured with tools/blender/catalog_probe.py: the barrel points along -X as imported; the head's plate starts at z 0.165; the muzzle tube is z 0.28..0.57.
+    '04-polymer-acid': dict(kind='polymer', div=1, forward='-X', split=0.165, barrel=(-0.46, 0.2), pivot=None, width=0.76),
 }
 
 FORWARD = {'-Y': 0.0, '+Y': math.pi, '-X': math.pi / 2, '+X': -math.pi / 2}  # the turn about Z that makes the barrel point along -Y

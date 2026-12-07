@@ -17,6 +17,8 @@ const CROWD_DETAIL = { high: { near: 12, far: 40 }, low: { near: 6, far: 14 } };
 /** Beyond this distance a siege bug always uses the swarm model. */
 const CROWD_REACH = 16;
 /** Brightness lift of the small kinds in the siege. */
+/** What a polymer coat does to a bug's colour: less red and blue, more green. */
+const COAT_TINT = new THREE.Color(0.78, 1.25, 0.55);
 const LIFT_IN_CROWD: Partial<Record<EnemyKind, number>> = { mite: 1.6, skitter: 1.3 };
 /** The kinds that carry a health bar in a swarm. */
 const BIG: ReadonlySet<EnemyKind> = new Set(['bulwark', 'warden', 'leviathan', 'ram']);
@@ -344,6 +346,8 @@ export class Units {
       this.tint.setRGB(1 + flash - e.slow * 0.35, 1 + flash * 0.8 + e.slow * 0.1, 1 + flash + e.slow * 0.8);
       // Seen from the siege camera, the small shells are lifted off the sand.
       if (crowd && LIFT_IN_CROWD[e.kind]) this.tint.multiplyScalar(LIFT_IN_CROWD[e.kind]!);
+      // Foam on the shell: acid green over whatever the frost did, so a coated bug reads at a glance.
+      if (e.coat) this.tint.multiply(COAT_TINT);
       if (set) {
         this.euler.set(0, yaw, Math.sin(stride) * (flying ? 0 : 0.035));
         this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear)));

@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -446,6 +446,11 @@ export class Vfx {
           this.light(x, 1, z, C.muzzle, 5, 0.14);
         } else if (t.kind === 'flak' && event.rays) {
           this.flakBurst(t, event.rays);
+        } else if (t.kind === 'polymer') {
+          // A thick lob out of a wide mouth: a green gout and a low puff, no flash, no brass.
+          const [x, y, z] = this.muzzle(t);
+          this.burst(x, y, z, C.polymer, 5, 1.6, 0.3, 0.06, 1.6, 6, 0.2);
+          this.puff(x, y - 0.05, z, 2, 0.2, 0.22, 0.5);
         } else if (t.kind === 'rail') {
           const [x, y, z] = this.muzzle(t);
           this.muzzleBlast(x, y, z, t.yaw, 1.2 + t.level * 0.15);
@@ -492,6 +497,14 @@ export class Vfx {
         const heavy = event.kind === 'rail';
         // A flak burst lands up to sixteen shards at once: each gets a flash and a pinch of sparks, no gore of its own.
         const shard = event.kind === 'flak';
+        if (event.kind === 'polymer') {
+          // A glob bursting on a bug: acid green droplets, a ring on the ground and a puddle that stays a while.
+          this.flare(event.x, event.y, event.z, C.polymer, 0.4, 0.1, 1.5);
+          this.burst(event.x, event.y, event.z, C.polymer, 9, 1.9, 0.5, 0.055, 1.6, 7, 0.25);
+          this.decals.add('wave', event.x, event.z, 0.1, 0.5, 0.35, C.polymer, 0.6);
+          this.decals.add('scorch', event.x, event.z, 0.25, 0.32, 2.4, C.polymer, 0.35, 0.05);
+          break;
+        }
         this.flare(event.x, event.y, event.z, tint, heavy ? 0.6 : shard ? 0.18 : 0.26, heavy ? 0.12 : 0.07, 1.8);
         this.burst(event.x, event.y, event.z, tint, heavy ? 10 : shard ? 2 : 4, heavy ? 4.2 : 2.6, heavy ? 0.32 : 0.2, heavy ? 0.065 : 0.045, 2, 7, 0.5);
         // A round that gets through throws gore; a heavy one also knocks chips loose.
