@@ -11,6 +11,45 @@ const WEIGHT: Partial<Record<Role, number>> = { core: 4, aoe: 2, antiArmor: 1.5,
 /** Roles the kit builds only under a rule of their own (support behind a cluster, economy on breathers: added with those towers). */
 const RULED: Role[] = ['economy', 'support', 'detect', 'global'];
 
+/**
+ * What an economy rule wants next. `breather`: the extractors are bought and upgraded only while the wave being fought (or about to be) is
+ * a breather. `always`: at the first chance, before any gun. The order is the same: the first extractor, its second level, the second
+ * extractor, then the rest of the levels. In `breather` mode, while the next step is out of reach the credits are held ('save') so the guns do not
+ * eat them; the `always` player buys the step the moment it can pay for it and otherwise plays on like the plain kit.
+ */
+export type EconomyMode = 'breather' | 'always';
+
+/** Towers that fight: the line the bots keep growing wave by wave (economy towers do not count toward it). */
+export const guns = (sim: CombatSim) => sim.towers.filter((t) => !hasRole(t.kind, 'economy'));
+/** How many guns the bots want standing in the wave being fought, or the next one to come. */
+export const gunLine = (sim: CombatSim) => Math.min(18, 3 + Math.max(1, sim.wave));
+export type EconomyMove = { buy: TowerKind } | { upgrade: number } | 'save' | null;
+
+export function economyMove(sim: CombatSim, mode: EconomyMode, breather: boolean): EconomyMove {
+  // The patient player invests only the surplus: a breather is on, and the gun line stands but for the wave's newest gun, whose place the extractor takes.
+  if (mode === 'breather' && (!breather || guns(sim).length < gunLine(sim) - 1)) return null;
+  // Even the rusher opens with the two core guns the kit builds first: it is greedy, not blind.
+  if (mode === 'always' && guns(sim).length < 2) return null;
+  const kinds = (sim.arsenal as TowerKind[]).filter((k) => sim.canUse(k) && hasRole(k, 'economy'));
+  if (!kinds.length) return null;
+  const kind = kinds[0];
+  const mine = sim.towers.filter((t) => t.kind === kind);
+  // The first rung that is not climbed yet: no tower, a level-1 tower, a free slot, then any tower below level 3.
+  let move: EconomyMove;
+  let price: number;
+  const low = mine.find((t) => t.level === 0);
+  if (!mine.length) { move = { buy: kind }; price = cost(kind); }
+  else if (low && mine.length === 1) { move = { upgrade: low.id }; price = sim.upgradeCost(low) ?? Infinity; }
+  else if (!sim.atLimit(kind)) { move = { buy: kind }; price = cost(kind); }
+  else {
+    const next = mine.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || a.id - b.id)[0];
+    if (!next) return null;
+    move = { upgrade: next.id }; price = sim.upgradeCost(next) ?? Infinity;
+  }
+  // Waiting for the money is only done by a player who plans around breathers; the one that rushes spends what it has and carries on.
+  return sim.credits >= price ? move : mode === 'breather' ? 'save' : null;
+}
+
 export interface Choice { kind: TowerKind; /** A detector the next waves need: built even when the tower cap for this wave is reached. */ urgent: boolean }
 
 /** The bugs of the current wave and the next two, as kinds with counts. */

@@ -1,9 +1,10 @@
 // Simulated players for balancing, driven only through the public simulation API.
 import { TOWERS, type Difficulty, type TowerKind } from '../src/sim/config.ts';
+import { pressureIndex } from '../src/sim/economics.ts';
 import type { LaneMap } from '../src/sim/laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from '../src/sim/stage.ts';
 import { Sim } from '../src/sim/sim.ts';
-import { pickKind } from './kit.ts';
+import { economyMove, gunLine, guns, pickKind, type EconomyMode } from './kit.ts';
 
 export interface Profile {
   /** How far down the ranking of tiles a placement may land: 0 is always the best one. */
@@ -16,6 +17,8 @@ export interface Profile {
   plan: TowerKind[];
   /** Choose what to build from the arsenal's roles and the coming waves (scripts/kit.ts) instead of cycling `plan`. */
   kit?: boolean;
+  /** A greed rule for the economy towers (scripts/kit.ts economyMove); the plain kit profiles never build them. */
+  economy?: EconomyMode;
 }
 
 const MIXED: TowerKind[] = ['pulse', 'pulse', 'cryo', 'nova', 'pulse', 'arc', 'rail', 'nova', 'arc', 'rail'];
@@ -39,6 +42,10 @@ export const PROFILES = {
   kitGood: { spread: 0.15, think: 2, actions: 2, strike: true, plan: [], kit: true },
   /** The casual player's habits, role-aware. */
   kitCasual: { spread: 0.35, think: 4, actions: 2, strike: false, plan: [], kit: true },
+  /** The expert kit that also buys and upgrades the economy towers, only while a breather is being fought or is next. */
+  greedyBreather: { spread: 0, think: 0.5, actions: 1, strike: true, plan: [], kit: true, economy: 'breather' },
+  /** The expert kit that buys and upgrades the economy towers at the first chance, before any gun. */
+  greedyAlways: { spread: 0, think: 0.5, actions: 1, strike: true, plan: [], kit: true, economy: 'always' },
 } satisfies Record<string, Profile>;
 
 export type ProfileName = keyof typeof PROFILES;
@@ -62,6 +69,83 @@ function ranked(map: LaneMap, range: number): [number, number][] {
   return list;
 }
 
+/** How a tower class wants its pad chosen beyond plain coverage (notes B0). Kinds not listed use the coverage rank, exactly as the legacy bots always did. */
+export const PLACEMENT: Partial<Record<TowerKind, 'bendInterior' | 'straightAligned'>> = { flak: 'bendInterior', disc: 'straightAligned' };
+
+/** Heading of the path between two consecutive points. */
+const heading = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.atan2(b.z - a.z, b.x - a.x);
+const wrap = (angle: number) => Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
+
+/**
+ * The stretch of lane a pad covers at this range, as indices into the path; with the heading change from its first point to its last.
+ * Exported for the tests of the two heuristics below.
+ */
+export function stretch(map: LaneMap, col: number, row: number, range: number): { length: number; turn: number } {
+  const path = map.path, x = map.tileX(col), z = map.tileZ(row);
+  let length = 0, first = -1, last = -1;
+  for (let i = 1; i < path.length; i++) {
+    if (Math.hypot(path[i].x - x, path[i].z - z) > range) continue;
+    length += path[i].d - path[i - 1].d;
+    if (first < 0) first = i;
+    last = i;
+  }
+  return { length, turn: first < 0 || last <= first ? 0 : wrap(heading(path[last - 1], path[last]) - heading(path[first - 1], path[first])) };
+}
+
+/**
+ * How long a straight run of lane lies along one line through the pad, within range: what a thrown blade or a straight burst can cut
+ * through. A run is a stretch of the path that holds its heading; its points count when they are within `LATERAL` of the line the pad
+ * makes with that heading (the pad sits at the end of the run, or in line with it past a corner).
+ */
+const LATERAL = 0.6;
+export function aligned(map: LaneMap, col: number, row: number, range: number): number {
+  const path = map.path, x = map.tileX(col), z = map.tileZ(row);
+  let best = 0, run = 0, runHeading = 0, start = 1;
+  const close = (end: number) => {
+    const ux = Math.cos(runHeading), uz = Math.sin(runHeading);
+    let along = 0;
+    for (let i = start; i <= end; i++) {
+      const dx = path[i].x - x, dz = path[i].z - z;
+      if (Math.hypot(dx, dz) <= range && Math.abs(dx * uz - dz * ux) <= LATERAL) along += path[i].d - path[i - 1].d;
+    }
+    best = Math.max(best, along);
+  };
+  for (let i = 1; i < path.length; i++) {
+    const h = heading(path[i - 1], path[i]);
+    if (i === start) { runHeading = h; run = 1; continue; }
+    if (wrap(h - runHeading) > 0.12) { close(i - 1); start = i; runHeading = h; run = 1; } else run++;
+  }
+  if (run) close(path.length - 1);
+  return best;
+}
+
+const placements = new Map<LaneMap, Map<TowerKind, [number, number][]>>();
+/** Every pad the tower may stand on in the order its class prefers: plain coverage for the legacy guns, bends for the Flak, straight runs for the Disc. */
+export function rankFor(map: LaneMap, kind: TowerKind): [number, number][] {
+  const range = TOWERS[kind].levels[0].range;
+  const rule = PLACEMENT[kind];
+  if (!rule) return ranked(map, range);
+  let byKind = placements.get(map);
+  if (!byKind) { byKind = new Map(); placements.set(map, byKind); }
+  let list = byKind.get(kind);
+  if (!list) {
+    const score = ([c, r]: [number, number]) => {
+      const s = stretch(map, c, r, range);
+      return rule === 'bendInterior' ? s.length * (1 + Math.min(s.turn, Math.PI / 2) / (Math.PI / 2)) : aligned(map, c, r, range) + 0.1 * s.length;
+    };
+    list = ranked(map, range).map((t) => [t, score(t)] as const).sort((a, b) => b[1] - a[1]).map(([t]) => t);
+    byKind.set(kind, list);
+  }
+  return list;
+}
+
+/** A pad for a tower that never fires: out of the way, where no gun would want the room. */
+function idlePad(sim: Sim): [number, number] | null {
+  const taken = new Set(ranked(sim.map, 3).slice(0, 80).map(([c, r]) => `${c},${r}`));
+  for (let c = 0; c < sim.map.cols; c++) for (let r = 0; r < sim.map.rows; r++) if (!taken.has(`${c},${r}`) && sim.canBuild(c, r)) return [c, r];
+  return null;
+}
+
 export interface Run {
   won: boolean; wave: number; lives: number; maxLives: number; credits: number; towers: number; kills: number; minutes: number;
   /** Whether the Queen of the last wave died before reaching the base. */
@@ -71,6 +155,8 @@ export interface Run {
   /** Only the role-aware profiles report these: towers built per kind, and the wave count when each kind was first built (0 = before the first wave). */
   built?: Record<string, number>;
   firstWave?: Record<string, number>;
+  /** Role-aware profiles only: every credit the run took in (start, kills, clear bonuses, income); nothing is ever sold, so it is what is left plus what stands. */
+  earned?: number;
 }
 
 export function play(difficulty: Difficulty, name: ProfileName, seed: number, stage: LaneStage = FREE_LANE_STAGE): Run {
@@ -86,14 +172,37 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
   let built = 0;
   let finalQueen = false;
   let ramKilled = false;
+  const start = sim.credits;
+  const breathers = new Map<number, boolean>();
+  /** The wave being fought, or the one the break is counting down to, is a breather. */
+  const breather = () => {
+    // Before the first call the wave to come is number 1; between waves the break counts down to wave + 1; mid-fight it is this wave.
+    const wave = sim.phase === 'ready' || Number.isFinite(sim.nextWaveIn) ? sim.wave + 1 : sim.wave;
+    if (wave < 1 || wave > sim.totalWaves) return false;
+    let is = breathers.get(wave);
+    // The stage marks its breathers with a B; a stage with no pattern is read by the rule-3 line instead, opener left out.
+    if (is === undefined) { is = stage.pattern ? stage.pattern[wave - 1] === 'B' : wave > 1 && pressureIndex(stage, difficulty, wave) <= 0.65; breathers.set(wave, is); }
+    return is;
+  };
   for (let tick = 1; !sim.over && tick < 60 * 60 * 40; tick++) {
     if (tick === 1 || tick % every === 0) {
       for (let n = 0; n < profile.actions; n++) {
+        // A greed rule comes first: it buys or upgrades its tower, or holds the credits for it so the guns do not spend them.
+        const greed = profile.economy ? economyMove(sim, profile.economy, breather()) : null;
+        if (greed === 'save') break;
+        if (greed && 'buy' in greed) {
+          const pad = idlePad(sim);
+          if (pad && sim.place(greed.buy, pad[0], pad[1])) { built++; built_[greed.buy] = (built_[greed.buy] ?? 0) + 1; firstWave[greed.buy] ??= sim.wave; }
+          continue;
+        }
+        if (greed) { sim.upgrade(greed.upgrade); continue; }
         const choice = profile.kit ? pickKind(sim) : null;
-        if (sim.towers.length < Math.min(18, 3 + Math.max(1, sim.wave)) || choice?.urgent) {
+        // Economy towers do not fight: they neither fill the gun line nor get the general upgrades (their own rule decides those).
+        const line = guns(sim);
+        if (line.length < gunLine(sim) || choice?.urgent) {
           if (profile.kit ? !choice : !plan.length) break;
           const kind = choice ? choice.kind : plan[built % plan.length];
-          const open = ranked(sim.map, TOWERS[kind].levels[0].range).filter(([c, r]) => sim.canBuild(c, r));
+          const open = rankFor(sim.map, kind).filter(([c, r]) => sim.canBuild(c, r));
           const pick = open[Math.floor(random() * profile.spread * open.length)];
           if (pick && sim.place(kind, pick[0], pick[1])) {
             built++;
@@ -101,7 +210,7 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
             firstWave[kind] ??= sim.wave;
           }
         } else {
-          const next = sim.towers.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
+          const next = line.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
           if (next) sim.upgrade(next.id);
         }
       }
@@ -125,11 +234,13 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
     won: sim.phase === 'won', wave: sim.wave, lives: sim.lives, maxLives: sim.maxLives,
     credits: Math.floor(sim.credits), towers: sim.towers.length, kills: sim.kills, minutes: sim.time / 60, finalQueen,
     ...(ramKilled ? { ramKilled } : {}),
-    ...(profile.kit ? { built: built_, firstWave } : {}),
+    ...(profile.kit ? { built: built_, firstWave, earned: Math.floor(sim.credits + sim.towers.reduce((sum, t) => sum + t.spent, 0) - start) } : {}),
   };
 }
 
 export interface Survey {
+  /** Mean credits taken in per run (role-aware profiles only). */
+  earned?: number;
   /** Share of runs won. */
   wins: number;
   /** Mean share of base integrity left, over the runs won. */
@@ -151,5 +262,6 @@ export function survey(difficulty: Difficulty, name: ProfileName, seeds: number,
     defeats: runs.filter((r) => !r.won).map((r) => r.wave),
     queen: won.length ? won.filter((r) => r.finalQueen).length / won.length : 0,
     ram: won.length ? won.filter((r) => r.ramKilled).length / won.length : 0,
+    ...(runs[0]?.earned !== undefined ? { earned: runs.reduce((sum, r) => sum + r.earned!, 0) / runs.length } : {}),
   };
 }
