@@ -72,10 +72,9 @@ test('the journey shows ten phases in four acts and only phase 1 is open', async
   await expect(node(page, 1)).toBeEnabled();
   await expect(node(page, 2)).toHaveAttribute('data-state', 'locked');
   await expect(node(page, 2)).toBeDisabled();
-  // Phase 3 is built but closed until phase 2 is won; the rest are still ahead.
-  await expect(node(page, 3)).toHaveAttribute('data-state', 'locked');
-  await expect(node(page, 3)).toBeDisabled();
-  for (const n of [4, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
+  // Phases 3 and 4 are built but closed until the one before is won; the rest are still ahead.
+  for (const n of [3, 4]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
+  for (const n of [5, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
 });
 
 test('a phase opens a briefing with its story and the scenery of the stage behind it', async ({ page, isMobile }) => {
@@ -356,8 +355,10 @@ test('winning phase 3 leads to the Act I closing, always skippable; a defeat or 
   await press(page, 'section[data-screen="closing"] [data-act="continue"]', isMobile);
   await screenActive(page, 'journey');
   await expect(node(page, 3)).toHaveAttribute('data-medal', '3');
-  await expect(node(page, 4)).toHaveAttribute('data-state', 'ahead');
-  await expect(node(page, 4)).toBeDisabled();
+  await expect(node(page, 4)).toHaveAttribute('data-state', 'open');
+  await expect(node(page, 4)).toBeEnabled();
+  await expect(node(page, 5)).toHaveAttribute('data-state', 'ahead');
+  await expect(node(page, 5)).toBeDisabled();
   // Every win of phase 3 shows it again, and Escape skips it.
   await press(page, '[data-el="journeyList"] [data-phase="3"]', isMobile);
   await deploy(page, isMobile);
@@ -368,5 +369,39 @@ test('winning phase 3 leads to the Act I closing, always skippable; a defeat or 
     await page.keyboard.press('Escape');
     await screenActive(page, 'journey');
   }
+  expect(errors).toEqual([]);
+});
+
+test('phase 4 opens only after phase 3 is won, a siege in the mine: two shafts, no soldiers, the Artillery, the Flak and the Polymer', async ({ page, isMobile }) => {
+  test.setTimeout(150_000);
+  const errors = await boot(page);
+  await reachCanyon(page, isMobile);
+  await deploy(page, isMobile);
+  // Back on the journey, phase 4 is closed while phase 3 has not been won.
+  await hook(page, 'finishRun', false, 0);
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
+  await screenActive(page, 'journey');
+  await expect(node(page, 4)).toHaveAttribute('data-state', 'locked');
+  await expect(node(page, 4)).toBeDisabled();
+  await press(page, '[data-el="journeyList"] [data-phase="3"]', isMobile);
+  await deploy(page, isMobile);
+  await winPhase(page, 0.9);
+  await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+  await screenActive(page, 'closing');
+  await press(page, 'section[data-screen="closing"] [data-act="continue"]', isMobile);
+  await screenActive(page, 'journey');
+  await expect(node(page, 4)).toHaveAttribute('data-state', 'open');
+  await press(page, '[data-el="journeyList"] [data-phase="4"]', isMobile);
+  await screenActive(page, 'briefing');
+  await expect(page.locator('section[data-screen="briefing"] h2')).toHaveText('Mine Seven');
+  await expect(page.locator('[data-el="story"] p')).toHaveCount(3);
+  await deploy(page, isMobile);
+  const d = await diag(page);
+  expect(d.campaign).toBe(4);
+  expect(d.mode).toBe('siege');
+  expect(d.field.burrows).toBe(2);
+  expect(d.soldiers).toEqual([]);
+  expect([...(await visibleCards(page))].sort()).toEqual(['cryo', 'flak', 'nova', 'polymer', 'pulse', 'wall']);
   expect(errors).toEqual([]);
 });

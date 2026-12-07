@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { aligned, play, rankFor, stretch, survey, type ProfileName } from '../scripts/bots.ts';
+import { playSiege } from '../scripts/siege-bot.ts';
 import { economyMove } from '../scripts/kit.ts';
+import { PHASE2 } from '../src/game/stages/phase2.ts';
+import { PHASE4 } from '../src/game/stages/phase4.ts';
 import { CLEAR_BONUS, ENEMIES, TOWERS, type Difficulty, type Role, type TowerKind, type WaveGroup } from '../src/sim/config.ts';
 import type { LaneMap } from '../src/sim/laneMap.ts';
 import { income, pressureIndex } from '../src/sim/economics.ts';
@@ -224,4 +227,18 @@ test('the patient bot first buys an extractor on the first breather, the rusher 
   expect(rusher.built?.[kind('extractor')]).toBeLessThanOrEqual(2);
   // The plain kit never touches the economy tower, so every earlier survey stays the same.
   expect(play('commander', 'kit', 1, stage).built?.[kind('extractor')]).toBeUndefined();
+});
+
+// ---- Plan Task K1.6: the siege bot learns the kit; its old plan must not change ----
+
+test('siege: the defence plan replays exactly as before, and the kit plan builds the arsenal by role', () => {
+  test.setTimeout(180_000);
+  // Recorded before the kit plan existed (commander expert, seed 1): the free siege and phase 2.
+  expect(playSiege('commander', 'defence', 1, { skill: 'expert' })).toMatchObject({ won: true, wave: 10, lives: 104, maxLives: 160, towers: 20, walls: 33, kills: 1524, peak: 156, soldiers: 4 });
+  expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 })).toMatchObject({ won: true, wave: 6, lives: 102, maxLives: 160, towers: 17, walls: 37, kills: 250, peak: 44, soldiers: 0 });
+  // The role-aware plan reads the arsenal of phase 4 and builds each of its roles; the economy tower is never part of a siege plan's mix.
+  const kit = playSiege('commander', 'kit', 1, { skill: 'expert', stage: PHASE4 });
+  expect(Object.keys(kit.built ?? {}).sort()).toEqual(['cryo', 'flak', 'nova', 'polymer', 'pulse']);
+  expect(kit.built!.pulse, 'two core guns first, then more').toBeGreaterThanOrEqual(2);
+  expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 }).built, 'only the kit plan reports what it built').toBeUndefined();
 });

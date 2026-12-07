@@ -4,6 +4,7 @@ import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } fr
 import { PHASE1 } from './stages/phase1.ts';
 import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
+import { PHASE4 } from './stages/phase4.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -65,7 +66,15 @@ export const PHASES: Phase[] = [
     ],
     stage: PHASE3,
   },
-  ahead(4, 'Mine Seven', 2, 'The miners wrote it down: the floor opened from below.'),
+  {
+    n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'salt', playable: true,
+    story: [
+      'Mine Seven stopped sending ore counts nine days ago. The last line in the log reads: the floor opened from below.',
+      'The crew is inside the wall, and the swarm is coming up two shafts, one east and one west.',
+      'The Artillery, the Flak and the Polymer cannon came on the same transport. Use them: the heavy ones are armored.',
+    ],
+    stage: PHASE4,
+  },
   ahead(5, 'Fungus Grove', 2, 'A nursery. This attack is organised.'),
   ahead(6, 'Acid Marsh', 3, 'The scientists, surrounded, studied the weak point.'),
   ahead(7, 'Ice Plateau', 3, 'Only from here does the fleet hear you. Two roads climb to the antenna.'),

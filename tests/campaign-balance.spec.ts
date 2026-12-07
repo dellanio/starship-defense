@@ -85,3 +85,6 @@ test.describe('phase 3, Echo Canyon (Lane)', () => {
     }
   });
 });
+// Phase 4 is measured with the `defence` plan, the same pulse / Artillery / Cryo cycle as phase 2 and the free siege: the role-aware `kit` plan
+// builds the Flak and the Polymer too and does clearly worse in a siege (see the K1.6 rulings in docs/torres-ledger.md), so it is not the yardstick here.
+test.describe('phase 4, Mine Seven (Siege)', () => targets('phase 4', siege(phase(4).stage as SiegeStage)));

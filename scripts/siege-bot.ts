@@ -5,6 +5,7 @@ import { SOLDIER } from '../src/sim/siege/config.ts';
 import { START } from '../src/sim/siege/map.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { FREE_SIEGE_STAGE, type SiegeStage } from '../src/sim/stage.ts';
+import { guns, pickKind } from './kit.ts';
 
 /** How well the `defence` plan is played, after the profiles of the lane bots. */
 export const SIEGE_SKILLS = {
@@ -17,8 +18,8 @@ export const SIEGE_SKILLS = {
 };
 export type SiegeSkill = keyof typeof SIEGE_SKILLS;
 
-/** `soldiers`: no towers, as many men as the credits allow, walls and artillery. */
-export type SiegePlan = 'idle' | 'walls' | 'soldiers' | 'defence';
+/** `soldiers`: no towers, as many men as the credits allow, walls and artillery. `kit`: the `defence` plan with the towers picked by role (scripts/kit.ts) instead of cycling a list. */
+export type SiegePlan = 'idle' | 'walls' | 'soldiers' | 'defence' | 'kit';
 
 /** Tower positions inside the wall, taking turns between the four sides. */
 const SPOTS: [number, number][] = [
@@ -43,6 +44,8 @@ function choose(sim: SiegeSim, slip: number): [number, number] | undefined {
 export interface SiegeRun {
   won: boolean; wave: number; lives: number; maxLives: number; towers: number; walls: number; kills: number; minutes: number; peak: number;
   soldiers: number; soldiersLost: number;
+  /** The `kit` plan only: towers built per kind. */
+  built?: Record<string, number>;
 }
 
 export function playSiege(
@@ -58,17 +61,24 @@ export function playSiege(
   const kinds = KINDS.filter((k) => sim.canUse(k));
   if (!free) sim.squad.soldiers.length = 0;
   let built = 0, peak = 0, lost = 0;
+  const built_: Record<string, number> = {};
+  const defence = plan === 'defence' || plan === 'kit';
   for (let tick = 1; !sim.over && tick < 60 * 60 * 60; tick++) {
     if (plan !== 'idle' && tick % every === 1) {
       if (sim.canRepair) sim.repairAll();
       if (plan === 'soldiers' && hire) sim.hireSoldier();
-      if (plan === 'defence') {
+      if (defence) {
         for (let n = 0; n < how.actions; n++) {
           const spot = choose(sim, how.spread ? random() * how.spread : 0);
-          const open = !!spot && sim.towers.length < Math.min(SPOTS.length, 5 + sim.wave * 2);
-          if (open) { if (sim.place(kinds[built % kinds.length], spot[0], spot[1])) built++; }
-          else {
-            const next = sim.towers.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
+          // The kit plan builds what its roles ask for, and a detector it needs is built past the tower cap of the wave.
+          const choice = plan === 'kit' ? pickKind(sim) : null;
+          const line = plan === 'kit' ? guns(sim) : sim.towers;
+          const open = !!spot && (line.length < Math.min(SPOTS.length, 5 + sim.wave * 2) || !!choice?.urgent);
+          if (open) {
+            const kind = plan === 'kit' ? choice?.kind : kinds[built % kinds.length];
+            if (kind && sim.place(kind, spot[0], spot[1])) { built++; built_[kind] = (built_[kind] ?? 0) + 1; }
+          } else {
+            const next = line.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
             if (next) sim.upgrade(next.id);
           }
         }
@@ -76,12 +86,12 @@ export function playSiege(
         if (hire && sim.towers.length >= 6 && sim.credits >= SOLDIER.cost) sim.hireSoldier();
       }
       // Reinforce the weak pieces, gates first, with whatever is left over.
-      if (sim.canRepair && (plan !== 'defence' || sim.credits > 120)) {
+      if (sim.canRepair && (!defence || sim.credits > 120)) {
         const weak = START.filter((s) => sim.structureAt(s.col, s.row)?.starting).sort((a, b) => (a.kind === 'gate' ? 0 : 1) - (b.kind === 'gate' ? 0 : 1))[0];
         if (weak) sim.placeWall(weak.col, weak.row);
       }
     }
-    const aims = sim.strikeEnabled && (plan === 'soldiers' || (plan === 'defence' && how.strike));
+    const aims = sim.strikeEnabled && (plan === 'soldiers' || (defence && how.strike));
     if (aims && tick % Math.max(30, every) === 0 && sim.strikeCooldown === 0 && sim.enemies.length) {
       // The artillery goes on whatever is biting the base; otherwise on the front of a big pack.
       const near = [...sim.enemies].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
@@ -99,5 +109,6 @@ export function playSiege(
     won: sim.phase === 'won', wave: sim.wave, lives: sim.lives, maxLives: sim.maxLives, towers: sim.towers.length,
     walls: sim.structures.filter((s) => s.kind !== 'tower').length, kills: sim.kills, minutes: sim.time / 60, peak,
     soldiers: sim.squad.soldiers.length, soldiersLost: lost,
+    ...(plan === 'kit' ? { built: built_ } : {}),
   };
 }
