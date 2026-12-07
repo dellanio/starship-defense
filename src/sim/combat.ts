@@ -3,7 +3,7 @@ import { MECHANICS } from './mech/index.ts';
 import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
 import {
   AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
-  type Difficulty, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel,
+  type Difficulty, type EnemyKind, type Kit, type TargetMode, type TowerKind, type TowerLevel,
 } from './config.ts';
 
 /** The rules both modes share: bugs, towers, projectiles and the artillery strike. Maps and movement differ. */
@@ -79,6 +79,8 @@ export interface Tower {
   misses?: number;
   /** Drone: its plane, from the step it takes off; it lives on the tower, so it goes the moment the strip is sold. */
   craft?: Aircraft;
+  /** Radar: the level its auras were last laid out for (they are laid out again when it changes). */
+  auraLevel?: number;
 }
 
 /**
@@ -122,6 +124,10 @@ export interface Aura {
   range: number;
   armorPierce: number;
   damageSkip?: readonly TowerKind[];
+  /** Only towers of this card group take it (the Radar's level 3 gift to the ballistic towers). Absent: every fighting tower. */
+  kit?: Kit;
+  /** Thermal vision: the towers it reaches target camouflaged and buried bugs as a detector does (the Radar from level 2). */
+  detect?: boolean;
 }
 
 export interface Strike { x: number; z: number; time: number }
@@ -401,7 +407,7 @@ export abstract class CombatSim {
   private auraTargets(aura: Aura, source: Tower): number[] {
     return this.towers
       .filter((t) => t.id !== source.id && Math.hypot(t.x - source.x, t.z - source.z) <= aura.radius
-        && !TOWERS[t.kind].roles.some((r) => r === 'economy' || r === 'support'))
+        && !TOWERS[t.kind].roles.some((r) => r === 'economy' || r === 'support') && (!aura.kit || !!TOWERS[t.kind].kit?.includes(aura.kit)))
       .map((t) => ({ id: t.id, dps: TOWERS[t.kind].levels[t.level].damage * TOWERS[t.kind].levels[t.level].rate }))
       .sort((a, b) => b.dps - a.dps || a.id - b.id)
       .slice(0, aura.max)
@@ -501,10 +507,21 @@ export abstract class CombatSim {
     if (e.alive) e.reveal = Math.max(e.reveal, seconds);
   }
 
+  /** Whether a tower sees hidden bugs: a detector itself, or inside the thermal aura of a Radar (only the towers that aura reaches). */
+  detects(t: Tower): boolean {
+    if (TOWERS[t.kind].roles.includes('detect')) return true;
+    for (const aura of this.auras) {
+      if (!aura.detect || aura.owner === t.id) continue;
+      const source = this.towers.find((s) => s.id === aura.owner);
+      if (source && Math.hypot(t.x - source.x, t.z - source.z) <= aura.radius && this.auraTargets(aura, source).includes(t.id)) return true;
+    }
+    return false;
+  }
+
   /** Whether a tower may pick this bug: camouflaged bugs need a reveal or a detector, underground ones a detector. */
   canTarget(e: Enemy, t: Tower): boolean {
     if (!e.camo && !e.underground) return true;
-    if (TOWERS[t.kind].roles.includes('detect')) return true;
+    if (this.detects(t)) return true;
     return e.camo && !e.underground && e.reveal > 0;
   }
 
@@ -624,6 +641,8 @@ export abstract class CombatSim {
         id: this.nextId++, kind, x: sx, y: h, z: sz, sx, sy: h, sz, tx, ty, tz, target: target.id, t: 0,
         duration: Math.max(0.06, flight), damage: s.damage, splash: s.splash ?? 0, owner: t.id, level: t.level,
         struck: [], bounces: kind === 'arc' ? (s.chain ?? 1) - 1 : 0,
+        // Only an aura gives a legacy gun a share of armor to ignore (the Radar's), so free play rounds carry none.
+        ...(s.armorPierce ? { pierce: s.armorPierce } : {}),
       });
     };
     if (t.kind === 'pulse' || t.kind === 'nova') {
@@ -666,7 +685,7 @@ export abstract class CombatSim {
   damage(e: Enemy, amount: number, source: Tower | null, ignoreArmor: boolean, pierce = 0): void {
     if (!e.alive) return;
     // Underground only a detector reaches it: not an ordinary tower, a splash, a strike or a soldier's round.
-    if (e.underground && !(source && TOWERS[source.kind].roles.includes('detect'))) return;
+    if (e.underground && !(source && this.detects(source))) return;
     const spec = ENEMIES[e.kind];
     e.hitFlash = 1;
     e.shieldDelay = 3;
@@ -731,14 +750,14 @@ export abstract class CombatSim {
         for (const e of this.enemies) {
           const d = Math.hypot(e.x - p.tx, e.z - p.tz);
           const reach = p.splash + ENEMIES[e.kind].radius * 0.5;
-          if (e.alive && d <= reach) this.damage(e, p.damage * (1 - 0.45 * (d / reach)), owner, false);
+          if (e.alive && d <= reach) this.damage(e, p.damage * (1 - 0.45 * (d / reach)), owner, false, p.pierce ?? 0);
         }
         continue;
       }
       if (target) {
         const shield = target.shield > 0;
         this.events.push({ type: 'hit', x: p.x, y: p.y, z: p.z, kind: p.kind, shield });
-        this.damage(target, p.kind === 'arc' && shield ? p.damage * 2 : p.damage, owner, false);
+        this.damage(target, p.kind === 'arc' && shield ? p.damage * 2 : p.damage, owner, false, p.pierce ?? 0);
       }
       if (p.kind === 'arc' && this.ricochet(p)) keep.push(p);
     }

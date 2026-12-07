@@ -134,6 +134,8 @@ const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   vulcan: (L, a) => L.rate * (a.boss ? 1 : VULCAN_SPIN) * (a.pack > 1 ? VULCAN_ACCURACY.pack : VULCAN_ACCURACY.single) * hit(a, L.damage, L.armorPierce ?? 0) * visibility(a, false, false),
   // The extractor deals no damage: it is judged by its payback in waves (config levels, rule R2h/R3.6), never per credit of damage.
   extractor: () => 0,
+  // The Radar deals no damage either: it is judged by the detection it gives (rule R2h's listed metric) and by its synergy row (R2i).
+  radar: () => 0,
   pulse: (L, a) => L.rate * hit(a, L.damage) * visibility(a, false, false),
   flak: (L, a) => {
     const shards = L.shards ?? 8;

@@ -108,7 +108,7 @@ test('prototypeCandidates(4) is the new towers of phase 5 that exist, and the la
 test('every tower carries the kit groups of the design', () => {
   const kit: Record<string, string[]> = {
     pulse: ['ballistic'], flak: ['ballistic'], disc: ['ballistic'], nova: ['ballistic'], rail: ['ballistic'], mortar: ['ballistic'],
-    vulcan: ['ballistic'], drone: ['ballistic'], optical: ['ballistic'], arc: ['energy'], tesla: ['energy'], cryo: ['energy'], polymer: ['chemical'], incin: ['chemical'], extractor: [],
+    vulcan: ['ballistic'], drone: ['ballistic'], optical: ['ballistic'], arc: ['energy'], tesla: ['energy'], cryo: ['energy'], polymer: ['chemical'], incin: ['chemical'], extractor: [], radar: [],
   };
   for (const k of ALL) expect(TOWERS[k].kit ?? [], k).toEqual(kit[k]);
 });

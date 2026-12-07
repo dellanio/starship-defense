@@ -69,7 +69,7 @@ export const drone: TowerMechanic = {
         const hover = ENEMIES[e.kind].hover;
         sim.events.push({ type: 'shoot', tower: t, tx: e.x, ty: hover, tz: e.z, from });
         sim.events.push({ type: 'hit', x: e.x, y: hover, z: e.z, kind: t.kind, shield: e.shield > 0 });
-        sim.damage(e, s.damage, t, false);
+        sim.damage(e, s.damage, t, false, s.armorPierce ?? 0);
       }
     }
 
@@ -80,6 +80,7 @@ export const drone: TowerMechanic = {
       sim.launch({
         kind: 'drone', role: 'bomb', x: c.x, y: c.y, z: c.z, sx: c.x, sy: c.y, sz: c.z, tx: c.x, ty: 0.05, tz: c.z,
         target: 0, t: 0, duration: BOMB_FALL, damage: s.bomb, splash, owner: t.id, level: t.level, struck: [], bounces: 0,
+        ...(s.armorPierce ? { pierce: s.armorPierce } : {}),
       });
     }
 
@@ -96,7 +97,7 @@ export const drone: TowerMechanic = {
           sim.launch({
             kind: 'drone', role: 'missile', x: c.x, y: c.y, z: c.z, sx: c.x, sy: c.y, sz: c.z, tx: e.x, ty: ENEMIES[e.kind].hover, tz: e.z,
             target: e.id, t: 0, duration: 1, damage: s.missileDamage ?? 0, splash: 0, owner: t.id, level: t.level, struck: [], bounces: 0,
-            pierce: s.missilePierce ?? 0,
+            pierce: Math.max(s.missilePierce ?? 0, s.armorPierce ?? 0),
           });
         }
       }
@@ -115,7 +116,7 @@ export const drone: TowerMechanic = {
         if (!e.alive) continue;
         const d = gap(e.x, e.z, p.tx, p.tz);
         const reach = reachOf(e, p.splash);
-        if (d <= reach) sim.damage(e, p.damage * (1 - 0.45 * (d / reach)), owner, false);
+        if (d <= reach) sim.damage(e, p.damage * (1 - 0.45 * (d / reach)), owner, false, p.pierce ?? 0);
       }
       return false;
     }

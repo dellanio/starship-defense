@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { CATALOG_ORDER, TOWERS, type Role, type TowerKind } from '../src/sim/config.ts';
-import { ARCHETYPES, cardCredits, type Archetype, creditsAvailable, effectiveDps, income, perCredit, pressureShape, strikeDps, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
+import { ARCHETYPES, cardCredits, type Archetype, creditsAvailable, cumulativeCost, effectiveDps, income, perCredit, pressureShape, strikeDps, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
 import { CARDS, type CardId, type DrawContext } from '../src/sim/cards.ts';
 import { FREE_LANE_STAGE, prototypeCandidates, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
 
@@ -100,12 +100,6 @@ test('every catalog tower has a tier row', () => {
 test('R2a-R2h hold for every tower in the catalog', () => {
   expect(r2Violations(CATALOG_ORDER)).toEqual([]);
 });
-test('R2i: a support tower must bring its synergy row', () => {
-  // Overclock x flak, Polymer corrosion x Sentinels: the cap (support + buffed set <= 1.5 x the best single tower per credit) is computed
-  // with the tower itself (K2.8, K1.2). Until then there is no support tower to cap.
-  const support = CATALOG_ORDER.filter((k) => TOWERS[k].roles.includes('support' as Role));
-  expect(support, 'a support tower exists: add its R2i row').toEqual([]);
-});
 /** Runs `body` with the tower table edited, then puts every level back exactly as it was. */
 function withTowerLevels(kind: TowerKind, edit: (levels: (typeof TOWERS)[TowerKind]['levels']) => void, body: () => void): void {
   const levels = TOWERS[kind].levels;
@@ -114,9 +108,44 @@ function withTowerLevels(kind: TowerKind, edit: (levels: (typeof TOWERS)[TowerKi
     edit(levels);
     body();
   } finally {
-    levels.forEach((l, i) => Object.assign(l, saved[i]));
+    // Keys the edit added are taken out again, not just the old values put back.
+    levels.forEach((l, i) => { for (const key of Object.keys(l)) if (!(key in saved[i])) delete (l as Record<string, unknown>)[key]; Object.assign(l, saved[i]); });
   }
 }
+/**
+ * R2i (notes A, synergy cap): a support tower and the towers it lifts, all at level 3, must not be worth more per credit than 1.5 times the best single
+ * tower of the catalog on that archetype. The lifted set is `max` towers of one kind (a cluster of 4 when the aura has no cap, as the Radar's), each with the
+ * aura's level 3 gift (rate and armor ignored; range does not change the saturated value); the support tower's price is in the bill.
+ */
+const CLUSTER = 4;
+function r2iViolations(): string[] {
+  const out: string[] = [];
+  const fighting = CATALOG_ORDER.filter((k) => !NO_DPS.includes(k) && !TOWERS[k].roles.some((r) => r === 'support' || r === 'economy'));
+  for (const sup of CATALOG_ORDER.filter((k) => TOWERS[k].roles.includes('support' as Role))) {
+    const gift = TOWERS[sup].levels[2];
+    for (const a of [...MAIN, 'boss' as ArchetypeId]) {
+      const best = Math.max(...fighting.flatMap((k) => LEVELS.map((l) => E(k, l, a))));
+      for (const k of fighting) {
+        const lifted = !gift.auraRate && !gift.auraPierce ? false : (TOWERS[k].kit ?? []).includes('ballistic');
+        let one = SLOT(k, 2, a);
+        if (lifted) withTowerLevels(k, (levels) => { levels[2].rate *= 1 + (gift.auraRate ?? 0); levels[2].armorPierce = Math.max(levels[2].armorPierce ?? 0, gift.auraPierce ?? 0); }, () => { one = SLOT(k, 2, a); });
+        const value = (CLUSTER * one) / (CLUSTER * cumulativeCost(k, 2) + cumulativeCost(sup, 2));
+        if (value > 1.5 * best) out.push(`R2i ${sup} x ${k} on ${a}: ${value.toFixed(2)} > 1.5 x ${best.toFixed(2)}`);
+      }
+    }
+  }
+  return out;
+}
+test('R2i: a support tower and the towers it lifts stay under 1.5x the best single tower per credit', () => {
+  expect(CATALOG_ORDER.filter((k) => TOWERS[k].roles.includes('support' as Role)), 'the Radar is the first support tower').toContain('radar');
+  expect(r2iViolations()).toEqual([]);
+});
+test('meta: R2i can fail', () => {
+  withTowerLevels('radar' as TowerKind, (levels) => { levels[2].auraRate = 6; }, () => {
+    expect(r2iViolations().length, 'a radar that sextuples the rate breaks the cap').toBeGreaterThan(0);
+  });
+  expect(r2iViolations(), 'the table is restored').toEqual([]);
+});
 test('meta: R2g and R2h can fail', () => {
   // A pulse four times as hard-hitting is a power creep on every archetype it shoots.
   withTowerLevels('pulse', (l) => { l[0].damage *= 4; }, () => {

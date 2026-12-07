@@ -82,6 +82,10 @@ export function pickKind(sim: CombatSim): Choice | null {
   const control = kindsWith('control');
   if (control.length && sim.towers.length >= 3 && owned((k) => hasRole(k, 'control')) === 0) return { kind: cheapest(control), urgent: false };
 
+  // 3b. One support tower once four guns stand: it lifts the towers around it (the general upgrades take it to thermal vision and beyond).
+  const support = kindsWith('support');
+  if (support.length && sim.towers.filter((t) => !hasRole(t.kind, 'economy') && !hasRole(t.kind, 'support')).length >= 4 && owned((k) => hasRole(k, 'support')) === 0) return { kind: cheapest(support), urgent: false };
+
   // 4. An armor answer when armored bugs are a quarter of what is coming.
   const weigh = (g: { kind: EnemyKind; count: number }) => g.count * (ENEMIES[g.kind].hp * (1 + 0.06 * ENEMIES[g.kind].armor) + ENEMIES[g.kind].shield);
   const total = coming.reduce((sum, g) => sum + weigh(g), 0) || 1;

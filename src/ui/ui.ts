@@ -670,7 +670,11 @@ export class Ui {
     const pays = now.income !== undefined;
     // The Mortar and the Drone are aimed by the player: the line under the name says how, until a reticle is set.
     const aimHint = AIMED.includes(tower.kind) && !tower.aim ? ` · ${touch ? 'hold the ground to aim' : 'click the ground to aim'}` : '';
-    this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${pays ? `${tower.earned} credits paid` : `${tower.kills} kills`}${aimHint}`);
+    // A tower that only gives an aura counts the fighting towers it reaches instead of kills.
+    const reach = now.aura !== undefined && !now.damage
+      ? sim.towers.filter((t) => t !== tower && Math.hypot(t.x - tower.x, t.z - tower.z) <= now.aura! && !TOWERS[t.kind].roles.some((r) => r === 'economy' || r === 'support')).length
+      : null;
+    this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${pays ? `${tower.earned} credits paid` : reach !== null ? `${reach} tower${reach === 1 ? '' : 's'} in reach` : `${tower.kills} kills`}${aimHint}`);
     // Field Orders in force mark the rows they lift (the numbers shown already carry them).
     const boost = sim.cards.length ? stackMods(sim.cards, tower.kind) : {};
     const lifted: Record<string, boolean> = {
@@ -680,7 +684,17 @@ export class Ui {
     const row = (label: string, a: number, b: number | undefined, format = (v: number) => String(Math.round(v * 10) / 10)) =>
       `<div><dt>${label}</dt><dd>${lifted[label] ? '<i class="order-up" title="Field Orders">▲</i>' : ''}${format(a)}${b !== undefined && b !== a ? `<em>→ ${format(b)}</em>` : ''}</dd></div>`;
     // An income tower never fires: its card is the sum it pays when a wave is cleared, not a gun.
-    let stats = pays
+    // An aura tower never fires either: its card is what it gives the towers around it.
+    const gives = now.aura !== undefined && !now.damage;
+    const pct = (v: number) => `+${Math.round(v * 100)}%`;
+    const pair = (label: string, show: (l: TowerLevel) => string) => {
+      const x = show(now), y = next ? show(next) : undefined;
+      return `<div><dt>${label}</dt><dd>${x}${y !== undefined && y !== x ? `<em>→ ${y}</em>` : ''}</dd></div>`;
+    };
+    let stats = gives
+      ? row('Aura', now.aura!, next?.aura, (v) => v.toFixed(1)) + row('Range', now.auraRange ?? 0, next?.auraRange, pct)
+        + pair('Thermal', (l) => (l.thermal ? 'on' : 'off')) + pair('Ballistic', (l) => (l.auraRate ? `${pct(l.auraRate)} rate · ${Math.round((l.auraPierce ?? 0) * 100)}% pierce` : 'none'))
+      : pays
       ? row('Income', now.income!, next?.income, (v) => `+${v}/wave`)
       : row('Damage', now.damage, next?.damage) + row('Range', now.range, next?.range, (v) => v.toFixed(1)) + row('Rate', now.rate, next?.rate, (v) => `${v.toFixed(2)}/s`);
     if (now.splash) stats += row('Blast', now.splash, next?.splash, (v) => v.toFixed(1));
@@ -703,10 +717,6 @@ export class Ui {
     }
     if (now.bomb) {
       // The plane's bombs (damage, every so many seconds while a bug is under it) and, from level 3, its missile volleys.
-      const pair = (label: string, show: (l: TowerLevel) => string) => {
-        const x = show(now), y = next ? show(next) : undefined;
-        return `<div><dt>${label}</dt><dd>${x}${y !== undefined && y !== x ? `<em>→ ${y}</em>` : ''}</dd></div>`;
-      };
       stats += pair('Bombs', (l) => `${l.bomb} · ${l.bombEvery} s`);
       if (now.missiles || next?.missiles) stats += pair('Missiles', (l) => (l.missiles ? `${l.missiles} x${l.missileDamage} · ${l.missileEvery} s` : 'none'));
     }
@@ -725,9 +735,9 @@ export class Ui {
     this.el<HTMLButtonElement>('.act.upgrade').disabled = cost === null || sim.credits < cost;
     const lob = AIMED.includes(tower.kind);
     const free = tower.kind === 'drone' ? 'Strip' : 'Auto';
-    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : lob ? (tower.aim ? 'Reticle' : free) : MODE_LABEL[tower.mode]);
+    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : gives ? 'Aura' : lob ? (tower.aim ? 'Reticle' : free) : MODE_LABEL[tower.mode]);
     // The Mortar and the Drone have no target mode: the button hands a reticle back to auto, so it has nothing to do while the gun is on auto.
-    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || pays || (lob && !tower.aim);
+    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || pays || gives || (lob && !tower.aim);
     this.text('sellValue', `+${sim.sellValue(tower)}`);
   }
 

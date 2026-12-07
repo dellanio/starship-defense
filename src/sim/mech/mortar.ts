@@ -59,6 +59,7 @@ export const mortar: TowerMechanic = {
     sim.launch({
       kind: 'mortar', x: sx, y: art.muzzleHeight, z: sz, sx, sy: art.muzzleHeight, sz, tx: point.x, ty: 0.1, tz: point.z,
       target: 0, t: 0, duration: s.flight ?? 1.6, damage: s.damage, splash: s.splash ?? 0, owner: t.id, level: t.level, struck: [], bounces: 0,
+      ...(s.armorPierce ? { pierce: s.armorPierce } : {}),
     });
   },
 
@@ -70,7 +71,7 @@ export const mortar: TowerMechanic = {
       if (!e.alive) continue;
       const d = gap(e.x, e.z, p.tx, p.tz);
       const reach = reachOf(e, p.splash);
-      if (d <= reach) sim.damage(e, p.damage * (1 - 0.45 * (d / reach)), owner, false);
+      if (d <= reach) sim.damage(e, p.damage * (1 - 0.45 * (d / reach)), owner, false, p.pierce ?? 0);
     }
     if (level.dot && owner) sim.zones.push({ x: p.tx, z: p.tz, radius: p.splash * POOL_SHARE, time: level.dotTime ?? 3, dps: level.dot, reveal: POOL_REVEAL, owner: owner.id });
   },

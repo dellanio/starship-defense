@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'optical' | 'tesla' | 'extractor';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'optical' | 'tesla' | 'extractor' | 'radar';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -41,6 +41,13 @@ export interface TowerLevel {
   minis?: number;
   /** Radius in tiles of the aura the tower gives to its neighbours. */
   aura?: number;
+  /** Aura (Radar): range added to the towers in it, as a fraction (0.15 is +15%). */
+  auraRange?: number;
+  /** Aura (Radar): thermal vision, the towers in it target camouflaged and buried bugs in their own range as a detector does. */
+  thermal?: boolean;
+  /** Aura (Radar): rate added to the ballistic towers in it (a fraction) and the share of armor their shots ignore. */
+  auraRate?: number;
+  auraPierce?: number;
   /** Seconds a bug is stunned. */
   stun?: number;
   /** The stun comes with every this-many-th discharge (missing: with none). */
@@ -96,7 +103,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'optical', 'tesla', 'extractor'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'optical', 'tesla', 'extractor', 'radar'];
 
 /** Towers the player points with a reticle (`CombatSim.setAim`) instead of a target mode: the Mortar's shells, the Drone's circle. */
 export const AIMED: readonly TowerKind[] = ['mortar', 'drone'];
@@ -131,6 +138,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   tesla: { muzzleHeight: 0.52, muzzleReach: 0.85 },
   // support/index.json: 0.602 and 0.195 times TOWER_SCALE. It never fires; the numbers are the widest slice of its drill column, where the income sparks leave.
   extractor: { muzzleHeight: 0.722, muzzleReach: 0.234 },
+  // Stand-in: until the Kit 2 model pass the Radar wears the Flak's skin (render/towerModels.ts STAND_IN_TOWER), its head turning as a sweep; it never fires.
+  radar: { muzzleHeight: 0.643, muzzleReach: 0.571 },
 };
 
 export const TOWERS: Record<TowerKind, TowerSpec> = {
@@ -265,6 +274,16 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 120, damage: 0, range: 0, rate: 0, income: 30 },
       { cost: 100, damage: 0, range: 0, rate: 0, income: 55 },
       { cost: 160, damage: 0, range: 0, rate: 0, income: 85 },
+    ],
+  },
+  radar: {
+    // Catalog #19. Never fires (damage and rate are zero; `range` is its aura, for the range ring): every fighting tower within `aura` tiles gets `auraRange`
+    // more range, from level 2 thermal vision, and at level 3 the ballistic towers `auraRate` more rate and `auraPierce` of the armor ignored (mech/radar.ts).
+    name: 'Radar HQ', role: 'Gives the towers around it more range, and from Mk II lets them see hidden bugs', color: 0x7fb0a0, div: 4, roles: ['support'],
+    levels: [
+      { cost: 200, damage: 0, range: 3.0, rate: 0, aura: 3.0, auraRange: 0.15 },
+      { cost: 180, damage: 0, range: 3.2, rate: 0, aura: 3.2, auraRange: 0.15, thermal: true },
+      { cost: 300, damage: 0, range: 3.5, rate: 0, aura: 3.5, auraRange: 0.2, thermal: true, auraRate: 0.15, auraPierce: 0.25 },
     ],
   },
 };
