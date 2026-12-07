@@ -265,6 +265,13 @@ export class AudioEngine {
           if (this.sample('howitzer', { gain: 0.7, rate: jitter })) return;
           this.tone({ from: 150 * jitter, to: 46, duration: 0.28, gain: 0.34 });
           this.noise({ duration: 0.18, gain: 0.16, from: 900, to: 200, type: 'lowpass' });
+        } else if (event.tower.kind === 'mortar' && this.gate('mortar', 0.14)) {
+          // A hollow thump out of the tube, lower than the Howitzer, and a short rising whistle for the bomb climbing away.
+          if (!this.sample('howitzer', { gain: 0.55, rate: 0.78 * jitter })) {
+            this.tone({ from: 120 * jitter, to: 38, duration: 0.3, gain: 0.34 });
+            this.noise({ duration: 0.2, gain: 0.15, from: 700, to: 160, type: 'lowpass' });
+          }
+          this.tone({ type: 'sine', from: 900 * jitter, to: 1500, duration: 0.45, gain: 0.025, attack: 0.05, delay: 0.1 });
         } else if (event.tower.kind === 'rail' && this.gate('rail', 0.1)) {
           // Anti-armour gun: crack, boom and a rolling tail.
           if (this.sample('tank', { gain: 0.8, rate: 0.95 * jitter })) return;

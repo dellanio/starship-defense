@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ENEMIES, TOWERS } from '../sim/config.ts';
-import { muzzleHeight, muzzleReach, type Projectile, type Ray, type SimEvent, type Tower } from '../sim/sim.ts';
+import { muzzleHeight, muzzleReach, type Projectile, type Ray, type SimEvent, type Tower, type Zone } from '../sim/sim.ts';
 import { createOrdnance, Rounds, type Ordnance } from './ballistics.ts';
 
 const TAU = Math.PI * 2;
@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), mortar: color(TOWERS.mortar.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -459,6 +459,13 @@ export class Vfx {
           this.muzzleBlast(x, y, z, t.yaw, 0.85);
           this.eject(t, 1);
           this.light(x, 1, z, C.muzzle, 5, 0.14);
+        } else if (t.kind === 'mortar') {
+          // A cough out of the tube: flash, a column of smoke and a ring on the pad; the bomb itself climbs and falls on the round meshes.
+          const [x, y, z] = this.muzzle(t);
+          this.muzzleBlast(x, y, z, t.yaw, 1.0);
+          this.puff(x, y + 0.1, z, 6, 0.5, 0.4, 1.1);
+          this.light(x, 1, z, C.muzzle, 5, 0.14);
+          this.decals.add('wave', t.x, t.z, 0.2, 0.9, 0.3, C.mortar, 0.5, 0.2);
         } else if (t.kind === 'optical') {
           this.tracer(t, event.tx, event.ty, event.tz, !!event.crit);
         } else if (t.kind === 'flak' && event.rays) {
@@ -726,17 +733,43 @@ export class Vfx {
   /** The lane's single burrow, or null on the siege field. */
   setPortal(position: THREE.Vector3 | null): void { this.portal = position ? position.clone() : null; }
 
-  update(dt: number, _camera: THREE.Camera, projectiles: readonly Projectile[]): void {
+  private readonly seenZones = new WeakSet<Zone>();
+  private zoneClock = 0;
+
+  /** Napalm pools: a scorch on the ground when one appears, then embers and smoke rising out of it while it burns. */
+  private burnZones(dt: number, zones: readonly Zone[]): void {
+    const C = this.colors;
+    this.zoneClock += dt;
+    const tick = this.zoneClock > 0.1;
+    if (tick) this.zoneClock = 0;
+    for (const z of zones) {
+      if (!this.seenZones.has(z)) {
+        this.seenZones.add(z);
+        this.decals.add('scorch', z.x, z.z, z.radius, z.radius * 1.05, z.time, C.hot, 0.7, 0.045);
+        this.decals.add('wave', z.x, z.z, 0.2, z.radius * 1.4, 0.4, C.hot, 0.5);
+      }
+      if (!tick || z.dps <= 0) continue;
+      const n = this.lowQuality ? 1 : 2;
+      for (let i = 0; i < n; i++) {
+        const a = this.rng() * TAU, r = Math.sqrt(this.rng()) * z.radius;
+        this.sparks.emit(this.time, z.x + Math.cos(a) * r, 0.08, z.z + Math.sin(a) * r, this.rand(-0.1, 0.1), this.rand(0.8, 1.8), this.rand(-0.1, 0.1), this.rand(0.4, 0.8), C.hot, 2.2, 0.07, 0.015, 0, 0.3, 1.6);
+      }
+      if (this.rng() < 0.4) this.puff(z.x, 0.2, z.z, 1, z.radius * 0.8, 0.35, 1.2);
+    }
+  }
+
+  update(dt: number, _camera: THREE.Camera, projectiles: readonly Projectile[], zones: readonly Zone[] = []): void {
     this.time += dt;
     this.emitClock += dt;
     const trail = this.emitClock > 0.022;
     if (trail) this.emitClock = 0;
     this.rounds.update(projectiles, this.time);
+    this.burnZones(dt, zones);
     for (const pool of Object.values(this.ordnance)) pool.update(dt);
     if (trail) {
       for (const p of projectiles) {
         // Heavy rounds leave smoke; bullets rely on their tracer.
-        if (p.kind === 'nova') this.smoke.emit(this.time, p.x, p.y, p.z, this.rand(-0.1, 0.1), 0.15, this.rand(-0.1, 0.1), this.lowQuality ? 0.35 : 0.6, this.colors.smoke, 1.4, 0.07, 0.3, 0, 0, 1);
+        if (p.kind === 'nova' || p.kind === 'mortar') this.smoke.emit(this.time, p.x, p.y, p.z, this.rand(-0.1, 0.1), 0.15, this.rand(-0.1, 0.1), this.lowQuality ? 0.35 : 0.6, this.colors.smoke, 1.4, 0.07, 0.3, 0, 0, 1);
         else if (p.kind === 'rail') this.smoke.emit(this.time, p.x, p.y, p.z, 0, 0.08, 0, 0.3, this.colors.smoke, 1.6, 0.06, 0.2, 0, 0, 1);
       }
     }

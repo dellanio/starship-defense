@@ -100,6 +100,9 @@ const FLAK_CROSSING = 0.45;
 
 const DISC_LEG: Record<number, number> = { 3: 1.2, 4: 1.4, 6: 1.6 };
 
+/** Share of the Mortar's shells that land on a moving pack (1.6 s of flight); on armored bugs and bosses, which plod, they all do. */
+const MORTAR_ACCURACY = 0.8;
+
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   // The extractor deals no damage: it is judged by its payback in waves (config levels, rule R2h/R3.6), never per credit of damage.
   extractor: () => 0,
@@ -120,6 +123,14 @@ const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   polymer: (L, a) => {
     const coated = Math.min(a.pack, L.rate * (L.dotTime ?? 4) * (1 + extra(a, 2 * (L.splash ?? 0)) * 0.775));
     return coated * (L.dot ?? 0) * visibility(a, false, true);
+  },
+  // A splash on the pack plus, at level 3, napalm: half the crowd walks through the pool (min(1, rate x pool time) pools are alive on average).
+  mortar: (L, a) => {
+    const acc = a.boss || a.id === 'armored' ? 1 : MORTAR_ACCURACY;
+    const n = 1 + extra(a, 2 * (L.splash ?? 0));
+    const shell = L.rate * acc * (hit(a, L.damage) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage));
+    const pool = L.dot ? Math.min(1, L.rate * (L.dotTime ?? 3)) * n * 0.5 * L.dot : 0;
+    return (shell + pool) * visibility(a, false, true);
   },
   // A single-target instant hit; the critical cycle enters as its share of the hits (3 in 10 is 0.3). A detector, so camouflaged and buried bugs are fully visible.
   optical: (L, a) => L.rate * hit(a, L.damage, L.armorPierce ?? 0, 1, L.crit ? (L.critHits ?? 1) / L.crit : 0, L.critMul ?? 1) * visibility(a, true, false),

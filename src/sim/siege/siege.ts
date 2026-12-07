@@ -560,6 +560,7 @@ export class SiegeSim extends CombatSim {
     this.stepTowers(dt);
     this.stepProjectiles(dt);
     this.stepStrikes(dt);
+    this.stepZones(dt);
     this.enemies = this.enemies.filter((e) => e.alive);
 
     if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {

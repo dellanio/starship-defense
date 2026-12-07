@@ -68,11 +68,13 @@ export interface Tower {
   earned: number;
   /** Bursts or hits fired so far by a tower whose rounds turn from one burst to the next (Flak) or whose hits run on a cycle (Optical). Absent until the first one. */
   burst?: number;
+  /** Where the player pointed the reticle (Mortar), or null/absent for the automatic aim. */
+  aim?: { x: number; z: number } | null;
 }
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
 export interface Projectile {
-  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc'; x: number; y: number; z: number;
+  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc' | 'mortar'; x: number; y: number; z: number;
   sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
   target: number; t: number; duration: number; damage: number; splash: number; owner: number; level: number;
   /** Bugs a ricochet or piercing slug has already struck. */
@@ -106,6 +108,12 @@ export interface Aura {
 }
 
 export interface Strike { x: number; z: number; time: number }
+
+/**
+ * Burning ground a tower leaves behind (the Mortar's napalm): every bug standing in it takes `dps` true damage and is revealed to every tower
+ * for `reveal` seconds. It lasts `time` more seconds and goes with the tower that made it.
+ */
+export interface Zone { x: number; z: number; radius: number; time: number; dps: number; reveal: number; owner: number }
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 
@@ -166,6 +174,8 @@ export abstract class CombatSim {
   /** Buffs towers give their neighbours; empty unless a tower registers one, and then `stats()` is today's object. */
   auras: Aura[] = [];
   strikes: Strike[] = [];
+  /** Ground effects towers leave behind; empty unless a tower makes one. */
+  zones: Zone[] = [];
   events: SimEvent[] = [];
   protected nextId = 1;
   protected rng: () => number;
@@ -190,6 +200,15 @@ export abstract class CombatSim {
     this.projectiles.push(p);
     return p;
   }
+
+  /** Points a tower with a reticle at the ground, or (z null) hands it back to the automatic aim. */
+  setAim(towerId: number, x: number, z: number | null): void {
+    const tower = this.towers.find((t) => t.id === towerId);
+    if (tower) tower.aim = z === null ? null : { x, z };
+  }
+
+  /** Where a bug will be after this many seconds, for a tower that lobs its rounds. */
+  lead(e: Enemy, seconds: number, out: { x: number; z: number }): void { this.predict(e, seconds, out); }
 
   abstract get totalWaves(): number;
   /** Seconds of the countdown between waves. */
@@ -583,7 +602,7 @@ export abstract class CombatSim {
       const k = Math.min(1, p.t);
       p.x = p.sx + (p.tx - p.sx) * k;
       p.z = p.sz + (p.tz - p.sz) * k;
-      p.y = p.sy + (p.ty - p.sy) * k + (p.kind === 'nova' ? Math.sin(k * Math.PI) * 2.2 : p.kind === 'polymer' ? Math.sin(k * Math.PI) * 0.35 : 0);
+      p.y = p.sy + (p.ty - p.sy) * k + (p.kind === 'nova' ? Math.sin(k * Math.PI) * 2.2 : p.kind === 'mortar' ? Math.sin(k * Math.PI) * 3.4 : p.kind === 'polymer' ? Math.sin(k * Math.PI) * 0.35 : 0);
       const owner = this.towers.find((t) => t.id === p.owner) ?? null;
       if (p.kind === 'rail') {
         this.pierce(p, before, k, owner);
@@ -609,6 +628,26 @@ export abstract class CombatSim {
       if (p.kind === 'arc' && this.ricochet(p)) keep.push(p);
     }
     this.projectiles = keep;
+  }
+
+  /** Burning ground: each zone hurts and shows the bugs in it, then burns out; a zone whose tower is gone goes at once (like an aura). */
+  protected stepZones(dt: number): void {
+    if (this.zones.length === 0) return;
+    this.zones = this.zones.filter((z) => this.towers.some((t) => t.id === z.owner));
+    for (const z of this.zones) {
+      const owner = this.towers.find((t) => t.id === z.owner) ?? null;
+      const part = Math.min(dt, z.time);
+      for (const e of this.enemies) {
+        if (!e.alive || Math.hypot(e.x - z.x, e.z - z.z) > z.radius + ENEMIES[e.kind].radius * 0.5) continue;
+        // Like any damage over time, standing in the fire does not flash the bug.
+        const flash = e.hitFlash;
+        this.damage(e, z.dps * part, owner, true);
+        e.hitFlash = flash;
+        if (z.reveal > 0) this.reveal(e, z.reveal);
+      }
+      z.time -= dt;
+    }
+    this.zones = this.zones.filter((z) => z.time > 0);
   }
 
   /** Damages every bug the piercing slug crossed during this step, each only once. */

@@ -532,7 +532,7 @@ export class Ui {
     this.el('#console').classList.toggle('inspecting', open);
     this.el('.act.upgrade').hidden = !tower;
     this.el('[data-act="target"]').hidden = !tower;
-    if (tower) this.inspect(sim, tower);
+    if (tower) this.inspect(sim, tower, s.touch);
     else if (siege && s.picked) this.inspectPiece(siege, s.picked);
     const piece = siege ? s.picked ?? (tower ? siege.structureAt(tower.col, tower.row) ?? null : null) : null;
     const repair = this.el<HTMLButtonElement>('.act.repair');
@@ -623,7 +623,7 @@ export class Ui {
     this.text('sellValue', `+${sim.structureValue(piece)}`);
   }
 
-  private inspect(sim: CombatSim, tower: Tower): void {
+  private inspect(sim: CombatSim, tower: Tower, touch: boolean): void {
     const spec = TOWERS[tower.kind];
     const now = sim.stats(tower);
     const next = tower.level < 2 ? sim.stats(tower, tower.level + 1) : null;
@@ -631,7 +631,9 @@ export class Ui {
     this.html('inIcon', ICONS[tower.kind]);
     this.text('inName', `${spec.name} Mk ${'I'.repeat(tower.level + 1)}`);
     const pays = now.income !== undefined;
-    this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${pays ? `${tower.earned} credits paid` : `${tower.kills} kills`}`);
+    // The Mortar is aimed by the player: the line under its name says how, until a reticle is set.
+    const aimHint = tower.kind === 'mortar' && !tower.aim ? ` · ${touch ? 'hold the ground to aim' : 'click the ground to aim'}` : '';
+    this.text('inSub', `${tower.amp ? 'Ammo dump · ' : ''}${pays ? `${tower.earned} credits paid` : `${tower.kills} kills`}${aimHint}`);
     const row = (label: string, a: number, b: number | undefined, format = (v: number) => String(v)) =>
       `<div><dt>${label}</dt><dd>${format(a)}${b !== undefined && b !== a ? `<em>→ ${format(b)}</em>` : ''}</dd></div>`;
     // An income tower never fires: its card is the sum it pays when a wave is cleared, not a gun.
@@ -654,8 +656,10 @@ export class Ui {
     this.text('upLabel', cost === null ? 'Maxed' : 'Upgrade');
     this.text('upCost', cost === null ? 'Mk III' : String(cost));
     this.el<HTMLButtonElement>('.act.upgrade').disabled = cost === null || sim.credits < cost;
-    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : MODE_LABEL[tower.mode]);
-    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || pays;
+    const lob = tower.kind === 'mortar';
+    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : lob ? (tower.aim ? 'Reticle' : 'Auto') : MODE_LABEL[tower.mode]);
+    // The Mortar has no target mode: the button hands a reticle back to auto, so it has nothing to do while the gun is on auto.
+    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || pays || (lob && !tower.aim);
     this.text('sellValue', `+${sim.sellValue(tower)}`);
   }
 

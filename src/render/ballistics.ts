@@ -74,7 +74,12 @@ const ROUNDS: Record<RoundKind, RoundStyle> = {
   disc: { body: () => blade(0.2, 0.125, 0.022), metal: 0xdde4ee, ember: 0x5a2a10, tracer: 0, length: 0, width: 0, capacity: 24 },
   // A glob of foam: a lumpy acid-green blob that wobbles in flight, no tracer.
   polymer: { body: () => new THREE.IcosahedronGeometry(0.1, 1), metal: 0x8fd23c, ember: 0x2f5a0c, tracer: 0, length: 0, width: 0, capacity: 30 },
+  // A fat mortar bomb: heavier and blunter than the Howitzer shell, dull bronze with a hot nose, no tracer.
+  mortar: { body: () => slug(0.3, 0.085, 8), metal: 0x6b5a3c, ember: 0x2a1406, tracer: 0, length: 0, width: 0, capacity: 30 },
 };
+
+/** How high a lobbed round arcs (the sim's own numbers), so the shell noses over along the same parabola. */
+const LOB: Partial<Record<RoundKind, number>> = { nova: 2.2, mortar: 3.4 };
 
 export class Rounds {
   readonly group = new THREE.Group();
@@ -87,7 +92,7 @@ export class Rounds {
   private readonly s = new THREE.Vector3();
   private readonly forward = new THREE.Vector3(0, 0, 1);
   private readonly up = new THREE.Vector3(0, 1, 0);
-  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0, disc: 0 };
+  private readonly counts: Record<RoundKind, number> = { pulse: 0, arc: 0, rail: 0, nova: 0, polymer: 0, disc: 0, mortar: 0 };
 
   constructor() {
     for (const [kind, style] of Object.entries(ROUNDS) as [RoundKind, RoundStyle][]) {
@@ -103,7 +108,7 @@ export class Rounds {
   }
 
   update(projectiles: readonly Projectile[], time: number): void {
-    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = this.counts.disc = 0;
+    this.counts.pulse = this.counts.arc = this.counts.rail = this.counts.nova = this.counts.polymer = this.counts.disc = this.counts.mortar = 0;
     for (const p of projectiles) {
       const style = ROUNDS[p.kind];
       const index = this.counts[p.kind];
@@ -113,7 +118,8 @@ export class Rounds {
       this.dir.set(p.tx - p.sx, p.ty - p.sy, p.tz - p.sz);
       const travel = this.dir.length();
       // A shell noses over along its parabola.
-      if (p.kind === 'nova') this.dir.y += Math.cos(Math.min(1, p.t) * Math.PI) * Math.PI * 2.2;
+      const lob = LOB[p.kind];
+      if (lob) this.dir.y += Math.cos(Math.min(1, p.t) * Math.PI) * Math.PI * lob;
       this.dir.normalize();
       this.q.setFromUnitVectors(this.forward, this.dir);
       const size = 1 + p.level * 0.1;

@@ -75,9 +75,11 @@ function r2Violations(kinds: TowerKind[]): string[] {
         if ((a === 'camo' || a === 'burrow') ? v > 0.55 : BEST[a] >= 0.3 && v > 1.25 * BEST[a]) out.push(`R2g ${k} L${l + 1} ${a}: ${v.toFixed(2)} vs best ${BEST[a].toFixed(2)}`);
       }
     }
-    // R2h: a niche. Either within 10% of the best old gun on an archetype, or a listed metric.
+    // R2h: a niche. Either within 10% of the best old gun on an archetype, or a listed metric. A global tower is measured after the 0.65 tax, as in R2g
+    // and in the notes' niche column (mortar: swarm .45-.56 becomes .69-.86), because a shell that reaches the whole field is worth more than the same damage in a short reach.
     if (!METRIC[k]) {
-      const niche = (Object.keys(BEST) as ArchetypeId[]).some((a) => Math.max(...LEVELS.map((l) => E(k, l, a))) >= 0.9 * BEST[a]);
+      const tax = GLOBAL.includes(k) ? TAX : 1;
+      const niche = (Object.keys(BEST) as ArchetypeId[]).some((a) => Math.max(...LEVELS.map((l) => E(k, l, a))) / tax >= 0.9 * BEST[a]);
       if (!niche) out.push(`R2h ${k}: no archetype within 10% of the best old gun and no listed metric`);
     }
   }

@@ -60,6 +60,9 @@ export class View {
   private readonly marker = new THREE.Group();
   private readonly rangeRing: THREE.Mesh;
   private readonly rangeMaterial: THREE.ShaderMaterial;
+  private readonly aimMaterial: THREE.ShaderMaterial;
+  private readonly aimGeometry: THREE.PlaneGeometry;
+  private readonly aimMarks: THREE.Mesh[] = [];
   private readonly tileFrame: THREE.Mesh;
   private readonly ghosts = new Map<TowerKind, THREE.Group>();
   private readonly ghostMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
@@ -134,6 +137,23 @@ export class View {
     });
     this.rangeRing = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), this.rangeMaterial);
     this.rangeRing.renderOrder = 8;
+    // The Mortar's reticle: the blast ring where the gun is told to fire, with a cross at the centre. Always shown, selected or not.
+    this.aimMaterial = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false,
+      uniforms: { uColor: { value: new THREE.Color(0xffb45a) }, uTime: { value: 0 }, uRadius: { value: 1 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor; uniform float uTime; uniform float uRadius; varying vec2 vUv;
+        void main() {
+          float r = length(vUv); if (r > 1.0) discard;
+          float w = 0.08 / uRadius;
+          float ring = step(1.0 - w, r);
+          float dash = step(0.35, fract(atan(vUv.y, vUv.x + 1e-5) * uRadius * 1.6 - uTime * 0.5));
+          float bar = max(step(abs(vUv.x), w * 0.5) * step(abs(vUv.y), 0.3), step(abs(vUv.y), w * 0.5) * step(abs(vUv.x), 0.3));
+          gl_FragColor = vec4(uColor, max(ring * (0.5 + dash * 0.5), max(bar * 0.9, 0.07)));
+        }`,
+    });
+    this.aimGeometry = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     const frame = new THREE.RingGeometry(0.6, 0.68, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);
     this.tileFrame = new THREE.Mesh(frame, new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }));
     this.tileFrame.renderOrder = 9;
@@ -366,6 +386,31 @@ export class View {
     this.rowGhost.instanceColor!.needsUpdate = true;
   }
 
+  /** One reticle ring per tower that has been told where to fire. */
+  private updateAims(sim: CombatSim): void {
+    this.aimMaterial.uniforms.uTime.value = this.time;
+    let n = 0, widest = 1;
+    for (const t of sim.towers) {
+      if (!t.aim) continue;
+      let mark = this.aimMarks[n];
+      if (!mark) {
+        mark = new THREE.Mesh(this.aimGeometry, this.aimMaterial);
+        mark.renderOrder = 8;
+        this.scene.add(mark);
+        this.aimMarks.push(mark);
+      }
+      const radius = sim.stats(t).splash || 1.5;
+      mark.visible = true;
+      mark.position.set(t.aim.x, 0.1, t.aim.z);
+      mark.scale.setScalar(radius);
+      widest = Math.max(widest, radius);
+      n++;
+    }
+    for (; n < this.aimMarks.length; n++) this.aimMarks[n].visible = false;
+    // One shared material cannot carry two radii: the dash density follows the largest ring on show, which is only a look.
+    this.aimMaterial.uniforms.uRadius.value = widest;
+  }
+
   private updateCursor(sim: CombatSim, cursor: Cursor): void {
     for (const ghost of this.ghosts.values()) ghost.visible = false;
     this.marker.visible = false;
@@ -463,9 +508,10 @@ export class View {
       fog.near = Math.max(30, this.rig.currentDistance * this.look.fog.nearScale);
       fog.far = fog.near + 44;
     }
-    this.vfx.update(dt, this.rig.camera, sim.projectiles);
+    this.vfx.update(dt, this.rig.camera, sim.projectiles, sim.zones);
     this.rangeMaterial.uniforms.uTime.value = this.time;
     this.updateCursor(sim, cursor);
+    this.updateAims(sim);
     if (this.shadowRefresh > 0) {
       this.shadowRefresh -= Math.max(dt, 1 / 60);
       this.renderer.shadowMap.needsUpdate = true;
@@ -515,6 +561,8 @@ export class View {
     this.post.dispose();
     this.rangeRing.geometry.dispose();
     this.rangeMaterial.dispose();
+    this.aimGeometry.dispose();
+    this.aimMaterial.dispose();
     this.tileFrame.geometry.dispose();
     (this.tileFrame.material as THREE.Material).dispose();
     this.ghostMaterial.dispose();

@@ -6,7 +6,7 @@ import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 /** The lane mode: bugs walk one trench to the base, towers stand on pads beside it. */
 
 export { CombatSim, SPEED, muzzleHeight, muzzleReach } from './combat.ts';
-export type { BossPhase, BossState, Enemy, Phase, Projectile, Ray, Side, SimEvent, Strike, Tower, WavePreview } from './combat.ts';
+export type { BossPhase, BossState, Enemy, Phase, Projectile, Ray, Side, SimEvent, Strike, Tower, WavePreview, Zone } from './combat.ts';
 
 interface Spawn { time: number; kind: EnemyKind; hpScale: number }
 
@@ -120,6 +120,7 @@ export class Sim extends CombatSim {
     this.stepTowers(dt);
     this.stepProjectiles(dt);
     this.stepStrikes(dt);
+    this.stepZones(dt);
     this.enemies = this.enemies.filter((e) => e.alive);
 
     if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {

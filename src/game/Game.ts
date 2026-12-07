@@ -129,6 +129,7 @@ export class Game {
       paintEnd: (x, y, touch) => this.paintEnd(x, y, touch),
       paintCancel: () => this.paintCancel(),
       key: (code, event) => this.key(code, event),
+      hold: (x, y) => this.hold(x, y),
     });
     const signal = this.abort.signal;
     window.addEventListener('pointerdown', () => this.audio.unlock(), { signal, capture: true });
@@ -477,6 +478,29 @@ export class Game {
     }
   }
 
+  /**
+   * Points the selected Mortar at the ground under the pointer (aiming again at the same spot hands the gun back to auto).
+   * Returns false when nothing was aimed: no Mortar in hand, or the pointer is on the map's edge.
+   */
+  private aimSelected(x: number, y: number): boolean {
+    const tower = this.selected;
+    if (!tower || tower.kind !== 'mortar' || this.build || this.striking) return false;
+    const tile = this.bodyTile(x, y) ?? this.pickTile(x, y);
+    const p = tile ? this.view.rig.pick(x, y, this.scratch) : null;
+    if (!p) return false;
+    const same = tower.aim && Math.hypot(tower.aim.x - p.x, tower.aim.z - p.z) < 0.6;
+    this.sim.setAim(tower.id, p.x, same ? null : p.z);
+    this.audio.ui(same ? 'click' : 'select');
+    return true;
+  }
+
+  /** A long press on touch: the same aim as a click on the ground with a mouse (a plain tap there still deselects). */
+  private hold(x: number, y: number): boolean {
+    if (this.screen !== 'playing' || this.freeCamera) return false;
+    this.touch = true;
+    return this.aimSelected(x, y);
+  }
+
   private tap(x: number, y: number, touch: boolean): void {
     if (this.screen !== 'playing' || this.freeCamera) return;
     this.touch = touch;
@@ -488,6 +512,8 @@ export class Game {
     const tile = this.bodyTile(x, y) ?? this.pickTile(x, y);
     if (!tile) { this.cancelTools(); return; }
     const tower = this.sim.towerAt(tile.col, tile.row);
+    // With a mouse and a Mortar in hand, the ground is where it aims; another tower is still picked, and Esc or the right button lets go.
+    if (!touch && !tower && this.aimSelected(x, y)) return;
     if (tower) {
       this.build = null;
       this.pendingTile = null;
@@ -601,7 +627,9 @@ export class Game {
       case 'repairAll': if (this.screen === 'playing' && this.siege && !this.siege.repairAll()) this.audio.ui('deny'); break;
       case 'target': {
         const t = this.selected;
-        if (t && t.kind !== 'cryo') { t.mode = MODES[(MODES.indexOf(t.mode) + 1) % MODES.length]; this.audio.ui('click'); }
+        // The Mortar chooses by reticle, not by mode: the button hands it back to auto aim.
+        if (t?.kind === 'mortar') { if (t.aim) { this.sim.setAim(t.id, 0, null); this.audio.ui('click'); } else this.audio.ui('deny'); }
+        else if (t && t.kind !== 'cryo') { t.mode = MODES[(MODES.indexOf(t.mode) + 1) % MODES.length]; this.audio.ui('click'); }
         break;
       }
       case 'deselect': this.selectedId = null; this.pickedId = null; break;
@@ -883,7 +911,7 @@ export class Game {
       score: this.sim.score,
       kills: this.sim.kills,
       enemies: this.sim.enemies.length,
-      towers: this.sim.towers.map((t) => ({ kind: t.kind, level: t.level, col: t.col, row: t.row, mode: t.mode })),
+      towers: this.sim.towers.map((t) => ({ kind: t.kind, level: t.level, col: t.col, row: t.row, mode: t.mode, aim: t.aim ? { x: t.aim.x, z: t.aim.z } : null })),
       strikeCooldown: this.sim.strikeCooldown,
       speed: this.speed,
       simTime: this.sim.time,

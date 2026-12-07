@@ -15,9 +15,13 @@ export interface InputIntents {
   paintCancel(): void;
   zoom(factor: number, x: number, y: number): void;
   key(code: string, event: KeyboardEvent): void;
+  /** A finger held still on the field. Return true when it did something (the release is then not a tap). */
+  hold?(x: number, y: number): boolean;
 }
 
 const DRAG_THRESHOLD = 9;
+/** How long a finger rests before it counts as a hold, in ms. */
+const HOLD_MS = 450;
 
 /** Pointer (mouse, pen, touch incl. pinch) and keyboard to game intents. */
 export class Input {
@@ -27,6 +31,9 @@ export class Input {
     paint: boolean;
     /** A right button that cancels the tool if released without dragging. */
     menu: boolean;
+    /** The hold fired and did something: releasing is not a tap. */
+    held: boolean;
+    timer: ReturnType<typeof setTimeout> | null;
   }>();
   private dragging = false;
   private pinched = false;
@@ -50,13 +57,23 @@ export class Input {
       const p = local(e);
       const secondary = e.button === 1 || e.button === 2 || e.shiftKey;
       const paint = !secondary && this.pointers.size === 0 && !intents.freeLook() && intents.painting();
-      this.pointers.set(e.pointerId, { ...p, startX: p.x, startY: p.y, secondary, paint, menu });
+      const entry = { ...p, startX: p.x, startY: p.y, secondary, paint, menu, held: false, timer: null as ReturnType<typeof setTimeout> | null };
+      this.pointers.set(e.pointerId, entry);
+      // A resting finger (not a mouse) can act as a long press, unless it turns into a drag, a pinch or a drawn wall.
+      if (e.pointerType !== 'mouse' && !secondary && !paint && this.pointers.size === 1 && intents.hold) {
+        entry.timer = setTimeout(() => {
+          entry.timer = null;
+          if (this.pointers.get(e.pointerId) !== entry || this.dragging || this.pinched || this.pointers.size !== 1) return;
+          entry.held = !!intents.hold!(entry.x, entry.y);
+        }, HOLD_MS);
+      }
       try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
       if (this.pointers.size === 1) { this.dragging = false; this.pinched = false; if (e.pointerType === 'mouse') intents.hover(p.x, p.y); }
       if (paint) intents.paintStart(p.x, p.y, e.pointerType !== 'mouse');
       if (this.pointers.size === 2) {
         this.pinched = true;
         this.pinchDistance = this.spread();
+        for (const other of this.pointers.values()) this.stopHold(other);
         // A second finger means the view is being moved, not a wall drawn.
         for (const other of this.pointers.values()) if (other.paint) { other.paint = false; intents.paintCancel(); }
       }
@@ -77,7 +94,7 @@ export class Input {
         return;
       }
       if (held.paint) { intents.paintMove(p.x, p.y); return; }
-      if (!this.dragging && Math.hypot(p.x - held.startX, p.y - held.startY) > DRAG_THRESHOLD) this.dragging = true;
+      if (!this.dragging && Math.hypot(p.x - held.startX, p.y - held.startY) > DRAG_THRESHOLD) { this.dragging = true; this.stopHold(held); }
       if (this.dragging) intents.pan(dx, dy, held.secondary);
       else if (e.pointerType === 'mouse') intents.hover(p.x, p.y);
     }, options);
@@ -86,13 +103,14 @@ export class Input {
       const held = this.pointers.get(e.pointerId);
       if (!held) return;
       this.pointers.delete(e.pointerId);
+      this.stopHold(held);
       const p = local(e);
       if (held.paint) {
         if (cancelled) intents.paintCancel();
         else intents.paintEnd(p.x, p.y, e.pointerType !== 'mouse');
         return;
       }
-      if (this.pointers.size === 0 && !cancelled && !this.dragging && !this.pinched) {
+      if (this.pointers.size === 0 && !cancelled && !this.dragging && !this.pinched && !held.held) {
         if (held.menu) intents.cancel();
         else intents.tap(p.x, p.y, e.pointerType !== 'mouse');
       }
@@ -112,10 +130,17 @@ export class Input {
     }, options);
   }
 
+  private stopHold(entry: { timer: ReturnType<typeof setTimeout> | null }): void {
+    if (entry.timer !== null) { clearTimeout(entry.timer); entry.timer = null; }
+  }
+
   private spread(): number {
     const [a, b] = [...this.pointers.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   }
 
-  dispose(): void { this.abort.abort(); }
+  dispose(): void {
+    for (const entry of this.pointers.values()) this.stopHold(entry);
+    this.abort.abort();
+  }
 }
