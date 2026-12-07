@@ -163,3 +163,12 @@ Task ids: art/towers/models/TASKS.md; thumbnails and contact sheet: art/towers/m
 gitignored in art/towers/models/glb/. Sounds for the same towers: art/audio/towers/ (not wired).
 Not done: no model is in the game; each needs the Blender decimate / base-head-barrel / atlas pass when its tower is implemented; towers 2-20
 do not exist in code; reruns or other stages need a new yes (balance 950).
+
+## 2026-12-07 - tower program, Kit 1 done (plan docs/superpowers/plans/2026-12-06-torres-catalogo.md, ledger docs/torres-ledger.md)
+Done: the four towers of Kit 1 are in the game with their Meshy models (Light division: Flak, Polymer, Disc; Support: Extractor), each with its mechanic
+module, bot role and balance rows; phase 4 (Mine Seven, Siege, 7 waves) and phase 5 (Fungus Grove, Lane, 8 waves, long serpentine) are playable and meet the
+ledger targets with the simulated players; the dock is tabbed by division past five towers; rule R3 judges the pressure shape (stage hp factor divided out);
+the Disc is renamed "Disc" so every catalog name fits its plate (tests/dock-names.spec.ts checks the whole catalog). Gate captures: artifacts/kit1/.
+Open for the director's playtest: the Flak is nearly idle in the siege (3 kills per tower against 41 for the Nova; ruling and fix options in the ledger);
+placeholder story and canyon/salt looks for phases 4 and 5; Disc and Extractor albedo contrast; bosses (Matriarch, Reaper) are out of the program.
+Next: Kit 2 (Burrower, Optical, Mortar, Tesla, Vulcan, Incinerator, Drone, Radar, Overclock, Stalker; phases 6-8), then Kit 3 and Part C.
