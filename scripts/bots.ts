@@ -71,7 +71,7 @@ function ranked(map: LaneMap, range: number): [number, number][] {
 }
 
 /** How a tower class wants its pad chosen beyond plain coverage (notes B0). Kinds not listed use the coverage rank, exactly as the legacy bots always did. */
-export const PLACEMENT: Partial<Record<TowerKind, 'bendInterior' | 'straightAligned'>> = { flak: 'bendInterior', disc: 'straightAligned' };
+export const PLACEMENT: Partial<Record<TowerKind, 'bendInterior' | 'straightAligned'>> = { flak: 'bendInterior', disc: 'straightAligned', vulcan: 'straightAligned' };
 
 /** Heading of the path between two consecutive points. */
 const heading = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.atan2(b.z - a.z, b.x - a.x);

@@ -320,7 +320,8 @@ export class SiegeSim extends CombatSim {
     return { x: tileX(b.col), z: tileZ(b.row) };
   }
 
-  spawn(kind: EnemyKind, hpScale: number, at: { x: number; z: number } = this.firstBurrow()): Enemy {
+  spawn(kind: EnemyKind, hpScale: number, where?: number | { x: number; z: number }): Enemy {
+    const at = typeof where === 'object' ? where : this.firstBurrow();
     const scale = hpScale * SIEGE_ENEMIES[kind].hp * SIEGE_DIFFICULTY[this.difficulty].hp * (this.stage.hp?.[this.difficulty] ?? 1);
     const lane = kind === 'leviathan' ? 0 : (this.rng() - 0.5) * 0.6;
     const enemy = this.createEnemy(kind, scale, 0, lane);

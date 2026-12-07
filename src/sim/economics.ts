@@ -109,7 +109,13 @@ const TESLA_REACH = 1.7;
 const TESLA_FALLOFF = 0.8;
 const TESLA_SHIELD = 1.5;
 
+/** The Vulcan in the advisor's model: rounds land 0.9 of the time in a pack (0.8 on the target, half the misses on the next bug) and 0.8 on a lone bug;
+ * the barrels average 0.85 of full spin through a fight, 1.0 on a boss it never lets go of. */
+const VULCAN_ACCURACY = { pack: 0.9, single: 0.8 };
+const VULCAN_SPIN = 0.85;
+
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
+  vulcan: (L, a) => L.rate * (a.boss ? 1 : VULCAN_SPIN) * (a.pack > 1 ? VULCAN_ACCURACY.pack : VULCAN_ACCURACY.single) * hit(a, L.damage, L.armorPierce ?? 0) * visibility(a, false, false),
   // The extractor deals no damage: it is judged by its payback in waves (config levels, rule R2h/R3.6), never per credit of damage.
   extractor: () => 0,
   pulse: (L, a) => L.rate * hit(a, L.damage) * visibility(a, false, false),

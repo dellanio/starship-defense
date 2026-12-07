@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'optical' | 'tesla' | 'extractor';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'optical' | 'tesla' | 'extractor';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -82,7 +82,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'optical', 'tesla', 'extractor'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'optical', 'tesla', 'extractor'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -102,6 +102,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   rail: { muzzleHeight: 0.71, muzzleReach: 0.79 },
   // Stand-in: until the Kit 2 model pass the Mortar wears the Howitzer's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Howitzer's numbers.
   mortar: { muzzleHeight: 0.71, muzzleReach: 0.8 },
+  // Stand-in: until the Kit 2 model pass the Vulcan wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
+  vulcan: { muzzleHeight: 0.58, muzzleReach: 0.79 },
   // Stand-in: until the Kit 2 model pass the Optical wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
   optical: { muzzleHeight: 0.58, muzzleReach: 0.79 },
   // Stand-in: until the Kit 2 model pass the Tesla wears Ricochet's skin (render/towerModels.ts STAND_IN_TOWER), so these are Ricochet's numbers.
@@ -183,6 +185,16 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 170, damage: 40, range: 7, rate: 0.33, splash: 1.6, minRange: 1.5, flight: 1.6 },
       { cost: 160, damage: 70, range: 7.5, rate: 0.36, splash: 1.8, minRange: 1.5, flight: 1.6 },
       { cost: 280, damage: 120, range: 8, rate: 0.4, splash: 2.0, minRange: 1.5, flight: 1.6, dot: 10, dotTime: 3 },
+    ],
+  },
+  vulcan: {
+    // Catalog #9. A hitscan gatling: `rate` is the full-spin rate (it spins up from a quarter over 2 s and down again after 1.5 s idle, mech/vulcan.ts);
+    // a round hits for certain up to 2 tiles and down to 60% at the end of the reach, on a fixed cycle, and every other miss runs into the bug beside the target.
+    name: 'Vulcan', role: 'Gatling that spins up into a stream of rounds; deadly at close range', color: 0xd8b25a, div: 2, roles: ['core'], kit: ['ballistic'],
+    levels: [
+      { cost: 220, damage: 8, range: 4.0, rate: 12 },
+      { cost: 200, damage: 13, range: 4.4, rate: 14 },
+      { cost: 360, damage: 24, range: 4.8, rate: 16, armorPierce: 0.6 },
     ],
   },
   optical: {

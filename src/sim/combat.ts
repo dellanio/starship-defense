@@ -71,6 +71,12 @@ export interface Tower {
   burst?: number;
   /** Where the player pointed the reticle (Mortar), or null/absent for the automatic aim. */
   aim?: { x: number; z: number } | null;
+  /** Vulcan: how fast the barrels turn, a quarter to full (absent until it first steps), and how long it has gone without a target. */
+  spin?: number;
+  idle?: number;
+  /** Vulcan: the hit cycle's running sum of chances (a round hits each time it passes a whole one) and the misses so far. */
+  aimSum?: number;
+  misses?: number;
 }
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
@@ -301,6 +307,8 @@ export abstract class CombatSim {
   /** Credits paid for calling now. */
   abstract get earlyBonus(): number;
   abstract callWave(): boolean;
+  /** Puts a bug of this kind on the field (lane: `where` is the distance along the path; siege: the point it climbs out at). Tests use it to set a scene. */
+  abstract spawn(kind: EnemyKind, hpScale: number, where?: number | { x: number; z: number }): Enemy;
   abstract canBuild(col: number, row: number): boolean;
   abstract place(kind: TowerKind, col: number, row: number): Tower | null;
   abstract sell(id: number): boolean;

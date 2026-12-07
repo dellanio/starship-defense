@@ -697,6 +697,11 @@ export class Ui {
       const a = crit(now), b = next?.crit ? crit(next) : undefined;
       stats += `<div><dt>Crit</dt><dd>${a}${b !== undefined && b !== a ? `<em>→ ${b}</em>` : ''}</dd></div>`;
     }
+    if (tower.kind === 'vulcan') {
+      // The barrels' speed right now (a quarter to full) and, from level 3, the armor its rounds ignore.
+      stats += `<div><dt>Spin</dt><dd>${Math.round((tower.spin ?? 0.25) * 100)}%</dd></div>`;
+      if (now.armorPierce || next?.armorPierce) stats += row('Pierce', now.armorPierce ?? 0, next?.armorPierce, (v) => (v ? `${Math.round(v * 100)}%` : 'none'));
+    }
     if (now.reveal || next?.reveal) stats += row('Mark', now.reveal ?? 0, next?.reveal, (v) => (v ? `${v} s` : 'none'));
     const standing = siegeOf(sim)?.structureAt(tower.col, tower.row);
     if (standing) stats += `<div><dt>Health</dt><dd>${Math.ceil(standing.hp)} / ${standing.maxHp}</dd></div>`;

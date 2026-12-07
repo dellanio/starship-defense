@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -422,6 +422,25 @@ export class Vfx {
     if (crit) { this.eject(tower, 1); this.light(x, y + 0.3, z, this.colors.muzzle, 4, 0.08); }
   }
 
+  /** Rounds drawn by the Vulcan so far: its stream is up to 16 a second a gun, so the flash, the brass and the light ride on every few rounds, not on each. */
+  private vulcanRounds = 0;
+
+  /**
+   * The Vulcan's stream: every round a short brass-yellow streak from the muzzle to where it went (the bug it struck, or on past the bug it missed),
+   * a small flash every second round, a casing every third and a flicker of light every fourth, so a stream of guns stays inside the spark budget.
+   */
+  private stream(tower: Tower, tx: number, ty: number, tz: number): void {
+    const [x, y, z] = this.muzzle(tower);
+    const dx = tx - x, dz = tz - z, dy = ty - y, length = Math.hypot(dx, dy, dz) || 1;
+    const life = 0.06;
+    const speed = length / life;
+    const n = ++this.vulcanRounds;
+    this.sparks.emit(this.time, x, y, z, (dx / length) * speed, (dy / length) * speed, (dz / length) * speed, life, this.colors.vulcan, 2.2, 0.05, 0.02, 0, 1.1, 0.1);
+    if (n % 2 === 0) this.muzzleBlast(x, y, z, tower.yaw, 0.14);
+    if (n % 3 === 0) this.eject(tower, 1);
+    if (n % 4 === 0) this.light(x, y + 0.3, z, this.colors.muzzle, 3, 0.06);
+  }
+
   /**
    * The Tesla's shot, drawn in three parts for a discharge that was instant: a dart (a short hot streak) from the muzzle to the first bug, a flash at the muzzle,
    * and a jagged wire of sparks on every leg of the chain, thinner and dimmer the further it runs (see `wire`). The legs come with the `chain` event.
@@ -493,6 +512,8 @@ export class Vfx {
           this.decals.add('wave', t.x, t.z, 0.2, 0.9, 0.3, C.mortar, 0.5, 0.2);
         } else if (t.kind === 'tesla') {
           this.dart(t, event.tx, event.ty, event.tz);
+        } else if (t.kind === 'vulcan') {
+          this.stream(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'optical') {
           this.tracer(t, event.tx, event.ty, event.tz, !!event.crit);
         } else if (t.kind === 'flak' && event.rays) {

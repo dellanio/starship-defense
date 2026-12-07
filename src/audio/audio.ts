@@ -265,6 +265,10 @@ export class AudioEngine {
           if (this.sample('howitzer', { gain: 0.7, rate: jitter })) return;
           this.tone({ from: 150 * jitter, to: 46, duration: 0.28, gain: 0.34 });
           this.noise({ duration: 0.18, gain: 0.16, from: 900, to: 200, type: 'lowpass' });
+        } else if (event.tower.kind === 'vulcan' && this.gate('vulcan', 0.07)) {
+          // A gatling's buzz is a run of short dry ticks: one per gate, so a stream of guns stays a rattle and not a roar.
+          this.noise({ duration: 0.035, gain: 0.16, from: 3800 * jitter, to: 1700, type: 'bandpass', attack: 0.001 });
+          this.tone({ type: 'square', from: 220 * jitter, to: 140, duration: 0.03, gain: 0.04, attack: 0.001, filter: 1600 });
         } else if (event.tower.kind === 'tesla' && this.gate('tesla', 0.12)) {
           // A dart's snap and a crackle of wire: a bright burst of noise, a short zap falling in pitch.
           this.noise({ duration: 0.05, gain: 0.2, from: 6500 * jitter, to: 2400, type: 'highpass', attack: 0.001 });
