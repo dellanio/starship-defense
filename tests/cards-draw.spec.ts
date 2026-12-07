@@ -115,7 +115,7 @@ test('every tower carries the kit groups of the design', () => {
 
 test('stackMods adds the fractions of the cards that reach a tower', () => {
   const m = stackMods(['rapid-feed', 'full-mobilization', 'capacitor-banks'], 'pulse');
-  expect(m.rate).toBeCloseTo(0.35, 6);
+  expect(m.rate).toBeCloseTo(0.3, 6);
   expect(stackMods(['rapid-feed', 'capacitor-banks'], 'cryo').rate).toBeCloseTo(0.08, 6);
   expect(stackMods(['chain-amplifier'], 'tesla').chain).toBe(2);
   expect(stackMods(['chain-amplifier'], 'arc').chain ?? 0).toBe(0);

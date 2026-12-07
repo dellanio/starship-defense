@@ -1,4 +1,5 @@
-import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, waveHpScale, type Difficulty, type TowerKind, type TowerLevel } from './config.ts';
+import { CLEAR_BONUS, DIFFICULTY, ENEMIES, STRIKE, TOWERS, waveHpScale, type Difficulty, type TowerKind, type TowerLevel } from './config.ts';
+import { applyTowerMods, cardSum, stackMods, type CardId } from './cards.ts';
 import { laneMapFor } from './laneMap.ts';
 import { CLEAR_REWARD, SIEGE_DIFFICULTY, SIEGE_ENEMIES, siegeHpScale, swellHp, swellReward } from './siege/config.ts';
 import type { LaneStage, SiegeStage } from './stage.ts';
@@ -165,16 +166,55 @@ export function cumulativeCost(kind: TowerKind, level: 0 | 1 | 2): number {
   return total;
 }
 
-/** Saturated effective damage per second of one tower at a level against one archetype (notes B2). */
-export function effectiveDps(kind: TowerKind, level: 0 | 1 | 2, arch: Archetype, mode: Mode): number {
-  const formula = FORMULAS[kind];
-  if (!formula) throw new Error(`economics: no formula for tower "${kind}" yet`);
-  return formula(TOWERS[kind].levels[level], arch, mode);
+/** A tower level with Field Orders applied, the base taken as whole (the sim applies the same function in `stats`). */
+export function applyCards(level: TowerLevel, kind: TowerKind, cards: readonly CardId[]): TowerLevel {
+  return cards.length ? applyTowerMods(level, stackMods(cards, kind), true) : level;
 }
 
-/** Effective damage per second for each credit spent to reach that level. */
-export function perCredit(kind: TowerKind, level: 0 | 1 | 2, arch: Archetype, mode: Mode): number {
-  return effectiveDps(kind, level, arch, mode) / cumulativeCost(kind, level);
+/** Cumulative cost with Field Orders: Requisition Priority takes its share off every upgrade, rounded down as the sim does. */
+export function cardCost(kind: TowerKind, level: 0 | 1 | 2, cards: readonly CardId[]): number {
+  const discount = cardSum(cards, (c) => c.economy?.upgradeDiscount);
+  let total = TOWERS[kind].levels[0].cost;
+  for (let i = 1; i <= level; i++) total += discount ? Math.floor(TOWERS[kind].levels[i].cost * (1 - discount)) : TOWERS[kind].levels[i].cost;
+  return total;
+}
+
+/** Saturated effective damage per second of one tower at a level against one archetype (notes B2), with any Field Orders. */
+export function effectiveDps(kind: TowerKind, level: 0 | 1 | 2, arch: Archetype, mode: Mode, cards: readonly CardId[] = []): number {
+  const formula = FORMULAS[kind];
+  if (!formula) throw new Error(`economics: no formula for tower "${kind}" yet`);
+  return formula(applyCards(TOWERS[kind].levels[level], kind, cards), arch, mode);
+}
+
+/** Effective damage per second for each credit spent to reach that level, with any Field Orders. */
+export function perCredit(kind: TowerKind, level: 0 | 1 | 2, arch: Archetype, mode: Mode, cards: readonly CardId[] = []): number {
+  return effectiveDps(kind, level, arch, mode, cards) / (cards.length ? cardCost(kind, level, cards) : cumulativeCost(kind, level));
+}
+
+/**
+ * The Orbital Strike as one more gun: its damage at this wave (true damage) on every bug of the pack its blast reaches, over its recharge,
+ * with the Strike cards (spec 5.7). Hidden bugs count as for any area weapon.
+ */
+export function strikeDps(arch: Archetype, _mode: Mode, wave: number, cards: readonly CardId[] = []): number {
+  const damage = (STRIKE.damage + STRIKE.damagePerWave * wave) * (1 + cardSum(cards, (c) => c.base?.strikeDamage));
+  const recharge = STRIKE.cooldown / (1 + cardSum(cards, (c) => c.base?.strikeRecharge));
+  return ((1 + extra(arch, 2 * STRIKE.radius)) * hit(arch, damage, 1) * visibility(arch, false, true)) / recharge;
+}
+
+/**
+ * Credits the economy cards of a list bring over a phase, taken at the offer after wave `from`: Supply Drop at once, Salvage Crews on the
+ * kills and War Bonds on the clear bonuses of the waves after it (the final wave's clear excluded, as it buys nothing).
+ */
+export function cardCredits(stage: LaneStage | SiegeStage, cards: readonly CardId[], from: number): number {
+  let credits = cardSum(cards, (c) => c.economy?.credits);
+  const kills = cardSum(cards, (c) => c.economy?.killCredits);
+  const bonus = cardSum(cards, (c) => c.economy?.clearBonus);
+  for (let w = from + 1; w <= stage.waves.length; w++) {
+    const clear = isLane(stage) ? stage.bonus?.[w - 1] ?? CLEAR_BONUS.base + CLEAR_BONUS.perWave * w : stage.bonus?.[w - 1] ?? CLEAR_REWARD.base + CLEAR_REWARD.perWave * w;
+    credits += kills * (income(stage, w) - clear);
+    if (w < stage.waves.length) credits += bonus * clear;
+  }
+  return credits;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

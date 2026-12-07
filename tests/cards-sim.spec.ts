@@ -105,7 +105,7 @@ test('two cards stack (fractions add, then apply)', () => {
   const sim = withCard(siege, 'rapid-feed');
   sim.cards.push('full-mobilization');
   const pulse = sim.place('pulse', ...freeTile(sim))!;
-  expect(sim.stats(pulse).rate).toBeCloseTo(TOWERS.pulse.levels[0].rate * 1.35, 6);
+  expect(sim.stats(pulse).rate).toBeCloseTo(TOWERS.pulse.levels[0].rate * 1.3, 6);
 });
 
 test('tower cards: damage, range, pierce, splash, dot, chain and slow', () => {
@@ -118,7 +118,7 @@ test('tower cards: damage, range, pierce, splash, dot, chain and slow', () => {
   const n0 = TOWERS.nova.levels[0];
   expect(s.stats(nova).damage).toBeCloseTo((nova.amp ? Math.round(n0.damage * 1.25) : n0.damage) * 1.08, 4);
   expect(s.stats(nova).range).toBeCloseTo(n0.range * 1.1, 6);
-  expect(s.stats(nova).armorPierce).toBeCloseTo(Math.min(1, (n0.armorPierce ?? 0) + 0.25), 6);
+  expect(s.stats(nova).armorPierce).toBeCloseTo(Math.min(1, (n0.armorPierce ?? 0) + 0.15), 6);
   expect(s.stats(nova).splash).toBeCloseTo((n0.splash ?? 0) * 1.2, 6);
   const p1 = TOWERS.polymer.levels[1];
   s.upgrade(polymer.id);

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { CATALOG_ORDER, TOWERS, type Role, type TowerKind } from '../src/sim/config.ts';
-import { ARCHETYPES, creditsAvailable, effectiveDps, income, perCredit, pressureShape, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
-import { FREE_LANE_STAGE, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
+import { ARCHETYPES, cardCredits, type Archetype, creditsAvailable, effectiveDps, income, perCredit, pressureShape, strikeDps, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
+import { CARDS, type CardId, type DrawContext } from '../src/sim/cards.ts';
+import { FREE_LANE_STAGE, prototypeCandidates, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
 
 /**
  * The user's three balance rules as executable tests (plan Task A8; thresholds are the advisor notes A1-A3 verbatim).
@@ -252,4 +253,79 @@ test('meta: R3.6 asks for the extractor slack only where the extractor can be bu
   const asked = r3Violations(withExtractor, 'OPBPPPF');
   expect(asked.some((v) => v.startsWith('R3.6 w3')), asked.join('; ')).toBe(true);
   expect(r3Violations(p3, 'OPBPPPF').some((v) => v.startsWith('R3.6')), 'no extractor in the arsenal, no slack rule').toBe(false);
+});
+
+// --------------------------------------------------------------------------------------------- Rule R2k (Field Orders)
+
+/** Cards that can be drawn in a phase: its arsenal, the tower a Prototype may lend there, its mode (the wave conditions set aside). */
+function drawable(phase: (typeof PHASES)[number]): CardId[] {
+  const ctx: DrawContext = { mode: phase.mode, arsenal: phase.stage.arsenal, taken: [], offerIndex: 0, wavesLeftWithBonus: 99, prototypeCandidates: prototypeCandidates(phase.n) };
+  return (Object.keys(CARDS) as CardId[]).filter((id) => CARDS[id].needs?.(ctx) ?? true);
+}
+
+/**
+ * Spec 5.7: no pair of cards that can come out together in a phase lifts a tower's value per credit above 1.5x its value without cards; the
+ * economy cards count as the credits they bring over the phase. The Strike counts as one more gun: the total firepower of the phase's arsenal
+ * (each damage tower at level 2) plus the Strike, with a pair over without, stays under the same cap.
+ * Two readings keep the rule on power and off the model's grain: a matchup is valued over the bug's health from 0.8 to 1.2 of the archetype
+ * (health moves with the wave, the difficulty and the phase, so one exact hits-to-kill step is not a card's power), and only where the tower is
+ * an answer, at least a third of its own best value at that level (a tower scratching armor gains a big ratio from a few points).
+ */
+const HP_BAND = [0.8, 0.9, 1, 1.1, 1.2];
+const banded = (a: Archetype) => HP_BAND.map((f) => ({ ...a, hp: a.hp * f, shield: a.shield * f }));
+const bandValue = (k: TowerKind, level: 0 | 1 | 2, a: Archetype, mode: Mode, cards: CardId[] = []) =>
+  banded(a).reduce((sum, b) => sum + perCredit(k, level, b, mode, cards), 0);
+function r2kViolations(phase: (typeof PHASES)[number]): string[] {
+  const out: string[] = [];
+  const { stage, mode, n } = phase;
+  const cards = drawable(phase);
+  const arch = ARCHETYPES[mode];
+  const kinds = [...stage.arsenal, ...prototypeCandidates(n)].filter((k) => k !== 'extractor');
+  const total = stage.waves.length;
+  const firstOffer = stage.cards?.after[0] ?? Math.ceil(total / 3);
+  const pot = creditsAvailable(stage, 'commander', total);
+  const targets: ArchetypeId[] = [...MAIN, 'boss'];
+  const fire = (a: ArchetypeId, pair: CardId[]) => banded(arch[a]).reduce((sum, b) => sum
+    + kinds.reduce((s2, k) => s2 + effectiveDps(k, 1, b, mode, pair), 0) + (stage.strike ? strikeDps(b, mode, Math.ceil(total / 2), pair) : 0), 0);
+  const best = new Map(kinds.flatMap((k) => LEVELS.map((level) => [`${k}${level}`, Math.max(...MAIN.map((a) => bandValue(k, level, arch[a], mode)))] as const)));
+  for (let i = 0; i < cards.length; i++) {
+    for (let j = i + 1; j < cards.length; j++) {
+      const pair = [cards[i], cards[j]];
+      const credit = 1 + cardCredits(stage, pair, firstOffer) / pot;
+      for (const k of kinds) for (const level of LEVELS) for (const a of targets) {
+        const before = bandValue(k, level, arch[a], mode);
+        if (before <= 0 || before < best.get(`${k}${level}`)! / 3) continue;
+        const ratio = (bandValue(k, level, arch[a], mode, pair) * credit) / before;
+        if (ratio > 1.5 + 1e-9) out.push(`R2k phase ${n} ${k} L${level + 1} ${a} ${pair.join('+')}: x${ratio.toFixed(2)}`);
+      }
+      for (const a of targets) {
+        const ratio = (fire(a, pair) * credit) / fire(a, []);
+        if (ratio > 1.5 + 1e-9) out.push(`R2k phase ${n} firepower ${a} ${pair.join('+')}: x${ratio.toFixed(2)}`);
+      }
+    }
+  }
+  return out;
+}
+
+for (const phase of PLAYABLE) {
+  test(`R2k: no pair of Field Orders lifts value per credit past 1.5x on phase ${phase.n} (towers and the Strike)`, () => {
+    expect(r2kViolations(phase)).toEqual([]);
+  });
+}
+test('meta: R2k can fail, on a tower and on the Strike', () => {
+  const p4 = PLAYABLE.find((p) => p.n === 4)!;
+  const feed = CARDS['rapid-feed'].tower!;
+  const orbital = CARDS['orbital-priority'].base!;
+  const saved = { rate: feed.rate, recharge: orbital.strikeRecharge };
+  try {
+    feed.rate = 1;
+    expect(r2kViolations(p4).some((v) => v.includes('pulse') && v.includes('rapid-feed'))).toBe(true);
+    feed.rate = saved.rate;
+    orbital.strikeRecharge = 20;
+    expect(r2kViolations(p4).some((v) => v.includes('firepower') && v.includes('orbital-priority'))).toBe(true);
+  } finally {
+    feed.rate = saved.rate;
+    orbital.strikeRecharge = saved.recharge;
+  }
+  expect(r2kViolations(p4)).toEqual([]);
 });

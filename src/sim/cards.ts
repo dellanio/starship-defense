@@ -1,4 +1,4 @@
-import { TOWERS, type Kit, type TowerKind } from './config.ts';
+import { TOWERS, type Kit, type TowerKind, type TowerLevel } from './config.ts';
 
 /**
  * Field Orders: in campaign phases whose stage declares `cards`, after two marked waves the run stops on three cards drawn from this deck; the
@@ -106,7 +106,7 @@ const deck: CardDef[] = [
   { id: 'war-bonds', name: 'War Bonds', family: 'logistics', rarity: 'rare', text: 'Wave clear bonus +50%.', minWavesLeft: 3, economy: { clearBonus: 0.5 } },
   { id: 'ballistic-ammunition', name: 'Ballistic Ammunition', family: 'ballistics', rarity: 'standard', text: 'Ballistic towers deal +8% damage.', needs: hasKit('ballistic'), tower: { kit: 'ballistic', damage: 0.08 } },
   { id: 'rapid-feed', name: 'Rapid Feed', family: 'ballistics', rarity: 'rare', text: 'Ballistic towers fire 10% faster.', needs: hasKit('ballistic'), tower: { kit: 'ballistic', rate: 0.1 } },
-  { id: 'depleted-uranium', name: 'Depleted Uranium Rounds', family: 'ballistics', rarity: 'rare', text: 'Ballistic rounds ignore 25% more armor.', needs: hasKit('ballistic'), tower: { kit: 'ballistic', armorPierce: 0.25 } },
+  { id: 'depleted-uranium', name: 'Depleted Uranium Rounds', family: 'ballistics', rarity: 'rare', text: 'Ballistic rounds ignore 15% more armor.', needs: hasKit('ballistic'), tower: { kit: 'ballistic', armorPierce: 0.15 } },
   { id: 'heavy-shells', name: 'Heavy Shells', family: 'ballistics', rarity: 'epic', text: 'Blast radius +20%.', needs: hasAny('nova', 'mortar'), tower: { splash: 0.2 } },
   { id: 'capacitor-banks', name: 'Capacitor Banks', family: 'technology', rarity: 'standard', text: 'Energy towers fire 8% faster.', needs: hasKit('energy'), tower: { kit: 'energy', rate: 0.08 } },
   { id: 'reactor-overcharge', name: 'Reactor Overcharge', family: 'technology', rarity: 'rare', text: 'Energy towers reach 12% farther.', needs: hasKit('energy'), tower: { kit: 'energy', range: 0.12 } },
@@ -117,7 +117,7 @@ const deck: CardDef[] = [
   { id: 'field-repairs', name: 'Field Repairs', family: 'fortification', rarity: 'rare', text: 'Walls cost 30% less; damaged walls restored now.', needs: (ctx) => ctx.mode === 'siege', base: { wallDiscount: 0.3, repairWalls: true } },
   { id: 'strike-recalibration', name: 'Strike Recalibration', family: 'fortification', rarity: 'rare', text: 'Orbital Strike recharges 25% faster.', base: { strikeRecharge: 0.25 } },
   { id: 'targeting-uplink', name: 'Targeting Uplink', family: 'fortification', rarity: 'epic', text: 'Every tower reaches 10% farther.', tower: { range: 0.1 } },
-  { id: 'full-mobilization', name: 'Full Mobilization', family: 'command', rarity: 'legendary', text: 'Every tower fires 25% faster.', tower: { rate: 0.25 } },
+  { id: 'full-mobilization', name: 'Full Mobilization', family: 'command', rarity: 'legendary', text: 'Every tower fires 20% faster.', tower: { rate: 0.2 } },
   { id: 'orbital-priority', name: 'Orbital Priority', family: 'command', rarity: 'legendary', text: 'Strike recharges 50% faster and hits 35% harder.', base: { strikeRecharge: 0.5, strikeDamage: 0.35 } },
   { id: 'prototype-clearance', name: 'Prototype Clearance', family: 'command', rarity: 'legendary', text: 'Field-test a tower from the next transport, this phase only.', firstOfferOnly: true, needs: (ctx) => ctx.prototypeCandidates.length > 0 },
 ];
@@ -178,4 +178,26 @@ export function drawOffer(ctx: DrawContext, rng: () => number): OfferCard[] {
       : { id: card.id });
   }
   return picked;
+}
+
+/** A tower level with stacked card modifiers applied (`intact`: the base has lost no integrity). The sim and the economics both use it. */
+export function applyTowerMods(level: TowerLevel, m: TowerMods, intact: boolean): TowerLevel {
+  const damage = (m.damage ?? 0) + (m.damageWhileIntact && intact ? m.damageWhileIntact : 0);
+  const out: TowerLevel = { ...level };
+  if (damage) out.damage = level.damage * (1 + damage);
+  if (m.rate) out.rate = level.rate * (1 + m.rate);
+  if (m.range) out.range = level.range * (1 + m.range);
+  if (m.splash && level.splash) out.splash = level.splash * (1 + m.splash);
+  if (m.dot && level.dot) out.dot = level.dot * (1 + m.dot);
+  if (m.armorPierce) out.armorPierce = Math.min(1, (level.armorPierce ?? 0) + m.armorPierce);
+  if (m.chain && level.chain !== undefined) out.chain = level.chain + m.chain;
+  if (m.slow && level.slow !== undefined) out.slow = level.slow + m.slow;
+  return out;
+}
+
+/** The sum of one numeric field over a list of cards. */
+export function cardSum(cards: readonly CardId[], of: (card: CardDef) => number | undefined): number {
+  let sum = 0;
+  for (const id of cards) sum += of(CARDS[id]) ?? 0;
+  return sum;
 }

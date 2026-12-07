@@ -1,6 +1,6 @@
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
-import { CARDS, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
+import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
 import {
   AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel,
@@ -249,11 +249,7 @@ export abstract class CombatSim {
   }
 
   /** The sum of one numeric field over the cards taken. */
-  protected cardSum(of: (card: (typeof CARDS)[CardId]) => number | undefined): number {
-    let sum = 0;
-    for (const id of this.cards) sum += of(CARDS[id]) ?? 0;
-    return sum;
-  }
+  protected cardSum(of: (card: (typeof CARDS)[CardId]) => number | undefined): number { return cardSum(this.cards, of); }
 
   /** A wave's clear bonus with War Bonds (never the early-call bonus). */
   protected clearPay(bonus: number): number {
@@ -356,18 +352,7 @@ export abstract class CombatSim {
 
   /** The tower's numbers with the Field Orders taken this phase, applied after the amp and the auras. */
   private ordered(kind: TowerKind, level: TowerLevel): TowerLevel {
-    const m = stackMods(this.cards, kind);
-    const damage = (m.damage ?? 0) + (m.damageWhileIntact && this.lives >= this.maxLives ? m.damageWhileIntact : 0);
-    const out: TowerLevel = { ...level };
-    if (damage) out.damage = level.damage * (1 + damage);
-    if (m.rate) out.rate = level.rate * (1 + m.rate);
-    if (m.range) out.range = level.range * (1 + m.range);
-    if (m.splash && level.splash) out.splash = level.splash * (1 + m.splash);
-    if (m.dot && level.dot) out.dot = level.dot * (1 + m.dot);
-    if (m.armorPierce) out.armorPierce = Math.min(1, (level.armorPierce ?? 0) + m.armorPierce);
-    if (m.chain && level.chain !== undefined) out.chain = level.chain + m.chain;
-    if (m.slow && level.slow !== undefined) out.slow = level.slow + m.slow;
-    return out;
+    return applyTowerMods(level, stackMods(this.cards, kind), this.lives >= this.maxLives);
   }
 
   /** The tower's numbers with every aura that reaches it: only the strongest `max` neighbours of an aura's owner take it. */
