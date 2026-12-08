@@ -1,5 +1,5 @@
 import type { WaveGroup } from '../../sim/config.ts';
-import { FREE_LANE_STAGE, type LaneStage } from '../../sim/stage.ts';
+import { FREE_LANE_STAGE, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
  * Phase 3, Echo Canyon (Lane): the trench folds back on itself six times between canyon walls, so every gun covers two
@@ -38,7 +38,7 @@ export const PHASE3: LaneStage = {
   amps: [[6, 5], [10, 5]],
   blocked: WALLS,
   waves: WAVES,
-  arsenal: ['pulse', 'cryo'],
+  arsenal: arsenalFor(3),
   strike: true,
   // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are.
   hp: { commander: 1.15, ace: 1.4 },

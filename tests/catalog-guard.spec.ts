@@ -1,3 +1,4 @@
+import { arsenalFor } from '../src/sim/stage.ts';
 import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
@@ -58,8 +59,7 @@ test('legacy enemies and the 15 free waves are frozen', () => {
   expect(createHash('sha256').update(JSON.stringify(WAVES)).digest('hex')).toBe('ad6fbe4c71f296c9ed6831e31f9955371fc80f416f672a51576a3090d5581e86');
 });
 
-test('phases 1-3 keep their arsenals', () => {
-  expect(PHASES[0].stage.arsenal).toEqual(['pulse']);
-  expect(PHASES[1].stage.arsenal).toEqual(['pulse']);
-  expect(PHASES[2].stage.arsenal).toEqual(['pulse', 'cryo']);
+// Plan 2026-12-08-arsenal-aberto: phases 1-3 no longer keep their one- and two-gun arsenals; they read the open schedule (tests/arsenal-schedule.spec.ts).
+test('phases 1-3 follow the open arsenal schedule', () => {
+  for (const n of [1, 2, 3]) expect(PHASES[n - 1].stage.arsenal, `phase ${n}`).toEqual(arsenalFor(n));
 });

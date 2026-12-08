@@ -17,7 +17,8 @@ import { PHASE5 } from '../src/game/stages/phase5.ts';
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'rules are platform independent'));
 
 // The stages get their own `cards` in task C4; here the sim is tested on copies that carry them.
-const P4: SiegeStage = { ...PHASE4, cards: { after: [2, 5], prototypes: ['rail', 'disc', 'extractor'] } };
+// Phase 4 with the five-tower arsenal it had before the open arsenal (plan 2026-12-08-arsenal-aberto), so a prototype still has something to lend.
+const P4: SiegeStage = { ...PHASE4, arsenal: ['pulse', 'flak', 'polymer', 'cryo', 'nova'], cards: { after: [2, 5], prototypes: ['rail', 'disc', 'extractor'] } };
 const P5: LaneStage = { ...PHASE5, cards: { after: [3, 6], prototypes: ['optical', 'mortar'] } };
 
 /** Calls the next wave if it may be called, then lets it play with every bug struck down at once, until its clear (or the end). */

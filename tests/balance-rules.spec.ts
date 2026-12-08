@@ -293,7 +293,8 @@ test('meta: R3 can fail', () => {
 
 test('meta: R3.6 asks for the extractor slack only where the extractor can be built, and can fail', () => {
   // Phase 3 has a breather-shaped wave 3 only on paper (PI .84 after 1.03): the slack it leaves is far under the 220 credits of Mk I + Mk II.
-  const p3 = PHASES[2].stage;
+  // Phase 3 without the Extractor, as it was before the open arsenal (plan 2026-12-08-arsenal-aberto).
+  const p3 = { ...PHASES[2].stage, arsenal: PHASES[2].stage.arsenal.filter((k) => k !== 'extractor') } as (typeof PHASES)[number]['stage'];
   const withExtractor = { ...p3, arsenal: [...p3.arsenal, 'extractor' as TowerKind] } as typeof p3;
   const asked = r3Violations(withExtractor, 'OPBPPPF');
   expect(asked.some((v) => v.startsWith('R3.6 w3')), asked.join('; ')).toBe(true);

@@ -1,5 +1,5 @@
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
-import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage } from '../../sim/stage.ts';
+import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
  * Phase 4, Mine Seven (Siege): the first walled base of Act II. The swarm comes out of two shafts, east and west, in seven waves
@@ -34,7 +34,7 @@ export const PHASE4: SiegeStage = {
   waves: WAVES,
   swell: [1, 1, 1, 1, 1, 1, 1],
   soldiers: false,
-  arsenal: ['pulse', 'cryo', 'nova', 'flak', 'polymer'],
+  arsenal: arsenalFor(4),
   strike: true,
   // Cadet forgives; Ace asks for good play: the same waves with softer or tougher bugs.
   hp: { cadet: 0.7, commander: 1, ace: 1.4 },

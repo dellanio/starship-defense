@@ -37,9 +37,10 @@ export interface StageRules {
  */
 export const ARSENAL_BY_PHASE: Record<number, readonly string[]> = (() => {
   const adds: string[][] = [
-    ['pulse'], [], ['cryo'],
-    ['nova', 'flak', 'polymer'], ['rail', 'disc', 'extractor'], ['optical', 'mortar'],
-    ['tesla', 'vulcan', 'incin'], ['drone', 'radar', 'overclock'], ['plasma', 'engineer', 'mines'], ['gunship'],
+    // Plan 2026-12-08-arsenal-aberto: ten towers from phase 1, thirteen on 2, sixteen on 3, all twenty from phase 4.
+    ['pulse', 'cryo', 'nova', 'flak', 'polymer', 'rail', 'disc', 'extractor', 'optical', 'mortar'],
+    ['tesla', 'vulcan', 'incin'], ['drone', 'radar', 'overclock'], ['plasma', 'engineer', 'mines', 'gunship'],
+    [], [], [], [], [], [],
   ];
   const table: Record<number, readonly string[]> = {};
   let owned: string[] = [];

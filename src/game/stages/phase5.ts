@@ -1,5 +1,5 @@
 import type { WaveGroup } from '../../sim/config.ts';
-import { FREE_LANE_STAGE, prototypeCandidates, type LaneStage } from '../../sim/stage.ts';
+import { FREE_LANE_STAGE, prototypeCandidates, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
  * Phase 5, Fungus Grove (Lane): the trail sweeps the board three times in long rows with a U-turn at each end, so a gun
@@ -46,7 +46,7 @@ export const PHASE5: LaneStage = {
   amps: [[7, 2], [10, 5]],
   blocked: BLOCKED,
   waves: WAVES,
-  arsenal: ['pulse', 'cryo', 'nova', 'flak', 'polymer', 'rail', 'disc', 'extractor'],
+  arsenal: arsenalFor(5),
   strike: true,
   economy: {
     cadet: { credits: 380, lives: 25 },

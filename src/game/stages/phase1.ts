@@ -1,5 +1,5 @@
 import type { WaveGroup } from '../../sim/config.ts';
-import { FREE_LANE_STAGE, type LaneStage } from '../../sim/stage.ts';
+import { FREE_LANE_STAGE, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
  * Phase 1, Aurora Road (Lane): the trench of free play, six waves of Scouts and Striders, the Sentinel as the only gun
@@ -23,7 +23,7 @@ export const PHASE1: LaneStage = {
   ...FREE_LANE_STAGE,
   id: 'phase-1',
   waves: WAVES,
-  arsenal: ['pulse'],
+  arsenal: arsenalFor(1),
   strike: true,
   // Ace faces tougher bugs: only the best play still wins, and narrowly.
   hp: { ace: 1.5 },

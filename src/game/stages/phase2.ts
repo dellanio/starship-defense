@@ -1,5 +1,5 @@
 import { SIEGE_DIFFICULTY, scaleWaves, siegeGroup as g } from '../../sim/siege/config.ts';
-import { FREE_SIEGE_STAGE, type SiegeStage } from '../../sim/stage.ts';
+import { FREE_SIEGE_STAGE, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
  * Phase 2, Salt Flats (Siege): open white ground, no rocks, and the swarm comes from the north and the south only.
@@ -25,7 +25,7 @@ export const PHASE2: SiegeStage = {
   waves: scaleWaves(PHASE2_MAKE_UP, PHASE2_SWELL),
   swell: PHASE2_SWELL,
   soldiers: false,
-  arsenal: ['pulse'],
+  arsenal: arsenalFor(2),
   strike: true,
   // Cadet forgives, Ace asks for good play: the same waves, tougher or softer bugs.
   hp: { cadet: 0.6, commander: 0.85, ace: 0.93 },

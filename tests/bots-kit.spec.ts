@@ -5,8 +5,8 @@ import { PHASES } from '../src/game/campaign.ts';
 import { aligned, play, rankFor, stretch, survey, type ProfileName } from '../scripts/bots.ts';
 import { playSiege } from '../scripts/siege-bot.ts';
 import { economyMove } from '../scripts/kit.ts';
-import { PHASE2 } from '../src/game/stages/phase2.ts';
-import { PHASE4 } from '../src/game/stages/phase4.ts';
+import { PHASE2 as PHASE2_OPEN } from '../src/game/stages/phase2.ts';
+import { PHASE4 as PHASE4_OPEN } from '../src/game/stages/phase4.ts';
 import { CLEAR_BONUS, ENEMIES, TOWERS, type Difficulty, type Role, type TowerKind, type WaveGroup } from '../src/sim/config.ts';
 import type { LaneMap } from '../src/sim/laneMap.ts';
 import { income, pressureIndex } from '../src/sim/economics.ts';
@@ -19,7 +19,7 @@ import { FREE_LANE_STAGE, type LaneStage } from '../src/sim/stage.ts';
  */
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'rules are platform independent'));
 
-const PHASE3 = PHASES[2].stage as LaneStage;
+const PHASE3_OPEN = PHASES[2].stage as LaneStage;
 
 test('legacy profiles still replay the baseline', () => {
   test.setTimeout(60_000);
@@ -32,6 +32,8 @@ test('legacy profiles still replay the baseline', () => {
 
 test('kit on phase 3 builds a cryo by wave 3 and wins Commander at least as often as expert minus 10 points', () => {
   test.setTimeout(120_000);
+  // Phase 3 with the two guns it had before the open arsenal (plan 2026-12-08-arsenal-aberto): the expert profile only knows those two.
+  const PHASE3 = { ...PHASE3_OPEN, arsenal: ['pulse', 'cryo'] as TowerKind[] };
   for (let seed = 1; seed <= 5; seed++) {
     const run = play('commander', 'kit', seed, PHASE3);
     expect(run.firstWave?.cryo, `seed ${seed}: first cryo`).toBeLessThanOrEqual(3);
@@ -235,6 +237,9 @@ test('siege: the defence plan replays exactly as before, and the kit plan builds
   test.setTimeout(180_000);
   // Recorded before the kit plan existed (commander expert, seed 1): the free siege and phase 2.
   expect(playSiege('commander', 'defence', 1, { skill: 'expert' })).toMatchObject({ won: true, wave: 10, lives: 104, maxLives: 160, towers: 20, walls: 33, kills: 1524, peak: 156, soldiers: 4 });
+  // Phases 2 and 4 with the arsenals they had when these runs were recorded (before the open arsenal).
+  const PHASE2 = { ...PHASE2_OPEN, arsenal: ['pulse'] as TowerKind[] };
+  const PHASE4 = { ...PHASE4_OPEN, arsenal: ['pulse', 'flak', 'polymer', 'cryo', 'nova'] as TowerKind[] };
   expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 })).toMatchObject({ won: true, wave: 6, lives: 102, maxLives: 160, towers: 17, walls: 37, kills: 250, peak: 44, soldiers: 0 });
   // The role-aware plan reads the arsenal of phase 4 and builds each of its roles; the economy tower is never part of a siege plan's mix.
   const kit = playSiege('commander', 'kit', 1, { skill: 'expert', stage: PHASE4 });

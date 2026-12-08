@@ -1,5 +1,5 @@
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
-import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage } from '../../sim/stage.ts';
+import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
  * Phase 6, Acid Marsh (Siege): the first walled base of Act III. The swarm comes out of three burrows, north, east and west, in seven waves of the
@@ -36,7 +36,7 @@ export const PHASE6: SiegeStage = {
   waves: WAVES,
   swell: [1, 1, 1, 1, 1, 1, 1],
   soldiers: true,
-  arsenal: ['pulse', 'cryo', 'nova', 'flak', 'polymer', 'rail', 'disc', 'extractor', 'optical', 'mortar'],
+  arsenal: arsenalFor(6),
   strike: true,
   // Measured with the siege bots (tests/campaign-balance.spec.ts): the squad, the Optical and the Mortar make the law's k underrate this arsenal, so
   // every difficulty is harder than the index alone (the phase 5 precedent). Ace is the hardest on credits, not on health: 420 to start, 100 under

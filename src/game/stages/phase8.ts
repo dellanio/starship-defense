@@ -1,5 +1,5 @@
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
-import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage } from '../../sim/stage.ts';
+import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
  * Phase 8, Fallen City (Siege): the last stage of Act III, a base raised in the ruins while the transport waits. The swarm comes out of all four
@@ -44,7 +44,7 @@ export const PHASE8: SiegeStage = {
   waves: WAVES,
   swell: [1, 1, 1, 1, 1, 1, 1, 1],
   soldiers: true,
-  arsenal: ['pulse', 'cryo', 'nova', 'flak', 'polymer', 'rail', 'disc', 'extractor', 'optical', 'mortar', 'tesla', 'vulcan', 'incin', 'drone', 'radar', 'overclock'],
+  arsenal: arsenalFor(8),
   strike: true,
   // Measured with the siege bots (tests/campaign-balance.spec.ts, ledger K2.13). The expert bot's results jump with small changes here, and Ace's
   // expert and casual players part only on 600-640 credits: Ace starts on 620 (the notes' 560 split neither), and is the hardest on health and lives.

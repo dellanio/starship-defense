@@ -3,7 +3,7 @@ import { survey, type ProfileName } from '../scripts/bots.ts';
 import { playSiege, type SiegeSkill } from '../scripts/siege-bot.ts';
 import { PHASES } from '../src/game/campaign.ts';
 import { TOWER_ORDER, type Difficulty } from '../src/sim/config.ts';
-import type { LaneStage, SiegeStage } from '../src/sim/stage.ts';
+import { arsenalFor, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
 
 /**
  * The targets of the spec for every campaign phase, measured with the simulated players: building nothing always
@@ -56,14 +56,14 @@ test('the stages respect the spec: sizes, insects and arsenal', () => {
     expect(waves.length, `phase ${n} waves`).toBeGreaterThanOrEqual(5);
     expect(waves.length, `phase ${n} waves`).toBeLessThanOrEqual(8);
     for (const kind of new Set(waves.flat().map((g) => g.kind))) expect(['skitter', 'strider'], `phase ${n} ${kind}`).toContain(kind);
-    expect(stage.arsenal, `phase ${n} arsenal`).toEqual(['pulse']);
+    expect(stage.arsenal, `phase ${n} arsenal`).toEqual(arsenalFor(n));
     expect(stage.arsenal.every((k) => TOWER_ORDER.includes(k))).toBe(true);
   }
   expect((phase(2).stage as SiegeStage).soldiers).toBe(false);
   // Phase 3: seven waves, the Hatchling swarm first met, and the Ram alone as the last group of the last wave.
   const three = phase(3).stage as LaneStage;
   expect(three.waves).toHaveLength(7);
-  expect(three.arsenal).toEqual(['pulse', 'cryo']);
+  expect(three.arsenal).toEqual(arsenalFor(3));
   expect(three.strike).toBe(true);
   const kinds = three.waves.flat().map((g) => g.kind);
   expect([...new Set(kinds)].sort()).toEqual(['mite', 'ram', 'skitter', 'strider']);

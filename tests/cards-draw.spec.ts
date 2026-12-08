@@ -99,10 +99,10 @@ test('Prototype only in the first offer, only with a candidate, half of the lege
   }
 });
 
-test('prototypeCandidates(4) is the new towers of phase 5 that exist, and the last phase has none', () => {
-  expect(prototypeCandidates(4).sort()).toEqual(['disc', 'extractor', 'rail']);
-  expect(prototypeCandidates(10)).toEqual([]);
-  for (const k of prototypeCandidates(4)) expect(arsenalFor(4)).not.toContain(k);
+test('prototypeCandidates(1) is the new towers of phase 2; from phase 4 on there is nothing left to lend', () => {
+  expect(prototypeCandidates(1).sort()).toEqual(['incin', 'tesla', 'vulcan']);
+  for (const k of prototypeCandidates(1)) expect(arsenalFor(1)).not.toContain(k);
+  for (const n of [4, 5, 9, 10]) expect(prototypeCandidates(n), `phase ${n}`).toEqual([]);
 });
 
 test('every tower carries the kit groups of the design', () => {
