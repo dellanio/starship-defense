@@ -231,3 +231,12 @@ projects. Self-scored 2.26-2.31 per phase, none below 2. Lane crowds for measure
 Final review (fresh reviewer, whole range): no Critical. One Important fixed test-first: reduced motion now slows scenery motion to a tenth
 (tests/scenery-motion.spec.ts). Minors deferred in the ledger.
 Open: the load flakes that pass alone (playtest bot flaked once in the full run, passed alone).
+
+## 2026-12-08 - open arsenal (tag open-arsenal; plan docs/superpowers/plans/2026-12-08-arsenal-aberto.md, ledger docs/arsenal-ledger.md)
+Done: the campaign hands out the towers early: 10 in phase 1, 13 in phase 2, 16 in phase 3, all 20 from phase 4 (`ARSENAL_BY_PHASE` in src/sim/stage.ts).
+All ten maps are open from the start (`isOpen`); medals still save. Briefings of phases 2-4 announce the new towers. Difficulty retuned (hp factors
+of phases 1-5, 7 and 9), measured as the best of the legacy and kit bots; campaign-balance 73/73. Fixture tests that measure bots or tower rules pin
+the old arsenal via tests/helpers/legacy-arsenal.ts. Also: the Sentinel shot is quieter and darker, and hovering or focusing a tower card shows a
+popup with what the tower does and its numbers.
+Final review (fresh reviewer): no Critical, one Important fixed test-first (the story guard's `\b`). Minors deferred in the ledger.
+Open: the load flakes that pass alone; the kit bot spreads itself too thin on big arsenals.

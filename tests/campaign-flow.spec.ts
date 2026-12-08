@@ -132,9 +132,10 @@ test('the lane campaign camera is low and straight, shows the whole field and ne
   const camera = (await diag(page)).camera;
   expect(camera.elevation).toBeCloseTo((38 * Math.PI) / 180, 3);
   expect(free.elevation).toBeGreaterThan(0.9);
-  // The field is never smaller than in free play (a little larger on a tall screen) (size is the inverse of the distance).
+  // The field is about as large as in free play (a little larger on a tall screen) (size is the inverse of the distance).
+  // The campaign dock holds up to 20 cards, so on a short landscape screen the board may shrink a little to stay clear of it.
   const ratio = free.distance / camera.distance;
-  expect(ratio).toBeGreaterThan(0.88);
+  expect(ratio).toBeGreaterThan(0.86);
   expect(ratio).toBeLessThan(1.2);
   await expect(page.locator('#follow')).toBeHidden();
   // The four corners of the board are inside the area the HUD leaves free.
