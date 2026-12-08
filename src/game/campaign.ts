@@ -147,14 +147,11 @@ export const ACT_ENDINGS: Partial<Record<Phase['act'], { title: string; text: st
 /** The closing that follows a win of this phase, if it is the last of its act and that act has one. */
 export const endingOf = (phase: Phase) => (PHASES[phase.n]?.act !== phase.act ? ACT_ENDINGS[phase.act] : undefined);
 
-const DIFFICULTIES: Difficulty[] = ['cadet', 'commander', 'ace'];
 const key = (phase: Phase, difficulty: Difficulty) => `${phase.id}:${difficulty}`;
 
-/** Phase 1 is always open; a later phase opens when the one before it was won on any difficulty. */
-export function isOpen(progress: CampaignProgress, n: number): boolean {
-  if (n <= 1) return true;
-  const before = PHASES[n - 2];
-  return !!before && DIFFICULTIES.some((d) => (progress[key(before, d)] ?? 0) > 0);
+/** Every phase of the journey is open to pick, in any order (plan 2026-12-08-arsenal-aberto); `progress` only keeps the medals. */
+export function isOpen(_progress: CampaignProgress, n: number): boolean {
+  return n >= 1 && n <= PHASES.length;
 }
 
 /** 1 for a win, 2 with half the base integrity left, 3 with four fifths; 0 for a defeat. */

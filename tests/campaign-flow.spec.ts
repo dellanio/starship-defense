@@ -1,3 +1,4 @@
+import { arsenalFor } from '../src/sim/stage.ts';
 import { expect, test, type Page } from '@playwright/test';
 
 // The campaign through real input: menu, journey, briefing, a phase, its result, saved progress, and free play untouched.
@@ -25,6 +26,20 @@ async function press(page: Page, selector: string, isMobile: boolean) {
 const screenActive = (page: Page, name: string) => expect(page.locator(`section[data-screen="${name}"].active`)).toHaveCount(1);
 const node = (page: Page, n: number) => page.locator(`[data-el="journeyList"] [data-phase="${n}"]`);
 const visibleCards = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.card[data-kind]')].filter((c) => !c.hidden && getComputedStyle(c).display !== 'none').map((c) => c.dataset.kind));
+
+/** Every tower card of the dock, across the division tabs when there are any (walls and soldiers left out), sorted. */
+async function arsenalCards(page: Page, isMobile: boolean): Promise<string[]> {
+  const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));
+  const seen = new Set<string>();
+  if (!tabs.length) for (const k of await visibleCards(page)) seen.add(String(k));
+  for (const div of tabs) {
+    await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
+    for (const k of await visibleCards(page)) seen.add(String(k));
+  }
+  seen.delete('wall'); seen.delete('soldier');
+  return [...seen].sort();
+}
+const sorted = (list: readonly string[]) => [...list].sort();
 
 async function openPhase(page: Page, n: number, isMobile: boolean) {
   await press(page, '[data-act="campaign"]', isMobile);
@@ -62,18 +77,17 @@ test('the menu offers Campaign first and keeps Lane and Siege as free play', asy
   expect(errors).toEqual([]);
 });
 
-test('the journey shows ten phases in four acts and only phase 1 is open', async ({ page, isMobile }) => {
+test('the journey shows ten phases in four acts, all open, and any of them can be picked', async ({ page, isMobile }) => {
   await boot(page);
   await press(page, '[data-act="campaign"]', isMobile);
   await screenActive(page, 'journey');
   await expect(page.locator('[data-el="journeyList"] [data-phase]')).toHaveCount(10);
   await expect(page.locator('[data-el="journeyList"] h3')).toHaveCount(4);
-  await expect(node(page, 1)).toHaveAttribute('data-state', 'open');
-  await expect(node(page, 1)).toBeEnabled();
-  await expect(node(page, 2)).toHaveAttribute('data-state', 'locked');
-  await expect(node(page, 2)).toBeDisabled();
-  // Phases 3 to 10 are built but closed until the one before is won; none is still ahead.
-  for (const n of [3, 4, 5, 6, 7, 8, 9, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
+  // Plan 2026-12-08-arsenal-aberto: every map is open from a fresh save.
+  for (let n = 1; n <= 10; n++) { await expect(node(page, n)).toHaveAttribute('data-state', 'open'); await expect(node(page, n)).toBeEnabled(); }
+  await press(page, '[data-el="journeyList"] [data-phase="7"]', isMobile);
+  await screenActive(page, 'briefing');
+  await expect(page.locator('section[data-screen="briefing"]')).toContainText('Ice Plateau');
 });
 
 test('a phase opens a briefing with its story and the scenery of the stage behind it', async ({ page, isMobile }) => {
@@ -87,25 +101,21 @@ test('a phase opens a briefing with its story and the scenery of the stage behin
   await screenActive(page, 'journey');
 });
 
-test('phase 1 starts with only the Sentinel, the strike, and the stage\'s own economy', async ({ page, isMobile }) => {
+test('phase 1 starts with the ten basic towers, the strike, and the stage\'s own economy', async ({ page, isMobile }) => {
   await boot(page);
   await openPhase(page, 1, isMobile);
   await deploy(page, isMobile);
   const d = await diag(page);
   expect(d.campaign).toBe(1);
   expect(d.mode).toBe('lane');
-  expect(await visibleCards(page)).toEqual(['pulse']);
+  expect(await arsenalCards(page, isMobile)).toEqual(sorted(arsenalFor(1)));
   await expect(page.locator('#strike')).toBeVisible();
   expect(d.credits).toBe(260);
   expect(d.lives).toBe(20);
-  if (!isMobile) {
-    await page.keyboard.press('Digit2');
-    await page.keyboard.press('Digit4');
-    // The menu is the arsenal: a tower the stage does not offer has no card, and its key does nothing.
-    await expect(page.locator('.card[data-kind="cryo"]')).toHaveCount(0);
-    await expect(page.locator('.card[data-kind="nova"]')).toHaveCount(0);
-    expect((await diag(page)).towers).toEqual([]);
-  }
+  // The menu is the arsenal: a tower the stage does not offer yet has no card.
+  await expect(page.locator('.card[data-kind="drone"]')).toHaveCount(0);
+  await expect(page.locator('.card[data-kind="gunship"]')).toHaveCount(0);
+  expect((await diag(page)).towers).toEqual([]);
 });
 
 test('the lane campaign camera is low and straight, shows the whole field and never follows', async ({ page, isMobile }) => {
@@ -161,7 +171,7 @@ test('winning shows the medal and the right buttons; progress keeps the best med
   await press(page, '[data-act="campaign"]', isMobile);
   await expect(node(page, 1)).toHaveAttribute('data-medal', '3');
   await expect(node(page, 2)).toHaveAttribute('data-state', 'open');
-  await expect(node(page, 3)).toHaveAttribute('data-state', 'locked');
+  await expect(node(page, 3)).toHaveAttribute('data-state', 'open');
 });
 
 test('a defeat offers Retry and the Journey, never Next phase', async ({ page, isMobile }) => {
@@ -175,7 +185,7 @@ test('a defeat offers Retry and the Journey, never Next phase', async ({ page, i
   await expect(page.locator('section[data-screen="defeat"] [data-act="next"]')).toBeHidden();
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
-  await expect(node(page, 2)).toHaveAttribute('data-state', 'locked');
+  await expect(node(page, 2)).toHaveAttribute('data-state', 'open');
 });
 
 test('phase 2 is a siege on the salt flats: wall and repair, no soldiers, two burrows, the siege camera', async ({ page, isMobile }) => {
@@ -194,7 +204,8 @@ test('phase 2 is a siege on the salt flats: wall and repair, no soldiers, two bu
   expect(d.look).toBe('salt');
   expect(d.field.burrows).toBe(2);
   expect(d.soldiers).toEqual([]);
-  expect(await visibleCards(page)).toEqual(['pulse', 'wall']);
+  expect(await arsenalCards(page, isMobile)).toEqual(sorted(arsenalFor(2)));
+  await expect(page.locator('.card[data-kind="wall"]')).toHaveCount(1);
   expect(d.camera.mode).toBe('auto');
   if (!isMobile) {
     await page.keyboard.press('Digit7');
@@ -218,7 +229,7 @@ test('replaying phase 1 after phase 2 uses phase 1\'s own stage', async ({ page,
   expect(d.campaign).toBe(1);
   expect(d.mode).toBe('lane');
   expect(d.look).toBe('aurora');
-  expect(await visibleCards(page)).toEqual(['pulse']);
+  expect(await arsenalCards(page, isMobile)).toEqual(sorted(arsenalFor(1)));
 });
 
 test('leaving to the menu and starting a free run leaves nothing of the campaign', async ({ page, isMobile }) => {
@@ -280,8 +291,8 @@ async function reachCanyon(page: Page, isMobile: boolean) {
   await winPhase(page, 0.9);
   await press(page, 'section[data-screen="victory"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
-  await expect(node(page, 3)).toHaveAttribute('data-state', 'locked');
-  await expect(node(page, 3)).toBeDisabled();
+  await expect(node(page, 3)).toHaveAttribute('data-state', 'open');
+  await expect(node(page, 3)).toBeEnabled();
   await press(page, '[data-el="journeyList"] [data-phase="2"]', isMobile);
   await screenActive(page, 'briefing');
   await deploy(page, isMobile);
@@ -303,18 +314,13 @@ test('phase 3 opens after phase 2, in the canyon, with the Sentinel and the Cryo
   expect(d.mode).toBe('lane');
   expect(d.look).toBe('canyon');
   expect(d.field.landmark).toBe('bridge');
-  expect(await visibleCards(page)).toEqual(['pulse', 'cryo']);
+  expect(await arsenalCards(page, isMobile)).toEqual(sorted(arsenalFor(3)));
   await expect(page.locator('#strike')).toBeVisible();
   expect(d.camera.elevation).toBeCloseTo((38 * Math.PI) / 180, 3);
   expect(d.camera.mode).toBe('auto');
   await expect(page.locator('#follow')).toBeHidden();
-  // Cryo exists here and nowhere before: phases 1 and 2 offered the Sentinel (and the wall) only.
-  if (!isMobile) {
-    await page.keyboard.press('Digit2');
-    await expect(page.locator('.card[data-kind="cryo"]')).toHaveClass(/\bon\b/);
-    await page.keyboard.press('Digit4');
-    await expect(page.locator('.card[data-kind="nova"]')).toHaveCount(0);
-  }
+  // The Furnace, the Engineer, the Minelayer and the Gunship come with phase 4.
+  await expect(page.locator('.card[data-kind="plasma"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -356,8 +362,8 @@ test('winning phase 3 leads to the Act I closing, always skippable; a defeat or 
   await expect(node(page, 3)).toHaveAttribute('data-medal', '3');
   await expect(node(page, 4)).toHaveAttribute('data-state', 'open');
   await expect(node(page, 4)).toBeEnabled();
-  await expect(node(page, 5)).toHaveAttribute('data-state', 'locked');
-  await expect(node(page, 5)).toBeDisabled();
+  await expect(node(page, 5)).toHaveAttribute('data-state', 'open');
+  await expect(node(page, 5)).toBeEnabled();
   // Every win of phase 3 shows it again, and Escape skips it.
   await press(page, '[data-el="journeyList"] [data-phase="3"]', isMobile);
   await deploy(page, isMobile);
@@ -381,8 +387,8 @@ test('phase 4 opens only after phase 3 is won, a siege in the mine: two shafts, 
   await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
-  await expect(node(page, 4)).toHaveAttribute('data-state', 'locked');
-  await expect(node(page, 4)).toBeDisabled();
+  await expect(node(page, 4)).toHaveAttribute('data-state', 'open');
+  await expect(node(page, 4)).toBeEnabled();
   await press(page, '[data-el="journeyList"] [data-phase="3"]', isMobile);
   await deploy(page, isMobile);
   await winPhase(page, 0.9);
@@ -401,7 +407,7 @@ test('phase 4 opens only after phase 3 is won, a siege in the mine: two shafts, 
   expect(d.mode).toBe('siege');
   expect(d.field.burrows).toBe(2);
   expect(d.soldiers).toEqual([]);
-  expect([...(await visibleCards(page))].sort()).toEqual(['cryo', 'flak', 'nova', 'polymer', 'pulse', 'wall']);
+  expect(await arsenalCards(page, isMobile)).toEqual(sorted(arsenalFor(4)));
   expect(errors).toEqual([]);
 });
 
@@ -416,8 +422,8 @@ test('phase 5 opens only after phase 4 is won, a lane on a long serpentine trail
   await press(page, 'section[data-screen="closing"] [data-act="continue"]', isMobile);
   await screenActive(page, 'journey');
   // Phase 5 is closed while phase 4 has not been won.
-  await expect(node(page, 5)).toHaveAttribute('data-state', 'locked');
-  await expect(node(page, 5)).toBeDisabled();
+  await expect(node(page, 5)).toHaveAttribute('data-state', 'open');
+  await expect(node(page, 5)).toBeEnabled();
   await press(page, '[data-el="journeyList"] [data-phase="4"]', isMobile);
   await deploy(page, isMobile);
   await winPhase(page, 0.9);
@@ -432,17 +438,8 @@ test('phase 5 opens only after phase 4 is won, a lane on a long serpentine trail
   expect(d.mode).toBe('lane');
   expect(d.look).toBe('grove');
   expect(d.fieldPath, 'the long trail').toBeGreaterThan(45);
-  // Eight towers are more than one row of five: the dock groups them in division tabs, and the three new ones sit on the Heavy and Support tabs.
-  const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));
-  expect(tabs, 'Light, Heavy and Support').toEqual([1, 2, 4]);
-  const byTab: Record<number, string[]> = {};
-  for (const div of tabs) {
-    await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
-    byTab[div] = [...(await visibleCards(page))].sort() as string[];
-  }
-  expect(byTab[4], 'the Extractor is the support division').toEqual(['extractor']);
-  expect(byTab[2]).toContain('rail');
-  expect(Object.values(byTab).flat().sort(), 'every tower of the stage is on some tab, none twice').toEqual(['cryo', 'disc', 'extractor', 'flak', 'nova', 'polymer', 'pulse', 'rail']);
+  // From phase 4 on the whole arsenal: the dock groups the twenty towers in division tabs, each on exactly one tab.
+  expect(await arsenalCards(page, isMobile)).toEqual(sorted(arsenalFor(5)));
   expect(errors).toEqual([]);
 });
 
@@ -467,7 +464,7 @@ test('phase 6 opens only after phase 5 is won, a siege in the marsh: three burro
   await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
-  await expect(node(page, 6)).toHaveAttribute('data-state', 'locked');
+  await expect(node(page, 6)).toHaveAttribute('data-state', 'open');
   await press(page, '[data-el="journeyList"] [data-phase="5"]', isMobile);
   await deploy(page, isMobile);
   await winPhase(page, 0.9);
@@ -515,7 +512,7 @@ test('phase 7 opens only after phase 6 is won, a lane on the ice plateau: two ro
   await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
-  await expect(node(page, 7)).toHaveAttribute('data-state', 'locked');
+  await expect(node(page, 7)).toHaveAttribute('data-state', 'open');
   await press(page, '[data-el="journeyList"] [data-phase="6"]', isMobile);
   await deploy(page, isMobile);
   await winPhase(page, 0.9);
@@ -534,7 +531,7 @@ test('phase 7 opens only after phase 6 is won, a lane on the ice plateau: two ro
     seen.push(...[...(await visibleCards(page))].map(String));
   }
   for (const k of ['tesla', 'vulcan', 'incin', 'optical', 'mortar', 'extractor']) expect(seen, k).toContain(k);
-  expect(seen, 'the Drone comes with phase 8').not.toContain('drone');
+  expect([...new Set(seen)].sort(), 'from phase 4 on the whole arsenal').toEqual(sorted(arsenalFor(7)));
   expect(errors).toEqual([]);
 });
 
@@ -562,7 +559,7 @@ test('phase 8 opens only after phase 7 is won, a siege in the fallen city: four 
   await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
-  await expect(node(page, 8)).toHaveAttribute('data-state', 'locked');
+  await expect(node(page, 8)).toHaveAttribute('data-state', 'open');
   await press(page, '[data-el="journeyList"] [data-phase="7"]', isMobile);
   await deploy(page, isMobile);
   await winPhase(page, 0.9);
@@ -582,6 +579,6 @@ test('phase 8 opens only after phase 7 is won, a siege in the fallen city: four 
     seen.push(...[...(await visibleCards(page))].map(String));
   }
   for (const k of ['drone', 'radar', 'overclock', 'tesla', 'optical', 'extractor']) expect(seen, k).toContain(k);
-  expect(seen, 'the Plasma comes with phase 9').not.toContain('plasma');
+  expect([...new Set(seen)].filter((k) => k !== 'wall' && k !== 'soldier').sort(), 'from phase 4 on the whole arsenal').toEqual(sorted(arsenalFor(8)));
   expect(errors).toEqual([]);
 });
