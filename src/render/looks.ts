@@ -7,7 +7,8 @@
 export type RGB = [number, number, number];
 export type Vec3 = [number, number, number];
 
-export type LookId = 'aurora' | 'salt' | 'canyon';
+/** The three first looks, then one of its own for each campaign phase 4-10 (named after the stage ids). */
+export type LookId = 'aurora' | 'salt' | 'canyon' | 'mine' | 'grove' | 'marsh' | 'plateau' | 'city' | 'ash' | 'nest';
 
 export interface Look {
   id: LookId;
@@ -25,6 +26,8 @@ export interface Look {
     stars: number;
     sun: { dir: Vec3; color: RGB; size: number } | null;
     moons: { dir: Vec3; size: number; tone: RGB }[];
+    /** A pale streak across the sky: the wreck of something that fell from orbit. */
+    debris?: { dir: Vec3; length: number; tone: RGB };
   };
   fog: { color: RGB; nearScale: number };
   exposure: number;
@@ -36,14 +39,17 @@ export interface Look {
   };
   ground: { sand: number; rust: number; pale: number; trodden: number };
   rocks: { tone: number; dark: number };
-  backdrop: 'mesas' | 'salt' | 'canyon';
-  landmark: 'bunker' | 'pump' | 'bridge';
-  weather: 'none' | 'heat' | 'dust';
+  /** 'biome': the look's own module (src/render/biomes/) draws the horizon. */
+  backdrop: 'mesas' | 'salt' | 'canyon' | 'biome';
+  landmark: 'bunker' | 'pump' | 'bridge' | 'headframe' | 'sheds' | 'station' | 'antenna' | 'plaza' | 'chimney-trunk' | 'nest-chimney';
+  /** Where a campaign landmark stands, and its height in world units (the Meshy model is scaled to it). */
+  place?: { x: number; z: number; yaw: number; height: number };
+  weather: 'none' | 'heat' | 'dust' | 'mist' | 'snow' | 'rain' | 'ash' | 'spores' | 'pollen' | 'embers';
   /** Gains 0..1 of the synthesized sound bed under the music. */
   ambience: { wind: number; hum: number };
 }
 
-export const LOOKS: Record<LookId, Look> = {
+const FIRST: Record<'aurora' | 'salt' | 'canyon', Look> = {
   aurora: {
     id: 'aurora',
     sky: {
@@ -114,4 +120,17 @@ export const LOOKS: Record<LookId, Look> = {
     weather: 'dust',
     ambience: { wind: 0.6, hum: 0 },
   },
+};
+
+// The campaign looks start as copies of the look their phase wore before (plan 2026-12-08-cenarios-4-10); each phase's task
+// replaces its copy with the look of its own, and only then does the phase point at it.
+export const LOOKS: Record<LookId, Look> = {
+  ...FIRST,
+  mine: { ...FIRST.salt, id: 'mine' },
+  grove: { ...FIRST.canyon, id: 'grove' },
+  marsh: { ...FIRST.salt, id: 'marsh' },
+  plateau: { ...FIRST.aurora, id: 'plateau' },
+  city: { ...FIRST.salt, id: 'city' },
+  ash: { ...FIRST.canyon, id: 'ash' },
+  nest: { ...FIRST.salt, id: 'nest' },
 };

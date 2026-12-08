@@ -492,7 +492,7 @@ export class View {
       if (siegeSim && siegeSim.revision !== this.revision) { this.revision = siegeSim.revision; this.shadowRefresh = Math.max(this.shadowRefresh, 0.2); }
       this.occupancyDirty = false;
     }
-    field.update(this.time, danger, this.portalPulse);
+    field.update(this.time, danger, this.portalPulse, sim.enemies, this.rig.camera);
     // The Ram's warning: the stretch it is about to run glows on the lane until it has run it.
     const ram = sim.mode === 'lane' ? sim.enemies.find((e) => e.boss) : undefined;
     const warning = !!ram && (ram.boss!.phase === 'warn' || ram.boss!.phase === 'charge');

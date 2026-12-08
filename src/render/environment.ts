@@ -8,6 +8,9 @@ import { LOOKS, type Look } from './looks.ts';
 import { LANE_BOARD, SIEGE_BOARD, type Board } from './board.ts';
 import { Builder, type Materials, type ModelPart } from './kit.ts';
 import { groundHeight, noise2, outside, smoothstep } from './terrain.ts';
+import { BIOMES, type BiomeHandle } from './biomes/index.ts';
+import { playable } from './scenery/scatter.ts';
+import { windTime } from './scenery/wind.ts';
 
 /** The frontier outpost: night desert, then either the trench lane with its base or the open siege field. See docs/art-direction.md. */
 
@@ -64,7 +67,9 @@ export class Environment {
   private readonly rock: number;
   private readonly rockDark: number;
   /** What the field holds, for the diagnostics and the tests. */
-  readonly info = { burrows: 0, rocks: 0, landmark: 'bunker' as string };
+  readonly info: { burrows: number; rocks: number; landmark: string; [extra: string]: number | string } = { burrows: 0, rocks: 0, landmark: 'bunker' };
+  /** The campaign look's own scenery (src/render/biomes/), if it has one. */
+  private biome: BiomeHandle | null = null;
   /** Length of the lane route this field draws (0 for the siege field), for the diagnostics. */
   readonly drawnPath: number;
   private heat: { points: THREE.Points; base: Float32Array; drifting: boolean } | null = null;
@@ -100,6 +105,12 @@ export class Environment {
     this.createLandmark();
     this.createPonds();
     this.createWeather();
+    const biome = BIOMES[look.id];
+    if (biome) {
+      const map = layout === 'lane' ? this.laneMap : this.siegeMap;
+      this.biome = biome({ group: this.group, backdrop: this.backdrop, look, layout, map, board: this.board, rng, low: lowQuality, materials, blocked: playable(layout, map) });
+      Object.assign(this.info, this.biome.info);
+    }
   }
 
   private part(part: ModelPart, hull: THREE.Material = this.materials.hull, shadows = true, parent: THREE.Object3D = this.group): THREE.Group {
@@ -820,7 +831,9 @@ export class Environment {
     this.heat = { points, base, drifting: dust };
   }
 
-  update(time: number, danger: number, burrow: number): void {
+  update(time: number, danger: number, burrow: number, enemies: readonly { x: number; z: number }[] = [], camera: THREE.Camera | null = null): void {
+    windTime.value = time;
+    if (this.biome) { this.biome.update(time, danger, enemies, camera); Object.assign(this.info, this.biome.info); }
     if (this.heat) {
       const p = this.heat.points.geometry.attributes.position as THREE.BufferAttribute, base = this.heat.base;
       if (this.heat.drifting) {
@@ -841,6 +854,7 @@ export class Environment {
   }
 
   dispose(): void {
+    this.biome?.dispose();
     this.cube?.dispose();
     for (const root of [this.backdrop, this.group]) root.traverse((o) => {
       const mesh = o as THREE.Mesh;

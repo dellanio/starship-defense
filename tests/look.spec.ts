@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { LOOKS, type RGB } from '../src/render/looks.ts';
 
 test.describe('looks', () => {
@@ -56,4 +57,10 @@ test.describe('looks', () => {
     await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
     expect(await page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!.look)).toBe('aurora');
   });
+});
+
+test('the three legacy looks never change (free play and phases 1-3 keep them)', ({}, info) => {
+  test.skip(info.project.name !== 'desktop-chrome', 'data check');
+  const legacy = JSON.parse(readFileSync('tests/fixtures/looks-legacy.json', 'utf8'));
+  expect(JSON.parse(JSON.stringify({ aurora: LOOKS.aurora, salt: LOOKS.salt, canyon: LOOKS.canyon }))).toEqual(legacy);
 });
