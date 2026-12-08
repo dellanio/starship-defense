@@ -191,3 +191,14 @@ Full desktop suite 682 passed; production build and release smoke test pass.
 Open: Kit 2 towers draw stand-in skins (Meshy GLBs on disk; the model pass is planned for C3 together with Kit 3); phases 6-8 use the salt / aurora looks
 and placeholder story; the Reaper and Matriarch bosses are stand-ins; Act III has no closing text; the siege bots' expert is fragile on phase 8 (ledger).
 Next: Kit 3 (Plasma, Mines, Engineer, Gunship; phases 9-10), then Part C.
+
+## 2026-12-08 - tower program, Kit 3 done (tag kit-3)
+Done: the last four towers are in the game: the Furnace (a true-damage slug stream that ramps on its target; catalog "Plasma lance", renamed so no
+tower name suggests an energy weapon), the Minelayer (mines on the road, hidden and buried bugs included), the Engineer (carbine plus mini-turrets beside
+the road) and the Gunship (a heliport whose airframe chases the lead bug or holds over the reticle). All twenty catalog towers exist. Phases 9 (Ash
+Fields, Lane, 6 waves) and 10 (Mother Nest, Siege, 8 waves, the Queen at the end) are playable and meet the ledger targets with the simulated players:
+the whole journey of ten phases can be played. R2j holds on phases 7-10 (top: Pulse 36%, Nova 32%). Gate captures: artifacts/kit3/.
+Full desktop suite 766 passed, 4 failed: three were Kit 3 name defects, fixed (names over the dock plate, a forbidden "Plasma/Lance" word); the siege
+playtest timed out under load and passes alone (59 s). Production build (index js 1,059 kB / 312 kB gzip) and release smoke test (3) pass.
+Open: Kit 2 and Kit 3 towers still draw stand-in skins (C3 model pass); phases 9-10 use the canyon / salt looks and placeholder story.
+Next: Part C (Catalog free-play arsenal, surveys and journey bot, art / sound / perf audit with the model pass, final review).

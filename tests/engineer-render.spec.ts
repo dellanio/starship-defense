@@ -54,7 +54,7 @@ for (const mode of ['lane', 'siege'] as const) {
     const diag = () => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
     const card = page.locator('#dock .card[data-kind="engineer"]');
     await expect(card, 'the menu offers the Combat Engineer').toBeVisible();
-    await expect(card, 'with its name').toContainText(/Combat Engineer/i);
+    await expect(card, 'with its name').toContainText(/Engineer/i);
 
     if (isMobile) await card.tap(); else await card.click();
     const [col, row] = pad(mode);

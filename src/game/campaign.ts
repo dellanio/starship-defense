@@ -117,7 +117,7 @@ export const PHASES: Phase[] = [
     story: [
       'The transport is away. What is left of the line marches on the nest, across ground the swarm has already burnt.',
       'Nothing grows here and nothing will take a gun but the strip beside the road. Make every position count.',
-      'The Plasma, the Combat engineer and the Mine seeder came off the last supply drop. The engineer works where no pad is; the mines need none.',
+      'The Furnace, the Engineer and the Minelayer came off the last supply drop. The Engineer works where no pad is; the mines need none.',
     ],
     stage: PHASE9,
   },

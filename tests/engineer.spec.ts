@@ -68,7 +68,7 @@ function roadPoint(sim: CombatSim, tower: Tower): { x: number; z: number } {
 
 test('the Combat engineer is catalog tower #20: support division, 160 / 150 / 260', () => {
   const t = TOWERS[ENGINEER];
-  expect(t.name).toBe('Combat Engineer');
+  expect(t.name).toBe('Engineer');
   expect(t.div).toBe(4);
   expect(t.levels.map((l) => l.cost)).toEqual([160, 150, 260]);
   expect(t.levels.map((l) => l.damage)).toEqual([10, 14, 20]);

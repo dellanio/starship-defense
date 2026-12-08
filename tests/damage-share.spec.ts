@@ -42,7 +42,7 @@ test('a tower counts the useful damage it deals: never more than the health and 
   expect(dealt).toBeLessThanOrEqual(worth + 1e-6);
 });
 
-for (const n of [7, 8]) {
+for (const n of [7, 8, 9, 10]) {
   test(`R2j: on phase ${n} no tower kind deals more than 45% of the damage (expert survey)`, () => {
     expect(PHASES[n - 1].stage.arsenal.length).toBeGreaterThanOrEqual(6);
     const by = shares(n);

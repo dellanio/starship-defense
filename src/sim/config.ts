@@ -272,7 +272,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
   plasma: {
     // Catalog #13. A continuous stream (mech/plasma.ts): `damage` is true damage a second (times `rate`, 1 at rest, so rate cards and auras lift it), multiplied by a
     // ramp that climbs from x1 to `ramp` over 4 s on the bug it holds and resets when it takes a new one, which costs 0.15 s. Aims at the strongest by default.
-    name: 'Plasma', role: 'Lance of white-hot slugs that burns harder the longer it holds a bug', color: 0xf2e6d0, div: 3, roles: ['antiArmor'], kit: ['energy'],
+    name: 'Furnace', role: 'Stream of white-hot slugs that burns harder the longer it holds a bug', color: 0xf2e6d0, div: 3, roles: ['antiArmor'], kit: ['energy'],
     levels: [
       { cost: 380, damage: 36, range: 4.5, rate: 1, ramp: 3 },
       { cost: 340, damage: 64, range: 5.0, rate: 1, ramp: 3.5 },
@@ -341,7 +341,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     // Catalog #18 (ground effects B4). Plants a mine on the road within `range` every 1 / `rate` seconds, `mines` alive at most (mech/mines.ts); a mine goes
     // off under a ground bug, hidden or buried ones too, never a flyer: `damage` in a blast of `splash` with the Howitzer's falloff. Level 1-2 mines are
     // cleared with the wave; level 3 mines stay and ignore armor (`armorPierce` 1).
-    name: 'Mine Seeder', role: 'Plants mines on the road that go off under any ground bug, hidden or buried', color: 0xb59a5a, div: 4, roles: ['aoe'], kit: ['ballistic'],
+    name: 'Minelayer', role: 'Plants mines on the road that go off under any ground bug, hidden or buried', color: 0xb59a5a, div: 4, roles: ['aoe'], kit: ['ballistic'],
     levels: [
       { cost: 130, damage: 60, range: 2.2, rate: 0.4, splash: 0.7, mines: 6 },
       { cost: 120, damage: 100, range: 2.2, rate: 0.5, splash: 0.8, mines: 8 },
@@ -351,7 +351,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
   engineer: {
     // Catalog #20. A carbine (`damage`, `range`, `rate`) and, while a bug is within 4 tiles, a mini-turret every `miniEvery` seconds on a free tile within
     // 2.5 that covers the road, `minis` alive at most, 20 s each; a mini shoots `miniDamage` `miniRate` times a second within `miniRange` (mech/engineer.ts).
-    name: 'Combat Engineer', role: 'A carbine, and mini-turrets it sets up beside the road while bugs come', color: 0x9c8f5a, div: 4, roles: ['core'], kit: ['ballistic'],
+    name: 'Engineer', role: 'A carbine, and mini-turrets it sets up beside the road while bugs come', color: 0x9c8f5a, div: 4, roles: ['core'], kit: ['ballistic'],
     levels: [
       { cost: 160, damage: 10, range: 2.8, rate: 1.5, minis: 2, miniEvery: 8, miniDamage: 8, miniRate: 2.5, miniRange: 2.2 },
       { cost: 150, damage: 14, range: 2.8, rate: 1.6, minis: 3, miniEvery: 7, miniDamage: 11, miniRate: 2.8, miniRange: 2.2 },

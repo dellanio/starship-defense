@@ -54,7 +54,7 @@ for (const mode of ['lane', 'siege'] as const) {
     const diag = () => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
     const card = page.locator('#dock .card[data-kind="mines"]');
     await expect(card, 'the menu offers the Mine Seeder').toBeVisible();
-    await expect(card, 'with its name').toContainText(/Mine Seeder/i);
+    await expect(card, 'with its name').toContainText(/Minelayer/i);
 
     if (isMobile) await card.tap(); else await card.click();
     const [col, row] = pad(mode);

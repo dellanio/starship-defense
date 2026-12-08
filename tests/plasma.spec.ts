@@ -53,7 +53,7 @@ function run(sim: CombatSim, tower: Tower, seconds: number): CombatSim['events']
 
 test('Plasma is catalog tower #13: special division, anti-armor, strongest-first', () => {
   const t = TOWERS[PLASMA];
-  expect(t.name).toBe('Plasma');
+  expect(t.name).toBe('Furnace');
   expect(t.div).toBe(3);
   expect(t.roles[0]).toBe('antiArmor');
   expect(t.levels.map((l) => l.cost)).toEqual([380, 340, 560]);

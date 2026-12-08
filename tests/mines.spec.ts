@@ -59,7 +59,7 @@ const lost = (e: Enemy) => e.maxHp - e.hp;
 
 test('the Mine seeder is catalog tower #18: support division, 130 / 120 / 210', () => {
   const t = TOWERS[MINES];
-  expect(t.name).toBe('Mine Seeder');
+  expect(t.name).toBe('Minelayer');
   expect(t.div).toBe(4);
   expect(t.levels.map((l) => l.cost)).toEqual([130, 120, 210]);
   expect(t.levels.map((l) => l.damage)).toEqual([60, 100, 170]);
