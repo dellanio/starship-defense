@@ -86,3 +86,14 @@ Task 11b: Ruling: o plano pedia `readability.worst10 ≥ 8` também no celular n
 Task 11b: Ruling: a chaminé do ninho fica em (9,5, -11,5) a 4 m (antes 5,5, -12 a 6 m): busca medindo base, topo e pegada em tela, no alto à direita, onde aparece inteira no computador; no celular em retrato nenhuma posição a mostra inteira.
 Task 11b: orçamento com a onda cheia: computador 309k tri / 149 chamadas / 50 texturas; celular 189k / 105 / 40 (teto exato); paisagem 217k / 136 / 40.
 Task 11b: avaliação visual (mesma régua): direção de arte 2,4 (caverna fria, chão de células de resina, âmbar só nos veios altos e no enxame); base 2,5; insetos 2,6 (o enxame âmbar é a coisa mais quente do campo; legibilidade 16-22); interativos 2; mundo 2,2 (paredes e veios só nos cantos do quadro, fios no alto à direita, chaminé Meshy, ovos; o campo domina); materiais 2,2 (ovos lisos contra parede fosca, veios com fluxo); luz 2,3 (ponto frio no alto e contorno frio nos insetos, como pedia o plano); VFX/movimento 2,2 (veios respirando, fios balançando, poeira); UI 2; desempenho 2,5 = média 2,29, nenhuma abaixo de 2. Autoavaliação.
+Final review: revisor novo sobre a faixa inteira; nenhum Critical, um Important.
+Final: fixed movimento reduzido não desacelerava o cenário (vento, chuva, neve, vapor, veios, lava, leques) — tests/scenery-motion.spec.ts RED→GREEN (relógio do cenário em view.ts, a um décimo com movimento reduzido; sinais de jogo como o farol de perigo seguem no relógio real); bateria completa no computador 862/862 (2 pulados; o robô da campanha falhou uma vez sob carga e passou sozinho).
+Final: S12 nos três projetos: scenery-budget, siege-perf, catalog-perf, scenery-swap, stage-phase3..10, journey, look, scenery-motion, lane-regression → 125 passed, 136 skipped (filtros de projeto), 0 failed.
+Final: minor (deferred): a chave de cache do shader do terreno não inclui sky.horizon.
+Final: minor (deferred): o piso de 0,5 do worst10 quase nunca falha.
+Final: minor (deferred): scenery-swap não cobre os biomas de Trilha e espera 2,5 s fixos (pode oscilar).
+Final: minor (deferred): o celular baixa mapas normal/orm que não usa.
+Final: minor (deferred): `instanced()` em mine.ts registra `matte` em vez do material recebido.
+Final: minor (deferred): código morto: `hasLandmark`, `sky.debris`, clima 'mist'.
+Final: minor (deferred): warmUp não pré-compila o marco.
+Créditos Meshy no programa: 210 de 300.

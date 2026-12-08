@@ -87,6 +87,25 @@ Sem texto, brasão ou arquitetura copiados de obra alguma. Custo: o cenário dev
 
 Alvenaria fosca: precisa se destacar da areia na câmera tática.
 
+## Cenário das fases 4-10
+
+Cada fase da campanha a partir da 4 tem visual próprio: um marco do Meshy e o resto em código (src/render/biomes/), só com cor de vértice (sem textura nova).
+O tabuleiro ocupa quase toda a tela, então em cada fase o próprio chão também precisa mostrar o lugar (poças, placas, células, fendas).
+Registro completo em docs/cenarios-ledger.md.
+
+| Fase | Visual | Marco e o que define o lugar |
+| --- | --- | --- |
+| 4 Mine Seven (cerco) | anoitecer de mina: holofote frio, pontos âmbar só no alto, chão de rejeito com água parada | torre de poço sobre um poço abandonado; trilhos com vagonetas, guinchos, pilhas de rejeito |
+| 5 Fungus Grove (Trilha) | meia-luz úmida cinza-esverdeada, sem sol; estrada cinza-ocre | galpões com fungos na porta; fungos gigantes em osso e ocre emoldurando o tabuleiro, esporos |
+| 6 Acid Marsh (cerco) | manhã perolada sobre várzea alagada, lama com poças | estação meio afundada; leques-sentinela que se fecham diante do enxame, poças ácidas, musgo prata |
+| 7 Ice Plateau (Trilha) | dia de vento branco-frio, as duas luas grandes; estrada de neve batida | antena gelada no alto; seracs que soltam vapor, sastrugi a favor do vento, neve soprada |
+| 8 Fallen City (cerco) | noite de chuva sobre placas de praça arrancadas, poças | praça no alto à direita; cascas de prédio com vergalhão, entulho, flora de Hadra, risco do destroço orbital |
+| 9 Ash Fields (Trilha) | encoberto cinza quente, sol laranja-pálido; estrada de cinza batida | tronco-chaminé queimado; fendas de lava vermelha só nas casas bloqueadas, basalto, rebrota pálida |
+| 10 Mother Nest (cerco) | caverna sem céu, luz fria no alto, chão de células de resina | chaminé do ninho; paredes orgânicas com veios âmbar que respiram, fios pendurados, ovos |
+
+Regras que valem para todas: nada alto entre a câmera e o tabuleiro (na Trilha a câmera de 38° só vê a borda de cima e os lados); o enxame âmbar
+é a coisa mais quente do quadro; a lava é mais vermelha e escura que o âmbar dos insetos; nada roxo nem neon.
+
 ## Interface: painel de campanha
 
 Chapas de metal pintado em verde-oliva, com cantos chanfrados, rebites e uma faixa de perigo nas janelas.

@@ -221,3 +221,13 @@ no coat underground, landscape tabs 44 px with no clipped names). Meshy (60 cred
 so all twenty catalog towers wear their own models. The drone and the gunship fly their Meshy aircraft, and the gunship's two rotors turn against each
 other while it hovers (procedural animation; Meshy rigging is humanoid-only).
 Open: the load flakes that pass alone (no repro).
+
+## 2026-12-08 - own scenery for campaign phases 4-10 (tag scenery-4-10; plan docs/superpowers/plans/2026-12-08-cenarios-4-10.md, ledger docs/cenarios-ledger.md)
+Done: phases 4-10 each wear their own look and biome module (src/render/biomes/): Mine Seven (mine), Fungus Grove (grove), Acid Marsh (marsh),
+Ice Plateau (plateau), Fallen City (city), Ash Fields (ash), Mother Nest (nest). New look fields: road colours, `paved` plaza slabs, `cells` resin
+floor, `blockedTiles: 'biome'`. Each phase has a Meshy landmark (210 of the 300-credit ceiling spent). Phases 1-3 and the aurora/salt/canyon looks
+are frozen and unchanged (looks-legacy fixture). Each stage-phase spec checks signature props, readability (median floor 8-12) and budgets on three
+projects. Self-scored 2.26-2.31 per phase, none below 2. Lane crowds for measurement come from `laneCrowd` (stays 14 tiles off the base).
+Final review (fresh reviewer, whole range): no Critical. One Important fixed test-first: reduced motion now slows scenery motion to a tenth
+(tests/scenery-motion.spec.ts). Minors deferred in the ledger.
+Open: the load flakes that pass alone (playtest bot flaked once in the full run, passed alone).
