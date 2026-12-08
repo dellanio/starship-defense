@@ -853,6 +853,7 @@ export class Environment {
     this.group.add(group);
     this.landmark = { group, art, material };
     this.info.landmarkModel = 'meshy';
+    this.info.landmarkArt = art.index.id;
   }
 
   /** A road bridge that once crossed the canyon, its deck snapped in the middle and one half hanging from the pier. */

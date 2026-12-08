@@ -1,0 +1,12 @@
+{
+  "id": "grove",
+  "source": "model.glb",
+  "triangles": 11999,
+  "lodTriangles": 4999,
+  "height": 2.4,
+  "footprint": [
+    8.021,
+    6.363
+  ],
+  "scale": 4.2116
+}

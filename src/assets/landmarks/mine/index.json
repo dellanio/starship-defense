@@ -1,0 +1,12 @@
+{
+  "id": "mine",
+  "source": "model.glb",
+  "triangles": 11996,
+  "lodTriangles": 4996,
+  "height": 5.0,
+  "footprint": [
+    3.872,
+    2.737
+  ],
+  "scale": 2.6261
+}

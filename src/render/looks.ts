@@ -128,8 +128,8 @@ const FIRST: Record<'aurora' | 'salt' | 'canyon', Look> = {
 // replaces its copy with the look of its own, and only then does the phase point at it.
 export const LOOKS: Record<LookId, Look> = {
   ...FIRST,
-  mine: { ...FIRST.salt, id: 'mine', landmark: 'headframe', place: { x: 16, z: -4, yaw: 0.4, height: 5 } },
-  grove: { ...FIRST.canyon, id: 'grove', landmark: 'sheds', place: { x: 0, z: -7.6, yaw: 0, height: 2.4 } },
+  mine: { ...FIRST.salt, id: 'mine', landmark: 'headframe', place: { x: -15.5, z: 5.5, yaw: 0, height: 5 } },
+  grove: { ...FIRST.canyon, id: 'grove', landmark: 'sheds', place: { x: 0, z: -8.8, yaw: 0, height: 1.9 } },
   // Acid Marsh: a pearl-grey morning over a flooded plain, low warm light through the mist, dark mud with a mid-grey trodden field so the
   // swarm reads, yellow crust only around the acid, teal fans and silver moss beyond the wall, the half-sunken station to the north-east.
   marsh: {
@@ -154,8 +154,8 @@ export const LOOKS: Record<LookId, Look> = {
     weather: 'pollen',
     ambience: { wind: 0.3, hum: 0.25 },
   },
-  plateau: { ...FIRST.aurora, id: 'plateau', landmark: 'antenna', place: { x: 13, z: -2, yaw: 0, height: 6 } },
-  city: { ...FIRST.salt, id: 'city', landmark: 'plaza', place: { x: 15, z: 5, yaw: -0.5, height: 4.5 } },
-  ash: { ...FIRST.canyon, id: 'ash', landmark: 'chimney-trunk', place: { x: -11, z: -7.5, yaw: 0, height: 5.5 } },
-  nest: { ...FIRST.salt, id: 'nest', landmark: 'nest-chimney', place: { x: -14, z: -11, yaw: 0, height: 6 } },
+  plateau: { ...FIRST.aurora, id: 'plateau', landmark: 'antenna', place: { x: 9, z: -9, yaw: 0, height: 6 } },
+  city: { ...FIRST.salt, id: 'city', landmark: 'plaza', place: { x: -17, z: 5.5, yaw: 0, height: 4.5 } },
+  ash: { ...FIRST.canyon, id: 'ash', landmark: 'chimney-trunk', place: { x: 12, z: -5, yaw: 0, height: 5.5 } },
+  nest: { ...FIRST.salt, id: 'nest', landmark: 'nest-chimney', place: { x: 5.5, z: -12, yaw: 0, height: 6 } },
 };

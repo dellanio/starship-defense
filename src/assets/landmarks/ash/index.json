@@ -1,0 +1,12 @@
+{
+  "id": "ash",
+  "source": "model.glb",
+  "triangles": 11999,
+  "lodTriangles": 4999,
+  "height": 5.5,
+  "footprint": [
+    4.729,
+    4.656
+  ],
+  "scale": 2.8886
+}

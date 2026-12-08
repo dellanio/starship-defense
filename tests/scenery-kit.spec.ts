@@ -83,7 +83,7 @@ test('every cut landmark sits outside the playable area of its phase', async () 
       // The cut model's footprint, rotated by the yaw it is placed with.
       const u = (i / 10 - 0.5) * w, v = (j / 10 - 0.5) * d;
       const x = place.x + u * cos + v * sin, z = place.z - u * sin + v * cos;
-      expect(blocked(x, z), `${look} at ${x.toFixed(2)},${z.toFixed(2)}`).toBe(false);
+      expect.soft(blocked(x, z), `${look} at ${x.toFixed(2)},${z.toFixed(2)}`).toBe(false);
     }
     checked++;
   }

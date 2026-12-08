@@ -17,19 +17,33 @@ async function boot(page: Page, errors: string[]) {
   await hooks(page, 'seed', 7);
 }
 
-test('a phase without a landmark model plays with the block and no page error', async ({ page }) => {
-  test.setTimeout(90_000);
+test('every campaign phase dresses its own Meshy landmark', async ({ page }) => {
+  test.setTimeout(150_000);
   const errors: string[] = [];
   await boot(page, errors);
-  for (const [stage, kind] of [['mine', 'headframe'], ['grove', 'sheds'], ['plateau', 'antenna'], ['ash', 'chimney-trunk']] as const) {
+  for (const [stage, kind] of [['mine', 'headframe'], ['grove', 'sheds'], ['marsh', 'station'], ['plateau', 'antenna'], ['city', 'plaza'], ['ash', 'chimney-trunk'], ['nest', 'nest-chimney']] as const) {
     await hooks(page, 'startStage', stage, false, stage);
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => window.__THREE_GAME_DIAGNOSTICS__?.field?.landmarkModel === 'meshy', null, { timeout: 20_000 });
     const d = await diag(page);
     expect(d.look, stage).toBe(stage);
     expect(d.field.landmark, stage).toBe(kind);
-    expect(d.field.landmarkModel, `${stage} keeps its block until a model exists`).toBe('block');
+    expect(d.field.landmarkArt, `${stage} wears its own model`).toBe(stage);
   }
   expect(errors).toEqual([]);
+});
+
+test('a landmark that fails to load leaves the block, with no page error', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  await page.route('**/assets/landmarks/mine/**', (route) => route.abort());
+  await boot(page, errors);
+  await hooks(page, 'startStage', 'mine', false, 'mine');
+  await page.waitForTimeout(4000);
+  const d = await diag(page);
+  expect(d.field.landmark).toBe('headframe');
+  expect(d.field.landmarkModel, 'the block stands in').toBe('block');
+  // The aborted requests log as failed loads; nothing else may.
+  expect(errors.filter((e) => !/Failed to load resource|net::ERR_FAILED/.test(e))).toEqual([]);
 });
 
 test('switching phases frees the old scenery', async ({ page }) => {
@@ -64,7 +78,7 @@ test('a late landmark never lands on another phase', async ({ page }) => {
   const d = await diag(page);
   expect(d.look).toBe('city');
   expect(d.field.landmark).toBe('plaza');
-  expect(d.field.landmarkModel, 'the station that arrived late stays out of the city').toBe('block');
+  expect(d.field.landmarkArt ?? 'block', 'the station that arrived late stays out of the city').not.toBe('marsh');
   await hooks(page, 'startStage', 'marsh', false, 'marsh');
   await page.waitForFunction(() => window.__THREE_GAME_DIAGNOSTICS__?.field?.landmarkModel === 'meshy', null, { timeout: 15_000 });
   expect(errors).toEqual([]);

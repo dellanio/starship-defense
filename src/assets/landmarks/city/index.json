@@ -1,0 +1,12 @@
+{
+  "id": "city",
+  "source": "model.glb",
+  "triangles": 11992,
+  "lodTriangles": 4991,
+  "height": 4.5,
+  "footprint": [
+    5.168,
+    4.376
+  ],
+  "scale": 2.7151
+}
