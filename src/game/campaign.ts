@@ -1,6 +1,6 @@
 import type { Difficulty } from '../sim/config.ts';
 import type { LookId } from '../render/looks.ts';
-import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
+import type { LaneStage, SiegeStage } from '../sim/stage.ts';
 import { PHASE1 } from './stages/phase1.ts';
 import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
@@ -10,6 +10,7 @@ import { PHASE6 } from './stages/phase6.ts';
 import { PHASE7 } from './stages/phase7.ts';
 import { PHASE8 } from './stages/phase8.ts';
 import { PHASE9 } from './stages/phase9.ts';
+import { PHASE10 } from './stages/phase10.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -37,11 +38,6 @@ export const ACTS: { n: 1 | 2 | 3 | 4; name: string }[] = [
   { n: 3, name: 'Who Remains' },
   { n: 4, name: 'The Origin' },
 ];
-
-const ahead = (n: number, name: string, act: Phase['act'], teaser: string): Phase => ({
-  n, id: `phase-${n}`, name, act, mode: n % 2 ? 'lane' : 'siege', look: 'aurora', story: [teaser],
-  stage: n % 2 ? FREE_LANE_STAGE : FREE_SIEGE_STAGE, playable: false,
-});
 
 export const PHASES: Phase[] = [
   {
@@ -125,7 +121,15 @@ export const PHASES: Phase[] = [
     ],
     stage: PHASE9,
   },
-  ahead(10, 'Mother Nest', 4, 'Seal the place where everything comes from.'),
+  {
+    n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'salt', playable: true,
+    story: [
+      'This is where everything comes from. The base is dug in over the nest itself, and every burrow opens at once.',
+      'The Gunship flew in last, so the whole arsenal is yours. You will need all of it.',
+      'Hold until the Queen comes up. When she falls, the swarm has nowhere left to come from.',
+    ],
+    stage: PHASE10,
+  },
 ];
 
 /** What the last phase of an act closes on, shown before the journey. Only Act I has its closing so far. */

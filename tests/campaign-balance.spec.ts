@@ -99,3 +99,5 @@ test.describe('phase 7, Ice Plateau (Lane)', () => targets('phase 7', laneKit(ph
 test.describe('phase 8, Fallen City (Siege)', () => targets('phase 8', siege(phase(8).stage as SiegeStage)));
 // Phase 9 is a Lane with nineteen towers, measured with the kit players as phases 5 and 7.
 test.describe('phase 9, Ash Fields (Lane)', () => targets('phase 9', laneKit(phase(9).stage as LaneStage)));
+// Phase 10 is the last Siege, all twenty towers, measured with the siege bots as phases 2-8.
+test.describe('phase 10, Mother Nest (Siege)', () => targets('phase 10', siege(phase(10).stage as SiegeStage)));
