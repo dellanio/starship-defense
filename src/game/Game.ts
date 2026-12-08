@@ -30,7 +30,8 @@ import { PHASE7 } from './stages/phase7.ts';
 import { PHASE8 } from './stages/phase8.ts';
 import { PHASE9 } from './stages/phase9.ts';
 import { PHASE10 } from './stages/phase10.ts';
-import { LOOKS, type Look } from '../render/looks.ts';
+import { LOOKS, type Look, type LookId } from '../render/looks.ts';
+import { loadLandmark } from '../render/landmarks.ts';
 import type { LaneMap } from '../sim/laneMap.ts';
 import type { SiegeMap } from '../sim/siege/siegeMap.ts';
 
@@ -198,11 +199,13 @@ export class Game {
   }
 
   /** Puts the scenery of the phase on show, with the camera angle its mode asks for. */
-  private showPhase(phase: Phase, sim: CombatSim): void {
+  private showPhase(phase: Phase, sim: CombatSim, lookId: LookId = phase.look): void {
     const map = sim instanceof SiegeSim ? sim.map : (sim as Sim).map;
-    const look = LOOKS[phase.look];
+    const look = LOOKS[lookId];
     this.view.applyStage(phase.mode, look, map, phase.mode === 'lane');
     this.audio.setAmbience(look.ambience);
+    // The landmark model comes when it comes; the view drops it if another stage is on show by then.
+    if (look.place) void loadLandmark(look.id).then((art) => this.view.setStageLandmark(look, art));
   }
 
   private showJourney(): void {
@@ -224,6 +227,8 @@ export class Game {
     this.showPhase(phase, this.sim);
     this.ui.setBriefing(phase);
     this.setScreen('briefing');
+    // Compile the phase's shaders while the story is read, so the first frame of play does not stall.
+    this.view.warmUp();
   }
 
   private startCampaignRun(phase: Phase): void {
@@ -1006,14 +1011,14 @@ export class Game {
         return { state: name };
       },
       /** Starts a stage of the campaign by id, as a run in progress (development builds only). */
-      startStage: (id: string, crowded = false) => {
+      startStage: (id: string, crowded = false, look?: LookId) => {
         if (id === 'canyon' || id === 'grove' || id === 'plateau' || id === 'ash') {
           this.seed += 1;
           const lane = new Sim(this.save.settings.difficulty, this.seed, id === 'ash' ? PHASE9 : id === 'plateau' ? PHASE7 : id === 'grove' ? PHASE5 : PHASE3);
           this.campaign = null;
           this.sim = lane;
           this.resetRunState();
-          this.showPhase(PHASES[id === 'ash' ? 8 : id === 'plateau' ? 6 : id === 'grove' ? 4 : 2], lane);
+          this.showPhase(PHASES[id === 'ash' ? 8 : id === 'plateau' ? 6 : id === 'grove' ? 4 : 2], lane, look);
           this.setScreen('playing');
           this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
           this.view.rig.snap();
@@ -1027,7 +1032,8 @@ export class Game {
         const sim = new SiegeSim(this.save.settings.difficulty, this.seed, id === 'mine' ? PHASE4 : id === 'marsh' ? PHASE6 : id === 'city' ? PHASE8 : id === 'nest' ? PHASE10 : PHASE2);
         this.sim = crowded ? crowd(sim) : sim;
         this.resetRunState();
-        this.showStage('siege', LOOKS.salt, sim.map);
+        // Each siege stage in the scenery of its phase (or the look asked for: a look is designed on its phase's field before the phase wears it).
+        this.showPhase(PHASES[id === 'mine' ? 3 : id === 'marsh' ? 5 : id === 'city' ? 7 : id === 'nest' ? 9 : 1], sim, look);
         this.setScreen('playing');
         this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
         this.view.rig.snap();

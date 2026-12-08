@@ -19,3 +19,4 @@ art/cards/raw/
 # Meshy outputs of the aircraft pads (2026-12-08, 60 credits); task ids in art/towers/models/TASKS.md
 art/towers/pads/
 tools/blender/__pycache__/
+art/landmarks/models/

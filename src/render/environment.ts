@@ -6,7 +6,8 @@ import * as siege from '../sim/siege/map.ts';
 import { FREE_SIEGE_MAP, type SiegeMap } from '../sim/siege/siegeMap.ts';
 import { LOOKS, type Look } from './looks.ts';
 import { LANE_BOARD, SIEGE_BOARD, type Board } from './board.ts';
-import { Builder, type Materials, type ModelPart } from './kit.ts';
+import { Builder, createGearMaterial, type Materials, type ModelPart } from './kit.ts';
+import type { LandmarkArt } from './landmarks.ts';
 import { groundHeight, noise2, outside, smoothstep } from './terrain.ts';
 import { BIOMES, type BiomeHandle } from './biomes/index.ts';
 import { playable } from './scenery/scatter.ts';
@@ -70,6 +71,9 @@ export class Environment {
   readonly info: { burrows: number; rocks: number; landmark: string; [extra: string]: number | string } = { burrows: 0, rocks: 0, landmark: 'bunker' };
   /** The campaign look's own scenery (src/render/biomes/), if it has one. */
   private biome: BiomeHandle | null = null;
+  /** The campaign landmark: its block stand-in until the Meshy model arrives (setLandmark). */
+  private landmark: { group: THREE.Group; art: LandmarkArt | null; material: THREE.Material | null } | null = null;
+  private disposed = false;
   /** Length of the lane route this field draws (0 for the siege field), for the diagnostics. */
   readonly drawnPath: number;
   private heat: { points: THREE.Points; base: Float32Array; drifting: boolean } | null = null;
@@ -102,6 +106,7 @@ export class Environment {
     } else this.createSiegeField();
     this.createRocks();
     this.info.landmark = this.look.landmark;
+    if (this.look.place) this.info.landmarkModel = 'block';
     this.createLandmark();
     this.createPonds();
     this.createWeather();
@@ -734,6 +739,7 @@ export class Environment {
 
   /** The big thing on the horizon that tells the stage apart; none for the night desert (its bunker is the base). */
   private createLandmark(): void {
+    if (this.look.place) { this.createLandmarkBlock(); return; }
     if (this.look.landmark === 'bridge') { this.createBridge(); return; }
     if (this.look.landmark !== 'pump') return;
     const STEEL = 0x8f979a, RUST = 0x8a4a33, DARK = 0x4f504a, SALT = 0xcfc7b6;
@@ -765,6 +771,78 @@ export class Environment {
     model.position.set(-9.6, 0, -14.4);
     model.rotation.y = 0.5;
     model.scale.setScalar(1.35);
+  }
+
+  /**
+   * A campaign landmark's stand-in, drawn until its Meshy model is loaded (or for good, if the model never comes): the rough
+   * silhouette of the kind, built to a unit height and scaled to the look's.
+   */
+  private createLandmarkBlock(): void {
+    const place = this.look.place!;
+    const DARK = 0x4f504a, MID = 0x7d786c, RUST = 0x7a4a33, PALE = 0xb9b2a2;
+    const b = new Builder();
+    switch (this.look.landmark) {
+      case 'headframe':
+        for (const x of [-0.18, 0.18]) b.box([0.05, 1, 0.05], DARK, [x, 0.5, 0], [0, 0, x > 0 ? -0.12 : 0.12], 0);
+        b.box([0.36, 0.06, 0.12], RUST, [0, 0.95, 0], [0, 0, 0], 0);
+        b.torus(0.12, 0.015, DARK, [0, 0.98, 0.07], [0, 0, 0], 0, PI * 2, 16);
+        b.box([0.5, 0.12, 0.4], MID, [0.35, 0.06, 0], [0, 0, 0], 0.01);
+        break;
+      case 'sheds':
+        for (const z of [-0.5, 0, 0.5]) b.box([2.4, 0.35, 0.36], z === 0 ? RUST : MID, [0, 0.18, z], [0, 0, z === 0 ? 0.08 : 0], 0.02);
+        break;
+      case 'station':
+        b.box([0.9, 0.35, 0.5], PALE, [0, 0.12, 0], [0.1, 0, 0.18], 0.02);
+        b.box([0.5, 0.3, 0.4], MID, [0.55, 0.1, 0.25], [-0.12, 0.3, -0.1], 0.02);
+        b.box([0.06, 1, 0.06], DARK, [-0.4, 0.42, -0.1], [0, 0, 0.5], 0);
+        break;
+      case 'antenna':
+        b.cyl(0.03, 0.12, 1, 6, DARK, [0, 0.5, 0]);
+        for (const y of [0.3, 0.6, 0.85]) b.box([0.4 - y * 0.25, 0.02, 0.02], MID, [0, y, 0], [0, 0, 0], 0);
+        b.box([0.3, 0.12, 0.3], PALE, [0, 0.06, 0], [0, 0, 0], 0.01);
+        break;
+      case 'plaza':
+        b.box([1.2, 0.8, 0.7], MID, [0, 0.4, 0], [0, 0, 0], 0.02);
+        b.box([0.5, 1, 0.5], PALE, [-0.4, 0.5, 0.1], [0, 0, 0.06], 0.02);
+        b.box([0.6, 0.25, 0.5], DARK, [0.6, 0.12, 0.3], [0.3, 0.2, 0.1], 0.02);
+        break;
+      case 'chimney-trunk':
+        b.cyl(0.16, 0.3, 1, 10, 0x2b2622, [0, 0.5, 0]);
+        b.torus(0.34, 0.06, 0x8c9a84, [0, 0.04, 0], [PI / 2, 0, 0], 0, PI * 2, 14);
+        break;
+      default:
+        b.cyl(0.1, 0.32, 1, 9, 0x5a3a26, [0, 0.5, 0]);
+        b.cyl(0.2, 0.22, 0.3, 9, 0x6b4529, [0.25, 0.15, 0.1]);
+    }
+    const group = this.part(b.build(), this.matte);
+    group.position.set(place.x, groundHeight(place.x, place.z, this.board) - 0.02, place.z);
+    group.rotation.y = place.yaw;
+    group.scale.setScalar(place.height);
+    this.landmark = { group, art: null, material: null };
+  }
+
+  /**
+   * Swaps the block for the Meshy model (the phone tier draws its low version in colour only). The model's geometry and textures
+   * belong to the landmark cache: disposing the field frees them on the GPU and keeps them for the next visit.
+   */
+  setLandmark(art: LandmarkArt | null): void {
+    if (this.disposed || !art || !this.landmark || this.landmark.art) return;
+    const place = this.look.place!;
+    const material = createGearMaterial(art.maps, this.lowQuality);
+    const mesh = new THREE.Mesh(this.lowQuality ? art.lod : art.geometry, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.shared = true;
+    const group = new THREE.Group();
+    group.add(mesh);
+    group.position.copy(this.landmark.group.position);
+    group.rotation.y = place.yaw;
+    group.scale.setScalar(place.height / art.index.height);
+    this.group.remove(this.landmark.group);
+    this.landmark.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    this.group.add(group);
+    this.landmark = { group, art, material };
+    this.info.landmarkModel = 'meshy';
   }
 
   /** A road bridge that once crossed the canyon, its deck snapped in the middle and one half hanging from the pier. */
@@ -854,7 +932,16 @@ export class Environment {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.biome?.dispose();
+    if (this.landmark?.art) {
+      const art = this.landmark.art;
+      this.group.remove(this.landmark.group);
+      art.geometry.dispose(); art.lod.dispose();
+      for (const map of Object.values(art.maps)) map.dispose();
+      this.landmark.material?.dispose();
+    }
+    this.landmark = null;
     this.cube?.dispose();
     for (const root of [this.backdrop, this.group]) root.traverse((o) => {
       const mesh = o as THREE.Mesh;

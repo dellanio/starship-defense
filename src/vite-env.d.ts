@@ -31,7 +31,8 @@ interface Window {
     shakes: number;
     /** How many stage fields have been built so far. */
     stageBuilds: number;
-    field: { burrows: number; rocks: number; landmark: string };
+    /** A campaign look adds landmarkModel ('block' | 'meshy') and its biome's own counts. */
+    field: { burrows: number; rocks: number; landmark: string; landmarkModel?: 'block' | 'meshy'; [extra: string]: number | string | undefined };
     camera: { mode: 'auto' | 'manual'; focus: 'base' | 'invasion' | 'queen' | 'side'; zoom: number; distance: number; held: boolean; decisions: number; elevation: number };
     quality: string;
     resolutionScale: number;

@@ -1,0 +1,52 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Campaign landmarks and the swap between phase fields (plan 2026-12-08-cenarios-4-10, Task 2): a look without its Meshy model plays
+ * with the block stand-in, and moving from field to field frees what the last one held.
+ */
+const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
+const diag = (page: Page) => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
+
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'one project is enough'));
+
+async function boot(page: Page, errors: string[]) {
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/');
+  await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
+  await hooks(page, 'seed', 7);
+}
+
+test('a phase without a landmark model plays with the block and no page error', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  await boot(page, errors);
+  for (const [stage, kind] of [['mine', 'headframe'], ['grove', 'sheds'], ['plateau', 'antenna'], ['ash', 'chimney-trunk']] as const) {
+    await hooks(page, 'startStage', stage, false, stage);
+    await page.waitForTimeout(1500);
+    const d = await diag(page);
+    expect(d.look, stage).toBe(stage);
+    expect(d.field.landmark, stage).toBe(kind);
+    expect(d.field.landmarkModel, `${stage} keeps its block until a model exists`).toBe('block');
+  }
+  expect(errors).toEqual([]);
+});
+
+test('switching phases frees the old scenery', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  await boot(page, errors);
+  const visit = async (stage: string) => {
+    await hooks(page, 'startStage', stage, false, stage);
+    await page.waitForTimeout(2500);
+    return (await diag(page)).renderer;
+  };
+  const first = await visit('marsh');
+  await visit('plateau');
+  await visit('city');
+  await visit('nest');
+  const again = await visit('marsh');
+  expect(again.geometries, 'geometries come back to the first visit').toBeLessThanOrEqual(first.geometries + 2);
+  expect(again.textures, 'textures come back to the first visit').toBeLessThanOrEqual(first.textures + 2);
+  expect(errors).toEqual([]);
+});

@@ -14,6 +14,7 @@ import { TacticalCamera, type Insets } from './camera.ts';
 import { Environment } from './environment.ts';
 import { FREE_LANE_MAP, type LaneMap } from '../sim/laneMap.ts';
 import { FREE_SIEGE_MAP, type SiegeMap } from '../sim/siege/siegeMap.ts';
+import type { LandmarkArt } from './landmarks.ts';
 import { LOOKS, type Look } from './looks.ts';
 import { createMaterials, type Materials } from './kit.ts';
 import { PostPipeline, type Quality } from './post.ts';
@@ -294,6 +295,16 @@ export class View {
     this.scene.background = (this.stage?.environment ?? this.environment).bakeBackdrop(this.renderer);
     if (this.width) this.frame();
     this.setMode(this.mode);
+  }
+
+  /** Puts a landmark model in the stage on show, if that stage still wears this look. */
+  setStageLandmark(look: Look, art: LandmarkArt | null): void {
+    if (this.stage && this.stage.look === look) this.stage.environment.setLandmark(art);
+  }
+
+  /** Compiles the shaders of what is on show without drawing it (the briefing screen is up meanwhile). */
+  warmUp(): void {
+    void this.renderer.compileAsync(this.scene, this.rig.camera).catch(() => undefined);
   }
 
   /** Back to the built-in night desert of free play. */
