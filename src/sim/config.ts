@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar' | 'mines';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower' | 'stalker';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -108,7 +108,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'plasma', 'optical', 'tesla', 'overclock', 'extractor', 'radar'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'plasma', 'optical', 'tesla', 'overclock', 'extractor', 'radar', 'mines'];
 
 /** Towers the player points with a reticle (`CombatSim.setAim`) instead of a target mode: the Mortar's shells, the Drone's circle. */
 export const AIMED: readonly TowerKind[] = ['mortar', 'drone'];
@@ -149,6 +149,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   extractor: { muzzleHeight: 0.722, muzzleReach: 0.234 },
   // Stand-in: until the Kit 2 model pass the Radar wears the Flak's skin (render/towerModels.ts STAND_IN_TOWER), its head turning as a sweep; it never fires.
   radar: { muzzleHeight: 0.643, muzzleReach: 0.571 },
+  // Stand-in: until the model pass (Part C3) the Mine seeder wears the Disc's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Disc's numbers.
+  mines: { muzzleHeight: 0.548, muzzleReach: 0.634 },
 };
 
 export const TOWERS: Record<TowerKind, TowerSpec> = {
@@ -313,6 +315,17 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 200, damage: 0, range: 3.0, rate: 0, aura: 3.0, auraRange: 0.15 },
       { cost: 180, damage: 0, range: 3.2, rate: 0, aura: 3.2, auraRange: 0.15, thermal: true },
       { cost: 300, damage: 0, range: 3.5, rate: 0, aura: 3.5, auraRange: 0.2, thermal: true, auraRate: 0.15, auraPierce: 0.25, auraKit: 'ballistic' },
+    ],
+  },
+  mines: {
+    // Catalog #18 (ground effects B4). Plants a mine on the road within `range` every 1 / `rate` seconds, `mines` alive at most (mech/mines.ts); a mine goes
+    // off under a ground bug, hidden or buried ones too, never a flyer: `damage` in a blast of `splash` with the Howitzer's falloff. Level 1-2 mines are
+    // cleared with the wave; level 3 mines stay and ignore armor (`armorPierce` 1).
+    name: 'Mine Seeder', role: 'Plants mines on the road that go off under any ground bug, hidden or buried', color: 0xb59a5a, div: 4, roles: ['aoe'], kit: ['ballistic'],
+    levels: [
+      { cost: 130, damage: 60, range: 2.2, rate: 0.4, splash: 0.7, mines: 6 },
+      { cost: 120, damage: 100, range: 2.2, rate: 0.5, splash: 0.8, mines: 8 },
+      { cost: 210, damage: 170, range: 2.2, rate: 0.625, splash: 0.9, mines: 10, armorPierce: 1 },
     ],
   },
 };

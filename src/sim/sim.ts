@@ -1,5 +1,5 @@
 import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, WAVE_BREAK, waveHpScale, type Difficulty, type EnemyKind, type TowerKind } from './config.ts';
-import { CombatSim, RAM, type Enemy, type SimEvent, type Tower, type WavePreview } from './combat.ts';
+import { CombatSim, RAM, type Enemy, type MineSpot, type SimEvent, type Tower, type WavePreview } from './combat.ts';
 import { laneMapFor, type LaneMap, type Route } from './laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 
@@ -57,6 +57,20 @@ export class Sim extends CombatSim {
   place(kind: TowerKind, col: number, row: number): Tower | null {
     if (this.over || !this.canUse(kind) || this.atLimit(kind) || !this.canBuild(col, row) || this.credits < TOWERS[kind].levels[0].cost) return null;
     return this.createTower(kind, col, row, this.map.tileX(col), this.map.tileZ(row), this.map.tileType(col, row) === 'amp');
+  }
+
+  /** Points of the road every half tile within reach: the main road whole, each side road up to where it joins. */
+  mineSpots(x: number, z: number, range: number): MineSpot[] {
+    const out: MineSpot[] = [];
+    const probe = { x: 0, z: 0, dx: 0, dz: 0 };
+    this.map.routes.forEach((r, i) => {
+      const end = i === 0 ? r.length : r.merge;
+      for (let d = 0.25; d < end; d += 0.5) {
+        r.samplePath(d, probe);
+        if (Math.hypot(probe.x - x, probe.z - z) <= range) out.push({ x: probe.x, z: probe.z, weight: 1 });
+      }
+    });
+    return out;
   }
 
   sell(id: number): boolean {

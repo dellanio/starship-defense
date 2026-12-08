@@ -1,5 +1,5 @@
 import { ENEMIES, SELL_REFUND, TOWERS, type Difficulty, type EnemyKind, type TowerKind } from '../config.ts';
-import { CombatSim, type Enemy, type Side, type Tower, type WavePreview } from '../combat.ts';
+import { CombatSim, type Enemy, type MineSpot, type Side, type Tower, type WavePreview } from '../combat.ts';
 import {
   BUILD_CLEARANCE, CLEAR_REWARD, MAX_ALIVE, REPAIR_RATE, SIEGE_BREAK, SIEGE_DIFFICULTY, SIEGE_ENEMIES,
   SOLDIER, START_HP, TOWER_HP, WALL, siegeHpScale, swellBite, swellHp, swellReward,
@@ -296,6 +296,31 @@ export class SiegeSim extends CombatSim {
     this.field = flowField(COLS, cost, solid, BASE_TILES.map((t) => index(t.col, t.row)));
     this.fieldStale = false;
     this.fieldAge = 0;
+  }
+
+  /**
+   * Open tiles within reach that the swarm crosses on its way in, weighted by how many burrows' roads cross them (the road from each burrow
+   * follows the flow field to the base, so a tile where two roads share the way counts twice).
+   */
+  mineSpots(x: number, z: number, range: number): MineSpot[] {
+    if (this.fieldStale) this.buildField();
+    const traffic = new Map<number, number>();
+    for (const b of Object.values(this.map.burrows)) {
+      if (!b) continue;
+      let i = index(b.col, b.row);
+      for (let guard = 0; i >= 0 && guard < COLS * ROWS; guard++) {
+        traffic.set(i, (traffic.get(i) ?? 0) + 1);
+        i = this.field.next[i];
+      }
+    }
+    const out: MineSpot[] = [];
+    for (const [i, weight] of [...traffic].sort((a, b) => a[0] - b[0])) {
+      const col = i % COLS, row = Math.floor(i / COLS);
+      const tx = tileX(col), tz = tileZ(row);
+      if (Math.hypot(tx - x, tz - z) > range || this.blocked(tx, tz)) continue;
+      out.push({ x: tx, z: tz, weight });
+    }
+    return out;
   }
 
   /** Cost still to travel to the base from a tile, as the swarm sees it. */

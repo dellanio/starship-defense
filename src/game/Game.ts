@@ -646,7 +646,7 @@ export class Game {
         const t = this.selected;
         // The Mortar and the Drone go by reticle, not by mode: the button hands them back to auto aim (the Drone to its strip).
         if (t && AIMED.includes(t.kind)) { if (t.aim) { this.sim.setAim(t.id, 0, null); this.audio.ui('click'); } else this.audio.ui('deny'); }
-        else if (t && t.kind !== 'cryo') { t.mode = MODES[(MODES.indexOf(t.mode) + 1) % MODES.length]; this.audio.ui('click'); }
+        else if (t && t.kind !== 'cryo' && t.kind !== 'mines') { t.mode = MODES[(MODES.indexOf(t.mode) + 1) % MODES.length]; this.audio.ui('click'); }
         break;
       }
       case 'deselect': this.selectedId = null; this.pickedId = null; break;

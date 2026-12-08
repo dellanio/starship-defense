@@ -134,6 +134,9 @@ function plasmaDps(L: TowerLevel, a: Archetype): number {
 
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   plasma: (L, a) => plasmaDps(L, a),
+  // One blast per planting in the saturated regime (notes B2: sustained `hit(splash) / interval`; the stock planted before the wave is left out, as the
+  // advisor's table does): the bug on the mine and the pack round it, the Howitzer's falloff. Mines see hidden and buried bugs.
+  mines: (L, a) => L.rate * (hit(a, L.damage, L.armorPierce ?? 0) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage, L.armorPierce ?? 0)) * visibility(a, false, true, true),
   // A cone L tiles long holds 1 + 0.7 L / sigma bugs of the pack; on each, the ticks (half the armor ignored) plus the burn, which is true damage.
   // Over the crowd for a share of its circle: the gun and the bombs (a blast on the bug under it and the pack round it, the Mortar's falloff); then the missiles.
   // The bombs hit hidden bugs in the blast, so the whole is an area weapon's half of a camouflaged crowd.

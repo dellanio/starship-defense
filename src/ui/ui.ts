@@ -720,6 +720,11 @@ export class Ui {
       stats += pair('Bombs', (l) => `${l.bomb} · ${l.bombEvery} s`);
       if (now.missiles || next?.missiles) stats += pair('Missiles', (l) => (l.missiles ? `${l.missiles} x${l.missileDamage} · ${l.missileEvery} s` : 'none'));
     }
+    if (now.mines) {
+      // The seeder: how many of its mines are down now out of the most it keeps, and from level 3 that they stay between waves.
+      const down = sim.mines.filter((m) => m.owner === tower.id).length;
+      stats += row('Mines', now.mines, next?.mines, (v) => (v === now.mines ? `${down} / ${v}` : String(v)));
+    }
     if (now.ramp) {
       // The lance's ramp: the most it multiplies its burn by after four seconds on one bug, and where it stands right now.
       stats += row('Ramp', now.ramp, next?.ramp, (v) => `x${v}`);
@@ -747,9 +752,9 @@ export class Ui {
     this.el<HTMLButtonElement>('.act.upgrade').disabled = cost === null || sim.credits < cost;
     const lob = AIMED.includes(tower.kind);
     const free = tower.kind === 'drone' ? 'Strip' : 'Auto';
-    this.text('mode', tower.kind === 'cryo' ? 'Area' : pays ? 'Passive' : gives ? 'Aura' : lob ? (tower.aim ? 'Reticle' : free) : MODE_LABEL[tower.mode]);
+    this.text('mode', tower.kind === 'cryo' || tower.kind === 'mines' ? 'Area' : pays ? 'Passive' : gives ? 'Aura' : lob ? (tower.aim ? 'Reticle' : free) : MODE_LABEL[tower.mode]);
     // The Mortar and the Drone have no target mode: the button hands a reticle back to auto, so it has nothing to do while the gun is on auto.
-    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || pays || gives || (lob && !tower.aim);
+    this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || tower.kind === 'mines' || pays || gives || (lob && !tower.aim);
     this.text('sellValue', `+${sim.sellValue(tower)}`);
   }
 

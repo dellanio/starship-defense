@@ -85,6 +85,8 @@ export interface Tower {
   auraLevel?: number;
   /** Plasma: the bug it holds, how long it has held it (the ramp) and the seconds left before the stream reaches a new one. */
   lockId?: number;
+  /** Mine seeder: how many mines it has planted, for their ids. */
+  planted?: number;
   lockTime?: number;
   retarget?: number;
   /** Useful damage dealt so far (shield taken plus hull, never past the bug's health), for the damage-share survey (rule R2j). Absent until the first. */
@@ -145,6 +147,12 @@ export interface Strike { x: number; z: number; time: number }
  * for `reveal` seconds. It lasts `time` more seconds and goes with the tower that made it.
  */
 export interface Zone { x: number; z: number; radius: number; time: number; dps: number; reveal: number; owner: number }
+
+/** A mine on the road (the Mine seeder): it goes off under the first ground bug that steps on it. It carries the numbers of the level it was planted at. */
+export interface Mine { id: number; x: number; z: number; owner: number; level: number; damage: number; splash: number; pierce: number }
+
+/** A place a mine may go: a point of the road (lane) or a tile of the swarm's road (siege), and how much traffic it sees. */
+export interface MineSpot { x: number; z: number; weight: number }
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 
@@ -211,6 +219,8 @@ export abstract class CombatSim {
   strikes: Strike[] = [];
   /** Ground effects towers leave behind; empty unless a tower makes one. */
   zones: Zone[] = [];
+  /** Mines on the road; empty unless a Mine seeder plants them. */
+  mines: Mine[] = [];
   events: SimEvent[] = [];
   protected nextId = 1;
   protected rng: () => number;
@@ -336,6 +346,8 @@ export abstract class CombatSim {
   abstract canBuild(col: number, row: number): boolean;
   abstract place(kind: TowerKind, col: number, row: number): Tower | null;
   abstract sell(id: number): boolean;
+  /** Where a Mine seeder at (x, z) may plant within `range`, with the traffic each place sees (the most first is not implied). */
+  abstract mineSpots(x: number, z: number, range: number): MineSpot[];
   abstract step(dt: number): void;
   /** What the wave with this zero-based index brings. */
   abstract preview(waveIndex: number): WavePreview[];
@@ -693,7 +705,8 @@ export abstract class CombatSim {
   damage(e: Enemy, amount: number, source: Tower | null, ignoreArmor: boolean, pierce = 0): void {
     if (!e.alive) return;
     // Underground only a detector reaches it: not an ordinary tower, a splash, a strike or a soldier's round.
-    if (e.underground && !(source && this.detects(source))) return;
+    // Mines are the exception: a buried bug that crosses one sets it off and takes the blast.
+    if (e.underground && !(source && (source.kind === 'mines' || this.detects(source)))) return;
     const spec = ENEMIES[e.kind];
     e.hitFlash = 1;
     e.shieldDelay = 3;
@@ -778,6 +791,8 @@ export abstract class CombatSim {
 
   /** Burning ground: each zone hurts and shows the bugs in it, then burns out; a zone whose tower is gone goes at once (like an aura). */
   protected stepZones(dt: number): void {
+    // A seeder's mines go with it (sold or destroyed).
+    if (this.mines.length) this.mines = this.mines.filter((m) => this.towers.some((t) => t.id === m.owner));
     if (this.zones.length === 0) return;
     this.zones = this.zones.filter((z) => this.towers.some((t) => t.id === z.owner));
     for (const z of this.zones) {
