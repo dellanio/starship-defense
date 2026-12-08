@@ -138,6 +138,10 @@ export const ACT_ENDINGS: Partial<Record<Phase['act'], { title: string; text: st
     title: 'The canyon goes quiet',
     text: ['Aurora Road, the Salt Flats, Echo Canyon: three places where every voice had stopped. The squad has just left that silence behind. The radio repeats nothing now, and the ground under the trench has begun to hum. Whatever answers next is coming from below.'],
   },
+  4: {
+    title: 'The nest is sealed',
+    text: ['The Queen is down and the burrows have stopped breathing. For the first time since Aurora Road the ground is still under the base. The squad counts what it has left, and the radio carries one word back up the line: clear. Hadra will take years to heal, but nothing is coming up from below any more.'],
+  },
 };
 
 /** The closing that follows a win of this phase, if it is the last of its act and that act has one. */

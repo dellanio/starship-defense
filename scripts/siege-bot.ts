@@ -82,11 +82,13 @@ export interface SiegeRun {
   killsBy?: Record<string, number>;
   /** With `shares`: useful damage dealt by the towers still standing at the end, per kind (rule R2j). */
   dealtBy?: Record<string, number>;
+  /** With `track`: the wave count when each kind was first built (0 = before the first wave; rule 1, A1.4). */
+  firstWave?: Record<string, number>;
 }
 
 export function playSiege(
   difficulty: Difficulty, plan: SiegePlan, seed: number,
-  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined, shares = false } = {},
+  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined, shares = false, track = false } = {},
 ): SiegeRun {
   const how = SIEGE_SKILLS[skill];
   const every = Math.round(how.think * 60);
@@ -98,6 +100,7 @@ export function playSiege(
   if (!free) sim.squad.soldiers.length = 0;
   let built = 0, peak = 0, lost = 0;
   const built_: Record<string, number> = {};
+  const firstWave: Record<string, number> = {};
   const defence = plan === 'defence' || plan === 'kit';
   for (let tick = 1; !sim.over && tick < 60 * 60 * 60; tick++) {
     if (plan !== 'idle' && tick % every === 1) {
@@ -108,7 +111,7 @@ export function playSiege(
         for (let n = 0; n < how.actions; n++) {
           const watch = plan === 'defence' ? detectorFor(sim, how.scouts) : null;
           if (watch) {
-            if (sim.place(watch.kind, watch.spot[0], watch.spot[1])) { built_[watch.kind] = (built_[watch.kind] ?? 0) + 1; continue; }
+            if (sim.place(watch.kind, watch.spot[0], watch.spot[1])) { built_[watch.kind] = (built_[watch.kind] ?? 0) + 1; firstWave[watch.kind] ??= sim.wave; continue; }
             if (sim.credits < TOWERS[watch.kind].levels[0].cost) { saving = true; break; }
           }
           const spot = choose(sim, how.spread ? random() * how.spread : 0);
@@ -118,7 +121,7 @@ export function playSiege(
           const open = !!spot && (line.length < Math.min(SPOTS.length, 5 + sim.wave * 2) || !!choice?.urgent);
           if (open) {
             const kind = plan === 'kit' ? choice?.kind : kinds[built % kinds.length];
-            if (kind && sim.place(kind, spot[0], spot[1])) { built++; built_[kind] = (built_[kind] ?? 0) + 1; }
+            if (kind && sim.place(kind, spot[0], spot[1])) { built++; built_[kind] = (built_[kind] ?? 0) + 1; firstWave[kind] ??= sim.wave; }
           } else {
             const next = line.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
             if (next) sim.upgrade(next.id);
@@ -153,6 +156,7 @@ export function playSiege(
     won: sim.phase === 'won', wave: sim.wave, lives: sim.lives, maxLives: sim.maxLives, towers: sim.towers.length,
     walls: sim.structures.filter((s) => s.kind !== 'tower').length, kills: sim.kills, minutes: sim.time / 60, peak,
     soldiers: sim.squad.soldiers.length, soldiersLost: lost,
+    ...(track ? { firstWave } : {}),
     ...(shares ? { dealtBy: sim.towers.reduce<Record<string, number>>((by, t) => { by[t.kind] = (by[t.kind] ?? 0) + (t.dealt ?? 0); return by; }, {}) } : {}),
     ...(plan === 'kit' ? { built: built_, killsBy: sim.towers.reduce<Record<string, number>>((by, t) => { by[t.kind] = (by[t.kind] ?? 0) + t.kills; return by; }, {}) } : {}),
   };
