@@ -720,6 +720,10 @@ export class Ui {
       stats += pair('Bombs', (l) => `${l.bomb} · ${l.bombEvery} s`);
       if (now.missiles || next?.missiles) stats += pair('Missiles', (l) => (l.missiles ? `${l.missiles} x${l.missileDamage} · ${l.missileEvery} s` : 'none'));
     }
+    if (tower.kind === 'gunship' && (now.missiles || next?.missiles)) {
+      // The gunship's missile volleys (none at level 1).
+      stats += pair('Missiles', (l) => (l.missiles ? `${l.missiles} x${l.missileDamage} · ${l.missileEvery} s` : 'none'));
+    }
     if (now.minis) {
       // The engineer's minis: how many stand now out of the most it keeps, and how often it sets one up.
       const up = sim.minis.filter((m) => m.owner === tower.id).length;
@@ -757,7 +761,7 @@ export class Ui {
     this.text('upCost', cost === null ? 'Mk III' : String(cost));
     this.el<HTMLButtonElement>('.act.upgrade').disabled = cost === null || sim.credits < cost;
     const lob = AIMED.includes(tower.kind);
-    const free = tower.kind === 'drone' ? 'Strip' : 'Auto';
+    const free = tower.kind === 'drone' ? 'Strip' : tower.kind === 'gunship' ? 'Chase' : 'Auto';
     this.text('mode', tower.kind === 'cryo' || tower.kind === 'mines' ? 'Area' : pays ? 'Passive' : gives ? 'Aura' : lob ? (tower.aim ? 'Reticle' : free) : MODE_LABEL[tower.mode]);
     // The Mortar and the Drone have no target mode: the button hands a reticle back to auto, so it has nothing to do while the gun is on auto.
     this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || tower.kind === 'mines' || pays || gives || (lob && !tower.aim);

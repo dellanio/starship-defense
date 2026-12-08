@@ -102,7 +102,7 @@ export interface Aircraft { x: number; y: number; z: number; yaw: number; phase:
 
 /** Everything that deals damage travels: bullets, ricochet slugs, piercing slugs and shells. */
 export interface Projectile {
-  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc' | 'mortar' | 'drone' | 'overclock'; x: number; y: number; z: number;
+  id: number; kind: 'pulse' | 'nova' | 'arc' | 'rail' | 'polymer' | 'disc' | 'mortar' | 'drone' | 'overclock' | 'gunship'; x: number; y: number; z: number;
   sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
   target: number; t: number; duration: number; damage: number; splash: number; owner: number; level: number;
   /** Bugs a ricochet or piercing slug has already struck. */

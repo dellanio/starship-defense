@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), incin: color(TOWERS.incin.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color), drone: color(TOWERS.drone.color), radar: color(TOWERS.radar.color), overclock: color(TOWERS.overclock.color), plasma: color(TOWERS.plasma.color), mines: color(TOWERS.mines.color), engineer: color(TOWERS.engineer.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), incin: color(TOWERS.incin.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color), drone: color(TOWERS.drone.color), radar: color(TOWERS.radar.color), overclock: color(TOWERS.overclock.color), plasma: color(TOWERS.plasma.color), mines: color(TOWERS.mines.color), engineer: color(TOWERS.engineer.color), gunship: color(TOWERS.gunship.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -580,6 +580,8 @@ export class Vfx {
           else { const [x, y, z] = this.muzzle(t); this.strafe({ x, y, z }, event.tx, event.ty, event.tz); }
         } else if (t.kind === 'plasma') {
           this.slugs(t, event.tx, event.ty, event.tz);
+        } else if (t.kind === 'gunship' && event.from) {
+          this.strafe(event.from, event.tx, event.ty, event.tz);
         } else if (t.kind === 'drone' && event.from) {
           this.strafe(event.from, event.tx, event.ty, event.tz);
         } else if (t.kind === 'optical') {

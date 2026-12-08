@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar' | 'mines' | 'engineer';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar' | 'mines' | 'engineer' | 'gunship';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower' | 'stalker';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -113,10 +113,10 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'plasma', 'optical', 'tesla', 'overclock', 'extractor', 'radar', 'mines', 'engineer'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'gunship', 'incin', 'plasma', 'optical', 'tesla', 'overclock', 'extractor', 'radar', 'mines', 'engineer'];
 
 /** Towers the player points with a reticle (`CombatSim.setAim`) instead of a target mode: the Mortar's shells, the Drone's circle. */
-export const AIMED: readonly TowerKind[] = ['mortar', 'drone'];
+export const AIMED: readonly TowerKind[] = ['mortar', 'drone', 'gunship'];
 
 /** Presentation scale: turrets are drawn larger than their model, so the muzzle numbers below are in world units, model size times this. */
 export const TOWER_SCALE = 1.2;
@@ -140,6 +140,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   vulcan: { muzzleHeight: 0.58, muzzleReach: 0.79 },
   // Stand-in: until the Kit 2 model pass the Drone's airstrip wears the Extractor's skin (render/towerModels.ts STAND_IN_TOWER); the strip never fires, the plane does.
   drone: { muzzleHeight: 0.722, muzzleReach: 0.234 },
+  // Stand-in: until the model pass (Part C3) the heliport wears the Extractor's skin, as the Drone's strip does; the gunship fires, not the pad.
+  gunship: { muzzleHeight: 0.722, muzzleReach: 0.234 },
   // Stand-in: until the Kit 2 model pass the Incinerator wears the Cryo's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Cryo's numbers.
   incin: { muzzleHeight: 0.69, muzzleReach: 0.89 },
   // Stand-in: until the model pass (Part C3) the Plasma wears the Sniper's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sniper's numbers.
@@ -254,6 +256,17 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 220, damage: 15, range: 1.2, rate: 7, speed: 2.8, orbit: 2.5, bomb: 70, splash: 1.1, bombEvery: 1.6 },
       { cost: 380, damage: 20, range: 1.2, rate: 8, speed: 3.0, orbit: 2.5, bomb: 100, splash: 1.2, bombEvery: 1.4,
         missiles: 2, missileDamage: 70, missileEvery: 2.5, missileReach: 3, missilePierce: 0.5 },
+    ],
+  },
+  gunship: {
+    // Catalog #11 (aircraft B5). The tower is a heliport; its gunship (`Tower.craft`) flies at `speed` to the lead bug it can see and holds over it, or
+    // holds over the reticle (mech/gunship.ts). Cannons `damage` `rate` times a second within `range` of the airframe; from level 2 `missiles` homing
+    // missiles of `missileDamage` with a blast of `splash` every `missileEvery` seconds; level 3 cannon rounds ignore `armorPierce` of the armor.
+    name: 'Gunship', role: 'Heavy gunship that hunts the lead bug, or holds where you point it, with rotary cannons and missiles', color: 0x8a9460, div: 2, roles: ['global'], kit: ['ballistic'],
+    levels: [
+      { cost: 320, damage: 14, range: 2.2, rate: 6, speed: 2.4 },
+      { cost: 300, damage: 20, range: 2.2, rate: 7, speed: 2.6, missiles: 2, missileDamage: 50, missileEvery: 3, missileReach: 3, splash: 0.6 },
+      { cost: 520, damage: 30, range: 2.2, rate: 8, speed: 2.8, missiles: 2, missileDamage: 90, missileEvery: 2.5, missileReach: 3, splash: 0.7, armorPierce: 0.4 },
     ],
   },
   plasma: {

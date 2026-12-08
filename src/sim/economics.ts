@@ -134,6 +134,12 @@ function plasmaDps(L: TowerLevel, a: Archetype): number {
 
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   plasma: (L, a) => plasmaDps(L, a),
+  // Uptime 0.9 (notes B2) times the cannons plus the missiles (each a blast on the bug and the pack round it, the Howitzer's falloff). Not a detector, and the
+  // missiles home on bugs it can see, so a hidden crowd gives it nothing.
+  gunship: (L, a) => {
+    const missiles = L.missiles ? (L.missiles * (hit(a, L.missileDamage ?? 0) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * (L.missileDamage ?? 0)))) / (L.missileEvery ?? 3) : 0;
+    return 0.9 * (L.rate * hit(a, L.damage, L.armorPierce ?? 0) + missiles) * visibility(a, false, false);
+  },
   // The carbine plus the minis alive in the saturated regime (notes B2: `carbine + min(max, life / interval) x mini`). Not a detector.
   engineer: (L, a) => (L.rate * hit(a, L.damage) + Math.min(L.minis ?? 0, 20 / (L.miniEvery ?? 8)) * (L.miniRate ?? 0) * hit(a, L.miniDamage ?? 0)) * visibility(a, false, false),
   // One blast per planting in the saturated regime (notes B2: sustained `hit(splash) / interval`; the stock planted before the wave is left out, as the

@@ -277,6 +277,10 @@ export class AudioEngine {
           // A plane's gun is a short dry rattle overhead, a little softer and higher than the Vulcan's.
           this.noise({ duration: 0.03, gain: 0.1, from: 4400 * jitter, to: 2000, type: 'bandpass', attack: 0.001 });
           this.tone({ type: 'square', from: 260 * jitter, to: 170, duration: 0.025, gain: 0.03, attack: 0.001, filter: 1800 });
+        } else if (event.tower.kind === 'gunship' && this.gate('gunship', 0.1)) {
+          // Rotary cannons from the air: a deeper, heavier rattle than the Drone's gun.
+          this.noise({ duration: 0.05, gain: 0.13, from: 2600 * jitter, to: 900, type: 'bandpass', attack: 0.001 });
+          this.tone({ type: 'square', from: 150 * jitter, to: 90, duration: 0.04, gain: 0.05, attack: 0.001, filter: 1200 });
         } else if (event.tower.kind === 'plasma' && this.gate('plasma', 0.16)) {
           // A coil's hiss and crackle: a hot band of noise and a low hum under it, soft so a held stream does not tire the ear.
           this.noise({ duration: 0.12, gain: 0.08, from: 5200 * jitter, to: 3000, type: 'bandpass', q: 1.6, attack: 0.004 });

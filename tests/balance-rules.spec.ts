@@ -65,8 +65,8 @@ function r2Violations(kinds: TowerKind[]): string[] {
         const top = Math.max(...[...MAIN, 'boss' as ArchetypeId].map((a) => E(k, 0, a)));
         if (GLOBAL.includes(k) ? top / TAX > 0.46 : top > 0.3) out.push(`R2c ${k}: L1 max ${top.toFixed(2)}`);
       }
-      // A high-tier tower scales on the job it is bought for (notes B: the Plasma's L3/L1 is read on the boss, 1.33), not on its best L1 archetype.
-      const p: ArchetypeId = (k as string) === 'plasma' ? 'boss' : primary(k);
+      // A high-tier tower scales on the job it is bought for, the boss (notes B's R2d column: Plasma 1.33, Gunship 1.59 are boss ratios), not on its best L1 archetype.
+      const p: ArchetypeId = tier === 'high' ? 'boss' : primary(k);
       const ratio = E(k, 2, p) / E(k, 0, p);
       const [lo, hi] = tier === 'low' ? [0.85, 1.3] : tier === 'mid' ? [0.9, 1.4] : [1.25, Infinity];
       if (ratio < lo || ratio > hi) out.push(`R2d ${k}: L3/L1 ${ratio.toFixed(2)} outside [${lo}, ${hi}]`);
