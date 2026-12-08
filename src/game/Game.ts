@@ -27,6 +27,7 @@ import { PHASE5 } from './stages/phase5.ts';
 import { PHASE6 } from './stages/phase6.ts';
 import { PHASE7 } from './stages/phase7.ts';
 import { PHASE8 } from './stages/phase8.ts';
+import { PHASE9 } from './stages/phase9.ts';
 import { LOOKS, type Look } from '../render/looks.ts';
 import type { LaneMap } from '../sim/laneMap.ts';
 import type { SiegeMap } from '../sim/siege/siegeMap.ts';
@@ -1000,13 +1001,13 @@ export class Game {
       },
       /** Starts a stage of the campaign by id, as a run in progress (development builds only). */
       startStage: (id: string, crowded = false) => {
-        if (id === 'canyon' || id === 'grove' || id === 'plateau') {
+        if (id === 'canyon' || id === 'grove' || id === 'plateau' || id === 'ash') {
           this.seed += 1;
-          const lane = new Sim(this.save.settings.difficulty, this.seed, id === 'plateau' ? PHASE7 : id === 'grove' ? PHASE5 : PHASE3);
+          const lane = new Sim(this.save.settings.difficulty, this.seed, id === 'ash' ? PHASE9 : id === 'plateau' ? PHASE7 : id === 'grove' ? PHASE5 : PHASE3);
           this.campaign = null;
           this.sim = lane;
           this.resetRunState();
-          this.showPhase(PHASES[id === 'plateau' ? 6 : id === 'grove' ? 4 : 2], lane);
+          this.showPhase(PHASES[id === 'ash' ? 8 : id === 'plateau' ? 6 : id === 'grove' ? 4 : 2], lane);
           this.setScreen('playing');
           this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
           this.view.rig.snap();

@@ -299,6 +299,10 @@ export class SiegeSim extends CombatSim {
     this.fieldAge = 0;
   }
 
+  canStandMini(col: number, row: number): boolean {
+    return this.canBuild(col, row);
+  }
+
   tileCentre(col: number, row: number): { x: number; z: number } {
     return { x: tileX(col), z: tileZ(row) };
   }

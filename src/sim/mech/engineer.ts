@@ -4,7 +4,8 @@ import type { TowerMechanic } from './index.ts';
 
 /**
  * Combat engineer: a carbine like a light gun (first in line, within `range`), and mini-turrets. While a bug it can see is within WAKE tiles, it sets
- * up a mini every `miniEvery` seconds (the first at once) on a buildable tile within REACH whose `miniRange` covers the most road (`mineSpots`),
+ * up a mini every `miniEvery` seconds (the first at once) on a tile within REACH where a mini may stand (`canStandMini`: in the lane any tile off the
+ * road and off the towers, pads or not; in the siege any buildable tile) whose `miniRange` covers the most road (`mineSpots`),
  * `minis` alive at most; each lives LIFE seconds and shoots the first bug in its reach `miniRate` times a second for `miniDamage`, with the engineer's
  * current level. A mini stands on its tile without taking it: the tile stays buildable and the swarm's road is unchanged; a tower or a wall built
  * there removes the mini (`CombatSim.freeTile`), and the minis go with their engineer. Nothing here is random.
@@ -32,7 +33,7 @@ function deploy(sim: CombatSim, t: Tower, s: TowerLevel): boolean {
   const span = Math.ceil(REACH);
   for (let dr = -span; dr <= span; dr++) for (let dc = -span; dc <= span; dc++) {
     const col = t.col + dc, row = t.row + dr;
-    if ((dc === 0 && dr === 0) || !sim.canBuild(col, row)) continue;
+    if ((dc === 0 && dr === 0) || !sim.canStandMini(col, row)) continue;
     const at = sim.tileCentre(col, row);
     if (gap(at.x, at.z, t.x, t.z) > REACH + 1e-9) continue;
     if (sim.minis.some((m) => m.col === col && m.row === row)) continue;

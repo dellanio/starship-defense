@@ -97,3 +97,5 @@ test.describe('phase 6, Acid Marsh (Siege)', () => targets('phase 6', siege(phas
 test.describe('phase 7, Ice Plateau (Lane)', () => targets('phase 7', laneKit(phase(7).stage as LaneStage)));
 // Phase 8 is a siege with sixteen towers, measured with the `defence` plan as phases 4 and 6.
 test.describe('phase 8, Fallen City (Siege)', () => targets('phase 8', siege(phase(8).stage as SiegeStage)));
+// Phase 9 is a Lane with nineteen towers, measured with the kit players as phases 5 and 7.
+test.describe('phase 9, Ash Fields (Lane)', () => targets('phase 9', laneKit(phase(9).stage as LaneStage)));

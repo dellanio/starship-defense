@@ -7,6 +7,7 @@ import { Sim } from '../src/sim/sim.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { FREE_LANE_STAGE, FREE_SIEGE_STAGE } from '../src/sim/stage.ts';
 import { colAt, rowAt } from '../src/sim/siege/map.ts';
+import { laneMapFor } from '../src/sim/laneMap.ts';
 
 /**
  * Plan Task K3.3: the Combat engineer (catalog #20). A carbine (10 / 14 / 20, range 2.8, 1.5 / 1.6 / 1.8 a second) and, while a bug is within 4
@@ -122,7 +123,7 @@ test('no bug within 4: no minis; a bug within 4 wakes it: a mini at once, then o
   expect(own(sim, tower).length, 'two at most').toBe(2);
   for (const m of own(sim, tower)) {
     expect(Math.hypot(m.x - tower.x, m.z - tower.z), 'within 2.5').toBeLessThanOrEqual(2.5 + 1e-6);
-    expect(sim.canBuild(m.col, m.row), 'a free tile, and it stays buildable').toBe(true);
+    expect(sim.canStandMini(m.col, m.row), 'a free tile off the road, and it stays free').toBe(true);
     expect(sim.mineSpots(m.x, m.z, 2.2).length, 'covers the road').toBeGreaterThan(0);
   }
   const [a, b] = own(sim, tower);
@@ -164,8 +165,9 @@ test('building on a mini\'s tile removes it; selling the engineer removes them a
   const p = roadPoint(sim, tower);
   bug(sim, p.x, p.z, 'skitter');
   run(sim, tower, 9);
-  const [a] = own(sim, tower);
   expect(own(sim, tower).length).toBe(2);
+  const a = own(sim, tower).find((m) => sim.canBuild(m.col, m.row))!;
+  expect(a, 'a mini on a pad').toBeDefined();
   expect(sim.place('pulse', a.col, a.row), 'the tile is free to build on').not.toBeNull();
   expect(own(sim, tower).some((m) => m === a), 'the mini on it is gone').toBe(false);
   expect(sim.sell(tower.id)).toBe(true);
@@ -198,4 +200,21 @@ test('level 3: five seconds apart, four at most, 15 damage a shot', () => {
   expect(own(sim, tower).length).toBe(2);
   run(sim, tower, 15);
   expect(own(sim, tower).length).toBe(4);
+});
+
+test('in the lane a mini stands where no pad is (minis off-pad): the ground round the engineer is all blocked', () => {
+  const free = laneMapFor(FREE_LANE_STAGE);
+  const blocked: [number, number][] = [];
+  for (let c = 0; c < free.cols; c++) for (let r = 0; r < free.rows; r++) if (free.tileType(c, r) === 'pad' && !(c === 3 && r === 3)) blocked.push([c, r]);
+  const sim = new Sim('commander', 1, { ...FREE_LANE_STAGE, id: 'engineer-rocks', blocked, arsenal: [...TOWER_ORDER, ENGINEER] });
+  sim.phase = 'running';
+  sim.credits = 10_000;
+  const tower = sim.place(ENGINEER, 3, 3)!;
+  tower.age = 1;
+  const p = roadPoint(sim, tower);
+  bug(sim, p.x, p.z, 'skitter');
+  run(sim, tower, 0.5);
+  const [m] = own(sim, tower);
+  expect(m, 'a mini went down').toBeDefined();
+  expect(sim.map.tileType(m.col, m.row)).toBe('blocked');
 });

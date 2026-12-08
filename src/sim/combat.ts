@@ -356,6 +356,8 @@ export abstract class CombatSim {
   abstract sell(id: number): boolean;
   /** Where a Mine seeder at (x, z) may plant within `range`, with the traffic each place sees (the most first is not implied). */
   abstract mineSpots(x: number, z: number, range: number): MineSpot[];
+  /** Whether an engineer's mini may stand on a tile: off the road and off every tower (the lane lets it stand where no pad is: notes C2, minis off-pad). */
+  abstract canStandMini(col: number, row: number): boolean;
   /** Centre of a tile in world units. */
   abstract tileCentre(col: number, row: number): { x: number; z: number };
   /** A tile is taken by a tower or a wall: a mini standing there gives way. */

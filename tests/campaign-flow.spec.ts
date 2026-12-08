@@ -72,9 +72,9 @@ test('the journey shows ten phases in four acts and only phase 1 is open', async
   await expect(node(page, 1)).toBeEnabled();
   await expect(node(page, 2)).toHaveAttribute('data-state', 'locked');
   await expect(node(page, 2)).toBeDisabled();
-  // Phases 3 to 8 are built but closed until the one before is won; the rest are still ahead.
-  for (const n of [3, 4, 5, 6, 7, 8]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
-  for (const n of [9, 10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
+  // Phases 3 to 9 are built but closed until the one before is won; the rest are still ahead.
+  for (const n of [3, 4, 5, 6, 7, 8, 9]) { await expect(node(page, n)).toHaveAttribute('data-state', 'locked'); await expect(node(page, n)).toBeDisabled(); }
+  for (const n of [10]) { await expect(node(page, n)).toHaveAttribute('data-state', 'ahead'); await expect(node(page, n)).toBeDisabled(); }
 });
 
 test('a phase opens a briefing with its story and the scenery of the stage behind it', async ({ page, isMobile }) => {

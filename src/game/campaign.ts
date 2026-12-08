@@ -9,6 +9,7 @@ import { PHASE5 } from './stages/phase5.ts';
 import { PHASE6 } from './stages/phase6.ts';
 import { PHASE7 } from './stages/phase7.ts';
 import { PHASE8 } from './stages/phase8.ts';
+import { PHASE9 } from './stages/phase9.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -115,7 +116,15 @@ export const PHASES: Phase[] = [
     ],
     stage: PHASE8,
   },
-  ahead(9, 'Ash Fields', 4, 'The march to the nest, with nothing behind you.'),
+  {
+    n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'canyon', playable: true,
+    story: [
+      'The transport is away. What is left of the line marches on the nest, across ground the swarm has already burnt.',
+      'Nothing grows here and nothing will take a gun but the strip beside the road. Make every position count.',
+      'The Plasma, the Combat engineer and the Mine seeder came off the last supply drop. The engineer works where no pad is; the mines need none.',
+    ],
+    stage: PHASE9,
+  },
   ahead(10, 'Mother Nest', 4, 'Seal the place where everything comes from.'),
 ];
 

@@ -59,6 +59,11 @@ export class Sim extends CombatSim {
     return this.createTower(kind, col, row, this.map.tileX(col), this.map.tileZ(row), this.map.tileType(col, row) === 'amp');
   }
 
+  canStandMini(col: number, row: number): boolean {
+    const type = this.map.tileType(col, row);
+    return type !== null && type !== 'path' && !this.towerAt(col, row);
+  }
+
   tileCentre(col: number, row: number): { x: number; z: number } {
     return { x: this.map.tileX(col), z: this.map.tileZ(row) };
   }
