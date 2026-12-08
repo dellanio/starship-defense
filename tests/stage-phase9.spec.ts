@@ -33,7 +33,8 @@ test('six waves in the sawtooth O P P B P F, with the arsenal of the schedule an
   expect(new Set(PHASE9.arsenal), 'exactly what the unlock schedule gives phase 9').toEqual(new Set(arsenalFor(9)));
   for (const k of ['plasma', 'engineer', 'mines']) expect(PHASE9.arsenal).toContain(k);
   expect(PHASES[7].stage.arsenal.every((k) => PHASE9.arsenal.includes(k)), 'cumulative').toBe(true);
-  expect(PHASE9.arsenal.length - PHASES[7].stage.arsenal.length).toBe(3);
+  // Plan 2026-12-08-arsenal-aberto: from phase 4 on the whole catalog.
+  expect(PHASE9.arsenal.length).toBe(20);
   expect(PHASE9.strike).toBe(true);
   expect([PHASE9.economy.cadet.credits, PHASE9.economy.commander.credits, PHASE9.economy.ace.credits]).toEqual([560, 480, 440]);
   expect(PHASE9.economy.ace.credits, 'a Plasma (380) fits in the opening on every difficulty').toBeGreaterThanOrEqual(380);
@@ -84,7 +85,7 @@ test('the run starts with the three new towers on the menu and the Gunship still
   expect(sim.totalWaves).toBe(6);
   expect(sim.credits).toBe(480);
   for (const k of ['plasma', 'engineer', 'mines']) expect(sim.canUse(k as never), k).toBe(true);
-  expect(sim.canUse('gunship' as never), 'the Gunship comes with phase 10').toBe(false);
+  expect(sim.canUse('gunship'), 'from phase 4 on, every tower').toBe(true);
 });
 
 // Phone portrait reads about 9.8 against 7.1 for the frozen canyon, so the floor is 8 as in the other lane phases (ledger Task 11a).

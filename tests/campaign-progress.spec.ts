@@ -78,12 +78,17 @@ test('old and odd saves load', () => {
 });
 
 // Plan 2026-12-08-arsenal-aberto, Task 3: what the briefings say matches what each phase can build.
+const TOWER_NAMES = Object.entries(TOWERS).map(([kind, t]) => ({ kind, name: t.name.replace(/ (HQ|360)$/, '') }));
+/** The towers a text names that the arsenal does not have. */
+const strangers = (text: string, arsenal: readonly string[]) => TOWER_NAMES.filter(({ kind, name }) => new RegExp(String.raw`\b${name}\b`).test(text) && !arsenal.includes(kind)).map((t) => t.name);
+
+test('meta: the story guard catches a tower its phase cannot build', () => {
+  expect(strangers('The Gunship flew in last.', PHASES[0].stage.arsenal)).toEqual(['Gunship']);
+  expect(strangers('The Sentinel holds the bend.', PHASES[0].stage.arsenal)).toEqual([]);
+});
+
 test('a story names only towers its phase can build, and the phases that bring new towers say so', () => {
-  const names = Object.entries(TOWERS).map(([kind, t]) => ({ kind, name: t.name.replace(/ (HQ|360)$/, '') }));
-  for (const p of PHASES) {
-    const text = p.story.join(' ');
-    for (const { kind, name } of names) if (new RegExp(`\b${name}\b`).test(text)) expect(p.stage.arsenal, `${p.id} names the ${name}`).toContain(kind);
-  }
+  for (const p of PHASES) expect(strangers(p.story.join(' '), p.stage.arsenal), p.id).toEqual([]);
   const story = (n: number) => PHASES[n - 1].story.join(' ');
   for (const name of ['Tesla', 'Vulcan', 'Incinerator']) expect(story(2), name).toContain(name);
   for (const name of ['Drone', 'Radar', 'Overclock']) expect(story(3), name).toContain(name);

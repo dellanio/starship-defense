@@ -35,7 +35,8 @@ test('seven waves in the sawtooth O P P B P P F, with the arsenal of the schedul
   expect(PHASE6.arsenal).toContain('optical');
   expect(PHASE6.arsenal).toContain('mortar');
   expect(PHASES[4].stage.arsenal.every((k) => PHASE6.arsenal.includes(k)), 'cumulative: phase 5 towers are all still there').toBe(true);
-  expect(PHASE6.arsenal.length - PHASES[4].stage.arsenal.length, 'two new towers, the squad being new too').toBe(2);
+  // Plan 2026-12-08-arsenal-aberto: from phase 4 on the whole catalog.
+  expect(PHASE6.arsenal.length, 'the whole catalog; the squad is what is new here').toBe(20);
   expect([...PHASE6.burrows].sort()).toEqual(['E', 'N', 'W']);
   for (const wave of PHASE6.waves) for (const group of wave) expect(PHASE6.burrows, `a ${group.kind} group comes out of an open burrow`).toContain(group.side);
   expect(PHASE6.soldiers, 'the squad arrives with phase 6').toBe(true);
@@ -91,7 +92,7 @@ test('the run starts: the sim takes the stage, builds only its arsenal and keeps
   expect(sim.totalWaves).toBe(7);
   expect(sim.credits).toBe(520);
   expect(sim.canUse('optical' as never) && sim.canUse('mortar' as never) && sim.canUse('rail')).toBe(true);
-  expect(sim.canUse('tesla' as never), 'the Tesla comes with phase 7').toBe(false);
+  expect(sim.canUse('tesla'), 'from phase 4 on, every tower').toBe(true);
   expect(sim.squad.soldiers.length, 'a soldier comes with the base').toBeGreaterThan(0);
   expect(sim.hireSoldier(), 'more can be hired').not.toBeNull();
   expect(sim.preview(2).some((p) => p.kind === 'burrower'), 'the taste is announced').toBe(true);

@@ -34,7 +34,8 @@ test('eight waves in the sawtooth O P P B P P B F, with the arsenal of the sched
   expect(new Set(PHASE8.arsenal), 'exactly what the unlock schedule gives phase 8').toEqual(new Set(arsenalFor(8)));
   for (const k of ['drone', 'radar', 'overclock']) expect(PHASE8.arsenal).toContain(k);
   expect(PHASES[6].stage.arsenal.every((k) => PHASE8.arsenal.includes(k)), 'cumulative: phase 7 towers are all still there').toBe(true);
-  expect(PHASE8.arsenal.length - PHASES[6].stage.arsenal.length).toBe(3);
+  // Plan 2026-12-08-arsenal-aberto: from phase 4 on the whole catalog.
+  expect(PHASE8.arsenal.length).toBe(20);
   expect([...PHASE8.burrows].sort()).toEqual(['E', 'N', 'S', 'W']);
   for (const wave of PHASE8.waves) for (const group of wave) expect(PHASE8.burrows, `a ${group.kind} group comes out of an open burrow`).toContain(group.side);
   expect(PHASE8.soldiers).toBe(true);
@@ -89,7 +90,7 @@ test('the run starts: the sim takes the stage, builds only its arsenal and annou
   expect(sim.totalWaves).toBe(8);
   expect(sim.credits).toBe(640);
   expect(sim.canUse('drone' as never) && sim.canUse('radar' as never) && sim.canUse('overclock' as never)).toBe(true);
-  expect(sim.canUse('plasma' as never), 'the Plasma comes with phase 9').toBe(false);
+  expect(sim.canUse('plasma'), 'from phase 4 on, every tower').toBe(true);
   expect(sim.squad.soldiers.length).toBeGreaterThan(0);
   expect(sim.preview(1).some((p) => p.kind === 'stalker'), 'the taste is announced').toBe(true);
 });

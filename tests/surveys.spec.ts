@@ -4,6 +4,7 @@ import { playSiege } from '../scripts/siege-bot.ts';
 import { PHASES } from '../src/game/campaign.ts';
 import type { LaneStage, SiegeStage } from '../src/sim/stage.ts';
 import { countersFor, massOf } from './helpers/rule1.ts';
+import { legacyStage } from './helpers/legacy-arsenal.ts';
 
 /**
  * Plan Task C2, the bot surveys of the advisor notes that the pure rules cannot make:
@@ -49,7 +50,8 @@ test('phase 6: the Burrower crowd is beaten without a detector, so R1.4 does not
 });
 
 test('Extractor greed on phase 5: the patient player wins as often as the expert and takes in 15% more; the rusher is punished', () => {
-  const stage = PHASES[4].stage as LaneStage;
+  // The Extractor's design, measured on phase 5 as it was before the open arsenal (tests/helpers/legacy-arsenal.ts).
+  const stage = legacyStage<LaneStage>(5);
   const kit = survey('commander', 'kit', 20, 1, stage);
   const patient = survey('commander', 'greedyBreather', 20, 1, stage);
   const rusher = survey('commander', 'greedyAlways', 20, 1, stage);
@@ -59,7 +61,8 @@ test('Extractor greed on phase 5: the patient player wins as often as the expert
 });
 
 test('Extractor greed on phase 7: the rusher is punished; the patient player is too (ledger C2: four waves after the first breather do not pay it back)', () => {
-  const stage = PHASES[6].stage as LaneStage;
+  // The Extractor's design, measured on phase 7 as it was before the open arsenal (tests/helpers/legacy-arsenal.ts).
+  const stage = legacyStage<LaneStage>(7);
   const kit = survey('commander', 'kit', 20, 1, stage);
   const patient = survey('commander', 'greedyBreather', 20, 1, stage);
   const rusher = survey('commander', 'greedyAlways', 20, 1, stage);

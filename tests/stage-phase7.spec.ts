@@ -45,7 +45,8 @@ test('eight waves in the sawtooth O P P B P P B F, with the arsenal of the sched
   expect(new Set(PHASE7.arsenal), 'exactly what the unlock schedule gives phase 7').toEqual(new Set(arsenalFor(7)));
   for (const k of ['tesla', 'vulcan', 'incin']) expect(PHASE7.arsenal).toContain(k);
   expect(PHASES[5].stage.arsenal.every((k) => PHASE7.arsenal.includes(k)), 'cumulative').toBe(true);
-  expect(PHASE7.arsenal.length - PHASES[5].stage.arsenal.length).toBe(3);
+  // Plan 2026-12-08-arsenal-aberto: from phase 4 on the whole catalog.
+  expect(PHASE7.arsenal.length).toBe(20);
   expect(PHASE7.strike).toBe(true);
   expect([PHASE7.economy.cadet.credits, PHASE7.economy.commander.credits, PHASE7.economy.ace.credits]).toEqual([450, 400, 330]);
 });
@@ -103,7 +104,7 @@ test('the run starts: bugs of a side-road group come out of the side entry', () 
   expect(sim.totalWaves).toBe(8);
   expect(sim.credits).toBe(400);
   expect(sim.canUse('tesla' as never) && sim.canUse('vulcan' as never) && sim.canUse('incin' as never)).toBe(true);
-  expect(sim.canUse('drone' as never), 'the Drone comes with phase 8').toBe(false);
+  expect(sim.canUse('drone'), 'from phase 4 on, every tower').toBe(true);
   const e = sim.spawn('strider', 1, 0, 1);
   const p = { x: 0, z: 0, dx: 0, dz: 0 };
   map.routes[1].samplePath(0, p);

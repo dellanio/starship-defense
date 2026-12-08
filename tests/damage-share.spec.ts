@@ -4,6 +4,7 @@ import { playSiege } from '../scripts/siege-bot.ts';
 import { PHASES } from '../src/game/campaign.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { FREE_LANE_STAGE, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
+import { legacyStage } from './helpers/legacy-arsenal.ts';
 
 /**
  * Rule R2j (docs/superpowers/specs/2026-12-06-torres-advisor-notes.md A2), the damage-share survey, first run at the Kit 2 gate (plan K2.14) on
@@ -16,7 +17,8 @@ test.describe.configure({ timeout: 600_000 });
 
 const add = (acc: Record<string, number>, by: Record<string, number> = {}) => { for (const [k, v] of Object.entries(by)) acc[k] = (acc[k] ?? 0) + v; };
 function shares(n: number): Record<string, number> {
-  const phase = PHASES[n - 1];
+  // Measured on the phase as it was before the open arsenal (tests/helpers/legacy-arsenal.ts): R2j is about the towers.
+  const phase = { ...PHASES[n - 1], stage: legacyStage(n) };
   const acc: Record<string, number> = {};
   if (phase.mode === 'lane') for (let seed = 1; seed <= 20; seed++) add(acc, play('commander', 'kit', seed, phase.stage as LaneStage).dealtBy);
   else for (let seed = 1; seed <= 10; seed++) add(acc, playSiege('commander', 'defence', seed, { stage: phase.stage as SiegeStage, shares: true }).dealtBy);
@@ -45,7 +47,7 @@ test('a tower counts the useful damage it deals: never more than the health and 
 // Every phase whose arsenal has six kinds or more (phase 4 has five).
 for (const n of [5, 6, 7, 8, 9, 10]) {
   test(`R2j: on phase ${n} no tower kind deals more than 45% of the damage (expert survey)`, () => {
-    expect(PHASES[n - 1].stage.arsenal.length).toBeGreaterThanOrEqual(6);
+    expect(legacyStage(n).arsenal.length).toBeGreaterThanOrEqual(6);
     const by = shares(n);
     console.log(`phase ${n}`, Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(', '));
     expect(Object.keys(by).length, 'more than one kind deals damage').toBeGreaterThan(2);

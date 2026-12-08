@@ -34,6 +34,7 @@ async function arsenalCards(page: Page, isMobile: boolean): Promise<string[]> {
   if (!tabs.length) for (const k of await visibleCards(page)) seen.add(String(k));
   for (const div of tabs) {
     await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
+    await expect(page.locator(`[data-act="division"][data-div="${div}"]`)).toHaveAttribute('aria-selected', 'true');
     for (const k of await visibleCards(page)) seen.add(String(k));
   }
   seen.delete('wall'); seen.delete('soldier');

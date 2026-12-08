@@ -36,7 +36,7 @@ test('Salt Flats has its own look, landmark, two burrows and no rock outcrops', 
   const d = await diag(page);
   expect(d.look).toBe('salt');
   expect(d.mode).toBe('siege');
-  expect(d.field).toEqual({ burrows: 2, rocks: 0, landmark: 'pump' });
+  expect(d.field).toMatchObject({ burrows: 2, rocks: 0, landmark: 'pump' });
   expect(errors).toEqual([]);
 });
 

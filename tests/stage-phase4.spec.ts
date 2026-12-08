@@ -31,10 +31,10 @@ test('seven waves in the sawtooth O P P B P P F, with the arsenal of the schedul
   expect(PHASE4.waves).toHaveLength(7);
   expect(PHASE4.pattern).toBe('OPPBPPF');
   expect(PHASE4.swell, 'one swell per wave').toHaveLength(7);
-  expect(new Set(PHASE4.arsenal)).toEqual(new Set(['pulse', 'cryo', 'nova', 'flak', 'polymer']));
   expect(new Set(PHASE4.arsenal), 'exactly what the unlock schedule gives phase 4').toEqual(new Set(arsenalFor(4)));
   expect(PHASES[2].stage.arsenal.every((k) => PHASE4.arsenal.includes(k)), 'cumulative: phase 3 towers are all still there').toBe(true);
-  expect(PHASE4.arsenal.length - PHASES[2].stage.arsenal.length, 'at most 3 new towers').toBeLessThanOrEqual(3);
+  // Plan 2026-12-08-arsenal-aberto: from phase 4 on the whole catalog.
+  expect(PHASE4.arsenal.length, 'the whole catalog').toBe(20);
   expect([...PHASE4.burrows].sort()).toEqual(['E', 'W']);
   for (const wave of PHASE4.waves) for (const group of wave) expect(PHASE4.burrows, `a ${group.kind} group comes out of an open burrow`).toContain(group.side);
   expect(PHASE4.soldiers, 'soldiers arrive with phase 6').toBe(false);
@@ -89,7 +89,7 @@ test('the run starts: the sim takes the stage, builds only its arsenal and keeps
   expect(sim.totalWaves).toBe(7);
   expect(sim.credits).toBe(480);
   expect(sim.canUse('flak') && sim.canUse('polymer') && sim.canUse('nova')).toBe(true);
-  expect(sim.canUse('rail' as never), 'the Sniper comes with phase 5').toBe(false);
+  expect(sim.canUse('rail') && sim.canUse('gunship'), 'from phase 4 on, every tower').toBe(true);
   expect(sim.preview(2).some((p) => p.kind === 'bulwark'), 'the taste is announced').toBe(true);
 });
 

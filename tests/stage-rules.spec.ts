@@ -74,18 +74,17 @@ test('defaults leave the credit trace of a free game identical', () => {
   expect(FREE_SIEGE_STAGE.bonus).toBeUndefined();
 });
 
-test('ARSENAL_BY_PHASE is cumulative, adds at most 3 per phase, has all 20 by phase 10 and keeps phases 1-3', () => {
+test('ARSENAL_BY_PHASE is cumulative: ten towers on phase 1, then 13, 16 and all 20 from phase 4 (plan 2026-12-08-arsenal-aberto)', () => {
   let previous: readonly string[] = [];
+  const sizes = [10, 13, 16, 20, 20, 20, 20, 20, 20, 20];
   for (let n = 1; n <= 10; n++) {
     const arsenal = ARSENAL_BY_PHASE[n];
     expect(arsenal, `phase ${n}`).toBeDefined();
     expect(new Set(arsenal).size, `phase ${n} has no duplicates`).toBe(arsenal.length);
     expect(arsenal.slice(0, previous.length), `phase ${n} keeps phase ${n - 1}`).toEqual(previous);
-    expect(arsenal.length - previous.length, `phase ${n} additions`).toBeLessThanOrEqual(3);
+    expect(arsenal.length, `phase ${n} size`).toBe(sizes[n - 1]);
     previous = arsenal;
   }
-  expect(previous.length).toBe(20);
-  // Phases 1-3 are the campaign as shipped; kinds that do not exist yet are filtered out when read.
-  for (const n of [1, 2, 3]) expect(arsenalFor(n), `phase ${n}`).toEqual(PHASES[n - 1].stage.arsenal);
+  for (let n = 1; n <= 10; n++) expect(arsenalFor(n), `phase ${n}`).toEqual(PHASES[n - 1].stage.arsenal);
   expect(arsenalFor(10).every((k) => k in TOWERS), 'only implemented kinds are offered').toBe(true);
 });

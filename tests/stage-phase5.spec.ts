@@ -7,8 +7,9 @@ import { laneMapFor } from '../src/sim/laneMap.ts';
 import { CLEAR_BONUS } from '../src/sim/config.ts';
 import { creditsAvailable, income, pressureIndex, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
 import { Sim } from '../src/sim/sim.ts';
-import { arsenalFor } from '../src/sim/stage.ts';
+import { arsenalFor, type LaneStage } from '../src/sim/stage.ts';
 import { checkCampaignLook } from './helpers/campaign-look.ts';
+import { legacyStage } from './helpers/legacy-arsenal.ts';
 
 /**
  * Plan Task K1.7: phase 5, Fungus Grove (Lane), the second stage of Act II. Eight waves in the sawtooth O P P B P P B F on a long serpentine
@@ -45,10 +46,10 @@ test('phase 5 is Fungus Grove: a playable Lane of Act II after Mine Seven, in it
 test('eight waves in the sawtooth O P P B P P B F, with the eight towers of the schedule and the Bulwark as the only heavy', () => {
   expect(PHASE5.waves).toHaveLength(8);
   expect(PHASE5.pattern).toBe('OPPBPPBF');
-  expect(new Set(PHASE5.arsenal)).toEqual(new Set(['pulse', 'cryo', 'nova', 'flak', 'polymer', 'rail', 'disc', 'extractor']));
   expect(new Set(PHASE5.arsenal), 'exactly what the unlock schedule gives phase 5').toEqual(new Set(arsenalFor(5)));
   expect(PHASE4.arsenal.every((k) => PHASE5.arsenal.includes(k)), 'cumulative: phase 4 towers are all still there').toBe(true);
-  expect(PHASE5.arsenal.length - PHASE4.arsenal.length, 'at most 3 new towers').toBeLessThanOrEqual(3);
+  // Plan 2026-12-08-arsenal-aberto: from phase 4 on the whole catalog.
+  expect(PHASE5.arsenal.length, 'the whole catalog').toBe(20);
   expect(PHASE5.strike).toBe(true);
   expect([PHASE5.economy.cadet.credits, PHASE5.economy.commander.credits, PHASE5.economy.ace.credits]).toEqual([380, 320, 300]);
   expect(new Set(PHASE5.waves.flat().map((g) => g.kind)), 'no new kind: the Flyer is phase 7, the bosses are not built').toEqual(new Set(['skitter', 'strider', 'mite', 'bulwark']));
@@ -92,7 +93,7 @@ test('the pressure shape follows the sawtooth: .5 opener, pressure 1.0-1.1, .6 b
   for (const i of [3, 6]) expect(shape[i], `wave ${i + 1} is a breather`).toBeLessThan(0.65);
   for (const i of [1, 2, 4, 5, 7]) expect(shape[i], `wave ${i + 1} is a pressure wave`).toBeGreaterThanOrEqual(0.95);
   // The role-aware players win every difficulty at the law (K1.7 ledger); the stage hardens Commander and Ace, Cadet keeps the waves as they are.
-  expect(PHASE5.hp).toEqual({ commander: 1.5, ace: 1.86 });
+  expect(PHASE5.hp).toEqual({ commander: 1.5, ace: 2.0 });
   PHASE5.waves.forEach((_, i) => expect(pressureIndex(PHASE5, 'commander', i + 1), `wave ${i + 1}`).toBeCloseTo(1.5 * shape[i], 10));
 });
 
@@ -132,10 +133,12 @@ test('the run starts: the sim takes the stage, builds its eight towers and refus
   expect(sim.totalWaves).toBe(8);
   expect(sim.credits).toBe(320);
   for (const kind of ['rail', 'disc', 'extractor', 'flak', 'polymer', 'nova'] as const) expect(sim.canUse(kind), kind).toBe(true);
-  expect(sim.canUse('optical' as never), 'the Optical turret comes with phase 6').toBe(false);
+  expect(sim.canUse('optical') && sim.canUse('gunship'), 'from phase 4 on, every tower').toBe(true);
 });
 
 test('the kit expert uses the new towers on this trail; the patient economy player earns more and wins, the rusher who buys Extractors first is punished', () => {
+  // Measured on phase 5 as it was before the open arsenal (tests/helpers/legacy-arsenal.ts): this is about the towers and the Extractor.
+  const PHASE5 = legacyStage<LaneStage>(5);
   const kit = play('commander', 'kit', 1, PHASE5);
   expect(kit.won).toBe(true);
   for (const kind of ['disc', 'rail', 'flak', 'polymer']) expect(kit.built?.[kind] ?? 0, `${kind} is built`).toBeGreaterThanOrEqual(1);
