@@ -1,4 +1,4 @@
-import { AIMED, DIFFICULTY, ENEMIES, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerLevel } from '../sim/config.ts';
+import { AIMED, DIFFICULTY, ENEMIES, TOWERS, TOWER_ORDER, type Difficulty, type Division, type EnemyKind, type Role, type TargetMode, type TowerKind, type TowerLevel } from '../sim/config.ts';
 import { DIVISION_NAME, DIVISION_SHORT, ROW, dockOf, shown } from './arsenal.ts';
 import type { CombatSim, Side, Tower } from '../sim/combat.ts';
 import { SOLDIER, WALL } from '../sim/siege/config.ts';
@@ -72,6 +72,23 @@ const SOLDIER_COLOR = '#a9bd6a';
 const PIECE_NAME: Record<Structure['kind'], string> = { wall: 'Wall', gate: 'Gate', post: 'Watch post', tower: 'Tower' };
 const siegeOf = (sim: CombatSim): SiegeSim | null => (sim.mode === 'siege' ? sim as SiegeSim : null);
 const LEDE = { lane: 'The nests are open. Hold the outpost through fifteen waves.', siege: 'The swarm comes from every side. Hold the walls through ten waves.' };
+
+const ROLE_LABEL: Record<Role, string> = {
+  core: 'Main gun', aoe: 'Area damage', antiArmor: 'Anti-armor', control: 'Slows', support: 'Support', economy: 'Economy', detect: 'Sees hidden', global: 'Strikes anywhere',
+};
+
+/** The popup of a dock card: what the tower (or the wall, or a soldier) does, its price and its first-level numbers. */
+function cardTip(kind: string): string {
+  const row = (label: string, value: string | number) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  if (kind === 'wall') return `<header><b>Wall</b><small>Siege</small></header><p>Blocks a tile: the swarm walks around it, or chews through it.</p><dl>${row('Cost', WALL.cost)}${row('Health', WALL.hp)}</dl>`;
+  if (kind === 'soldier') return `<header><b>Soldier</b><small>Siege</small></header><p>A rifleman who fights the bugs that reach the base, and gets back up after a while when he falls.</p><dl>${row('Cost', SOLDIER.cost)}${row('Health', SOLDIER.hp)}${row('Damage', SOLDIER.damage)}</dl>`;
+  const spec = TOWERS[kind as TowerKind];
+  if (!spec) return '';
+  const l = spec.levels[0];
+  const stats = [row('Cost', l.cost), l.damage ? row('Damage', l.damage) : '', l.range ? row('Range', `${l.range} tiles`) : '', l.rate ? row('Rate', `${l.rate}/s`) : '', l.income ? row('Pays', `+${l.income} a wave`) : ''].join('');
+  const tags = spec.roles.map((r) => `<span>${ROLE_LABEL[r]}</span>`).join('');
+  return `<header><b>${spec.name}</b><small>${DIVISION_NAME[spec.div]}</small></header><p>${spec.role}</p><dl>${stats}</dl><footer>${tags}</footer>`;
+}
 
 const SHELL = `
 <header id="topbar" class="hud">
@@ -252,6 +269,7 @@ ${(['victory', 'defeat'] as const).map((s) => `
     <button data-act="menu">Main menu</button>
   </div>
 </section>`).join('')}
+<div id="towerTip" class="tower-tip" role="tooltip" hidden></div>
 `;
 
 export class Ui {
@@ -275,6 +293,43 @@ export class Ui {
     root.querySelectorAll<HTMLElement>('[data-el]').forEach((el) => this.els.set(el.dataset.el!, el));
     root.addEventListener('click', this.onClick);
     root.addEventListener('input', this.onInput);
+    root.addEventListener('pointerover', this.onTipPointer);
+    root.addEventListener('pointerout', this.onTipLeave);
+    root.addEventListener('focusin', this.onTipFocus);
+    root.addEventListener('focusout', this.onTipBlur);
+  }
+
+  // ---- The card popup (user request 2026-12-08): what a tower does, shown on mouse hover or keyboard focus, never on touch.
+  private readonly onTipPointer = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    const card = (event.target as HTMLElement).closest<HTMLElement>('#dock .card[data-kind]');
+    if (card) this.showTip(card); else this.hideTip();
+  };
+  /** Leaving a card for anything that is not a card (the canvas lies outside the UI root, so pointerover never fires there). */
+  private readonly onTipLeave = (event: PointerEvent) => {
+    const to = event.relatedTarget as HTMLElement | null;
+    if (!to?.closest?.('#dock .card[data-kind]')) this.hideTip();
+  };
+  private readonly onTipFocus = (event: FocusEvent) => {
+    const card = (event.target as HTMLElement).closest<HTMLElement>('#dock .card[data-kind]');
+    if (card) this.showTip(card);
+  };
+  private readonly onTipBlur = () => this.hideTip();
+
+  private showTip(card: HTMLElement): void {
+    const tip = this.root.querySelector<HTMLElement>('#towerTip');
+    const html = cardTip(card.dataset.kind!);
+    if (!tip || !html) return;
+    if (tip.dataset.kind !== card.dataset.kind) { tip.innerHTML = html; tip.dataset.kind = card.dataset.kind; }
+    tip.hidden = false;
+    const r = card.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = `${Math.round(Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8))}px`;
+    tip.style.top = `${Math.round(Math.max(8, r.top - h - 10))}px`;
+  }
+
+  private hideTip(): void {
+    const tip = this.root.querySelector<HTMLElement>('#towerTip');
+    if (tip && !tip.hidden) { tip.hidden = true; delete tip.dataset.kind; }
   }
 
   private readonly onClick = (event: Event) => {
@@ -804,6 +859,10 @@ export class Ui {
   dispose(): void {
     this.root.removeEventListener('click', this.onClick);
     this.root.removeEventListener('input', this.onInput);
+    this.root.removeEventListener('pointerover', this.onTipPointer);
+    this.root.removeEventListener('pointerout', this.onTipLeave);
+    this.root.removeEventListener('focusin', this.onTipFocus);
+    this.root.removeEventListener('focusout', this.onTipBlur);
     window.clearTimeout(this.bannerTimer);
     this.root.innerHTML = '';
   }

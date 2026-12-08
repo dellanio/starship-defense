@@ -610,3 +610,17 @@ body.ordering #topbar [data-act="pause"] { position: relative; z-index: 31; }
   #active-orders { top: calc(52px + var(--safe-t)); }
   #active-orders .chip { width: 26px; height: 26px; }
 }
+
+/* The dock card popup: what a tower does (user request 2026-12-08). */
+.tower-tip { position: fixed; z-index: 40; width: 250px; padding: 9px 11px 10px; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel); color: var(--ink); font-size: 12px; line-height: 1.35; pointer-events: none; }
+.tower-tip[hidden] { display: none; }
+.tower-tip header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-bottom: 4px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
+.tower-tip header b { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
+.tower-tip header small { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
+.tower-tip p { margin: 0 0 6px; }
+.tower-tip dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 0; }
+.tower-tip dl div { display: flex; justify-content: space-between; gap: 6px; }
+.tower-tip dt { color: var(--muted); }
+.tower-tip dd { margin: 0; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+.tower-tip footer { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.tower-tip footer span { padding: 1px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--good); box-shadow: inset 0 0 0 1px var(--line); }
