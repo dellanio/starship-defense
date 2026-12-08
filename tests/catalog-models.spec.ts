@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import * as THREE from 'three';
-import { parseSkins, type TowerSkin } from '../src/render/towerModels.ts';
+import { parseSkins, STAND_IN_TOWER, type TowerSkin } from '../src/render/towerModels.ts';
+import { CATALOG_ORDER, TOWER_ART, TOWER_SCALE } from '../src/sim/config.ts';
 
 /**
  * Plan Task A10: the catalog turrets cut by tools/blender/catalog_towers.py, one folder per division in src/assets/towers/<division>/ with
@@ -120,6 +121,19 @@ test('the Ore extractor (K1.4) has been processed into the support division, wit
   expect(Object.keys(index.towers)).toContain('extractor');
   expect(index.towers.extractor.slug).toBe('17-extractor');
   expect(index.towers.extractor.parts.barrel, 'it never fires, so nothing recoils').toBeNull();
+});
+
+test('C3: every catalog tower but the two pads of aircraft wears its own model, and its muzzle is the measured one times TOWER_SCALE', () => {
+  const own = new Map<string, Row>();
+  for (const f of folders) for (const [kind, row] of Object.entries((JSON.parse(readFileSync(join(ROOT, f, 'index.json'), 'utf8')) as Index).towers)) own.set(kind, row);
+  const missing = CATALOG_ORDER.filter((k) => !own.has(k) && !['pulse', 'cryo', 'arc', 'nova', 'rail'].includes(k));
+  expect(missing.sort(), 'only the Drone strip and the Gunship heliport keep a stand-in').toEqual(['drone', 'gunship']);
+  expect(Object.keys(STAND_IN_TOWER).sort(), 'a stand-in row only for a tower with no model').toEqual(['drone', 'gunship']);
+  for (const [kind, row] of own) {
+    const art = TOWER_ART[kind as keyof typeof TOWER_ART];
+    expect(art.muzzleHeight, `${kind} muzzle height`).toBeCloseTo(row.muzzleHeight * TOWER_SCALE, 2);
+    expect(art.muzzleReach, `${kind} muzzle reach`).toBeCloseTo(row.muzzleReach * TOWER_SCALE, 2);
+  }
 });
 
 test('meta: the checks fail on a tower that floats, is too big, or reads the wrong cell', async () => {

@@ -9,7 +9,7 @@ import { LANE_BOARD, LANE_CAMPAIGN_BOARD, SIEGE_BOARD } from './board.ts';
 import { SoldierView } from './soldiers.ts';
 import { Structures } from './structures.ts';
 import { createSeededRandom } from '../utils/random.ts';
-import { allMaps, type Art } from './towerModels.ts';
+import type { Art } from './towerModels.ts';
 import { TacticalCamera, type Insets } from './camera.ts';
 import { Environment } from './environment.ts';
 import { FREE_LANE_MAP, type LaneMap } from '../sim/laneMap.ts';
@@ -111,7 +111,7 @@ export class View {
     // Low tier: enemies rely on contact blobs and the shadow map only re-renders when the board changes.
     this.units = new Units(this.materials, art.bugs, art.towers, quality === 'high');
     // Upload the shared textures while the loading screen is still up, not on first sight.
-    for (const maps of [...allMaps(art.towers), art.bugs.mite.maps!]) for (const map of Object.values(maps)) this.renderer.initTexture(map);
+    for (const map of [...this.units.uploads, ...Object.values(art.bugs.mite.maps!)]) this.renderer.initTexture(map);
     if (quality === 'low') this.renderer.shadowMap.autoUpdate = false;
     this.vfx = new Vfx(createSeededRandom(99), {
       shake: (a) => { if (!this.reducedMotion) { this.shakes += 1; this.rig.addShake(a); } },

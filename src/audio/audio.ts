@@ -301,6 +301,11 @@ export class AudioEngine {
             this.noise({ duration: 0.2, gain: 0.15, from: 700, to: 160, type: 'lowpass' });
           }
           this.tone({ type: 'sine', from: 900 * jitter, to: 1500, duration: 0.45, gain: 0.025, attack: 0.05, delay: 0.1 });
+        } else if (event.tower.kind === 'engineer' && this.gate('engineer', 0.11)) {
+          // The engineer's mini turrets: a short, light rattle, higher and thinner than the Sentinel's.
+          if (this.sample('mg', { gain: 0.32, rate: 1.3 * jitter, length: 0.12 })) return;
+          this.noise({ duration: 0.05, gain: 0.14, from: 5200, to: 2400, type: 'bandpass', attack: 0.001 });
+          this.noise({ duration: 0.05, gain: 0.1, from: 4800, to: 2200, type: 'bandpass', attack: 0.001, delay: 0.06 });
         } else if (event.tower.kind === 'rail' && this.gate('rail', 0.1)) {
           // Anti-armour gun: crack, boom and a rolling tail.
           if (this.sample('tank', { gain: 0.8, rate: 0.95 * jitter })) return;

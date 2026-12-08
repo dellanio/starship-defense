@@ -153,11 +153,16 @@ export function createMaterials(rng: () => number): Materials {
 }
 
 /** Textured painted steel for the turrets. */
-export function createGearMaterial(maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }): THREE.MeshStandardMaterial {
+/**
+ * `colourOnly` leaves the normal and ORM atlases out (the low tier's catalog divisions: four 3072x2048 sets would otherwise take about 160 MB of a
+ * phone's GPU and eight more textures than the siege budget allows); the flat roughness and metalness stand in for the ORM map.
+ */
+export function createGearMaterial(maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture }, colourOnly = false): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     // Lifted above 1 so olive paint stays readable on the dark pads.
-    color: new THREE.Color(1.7, 1.66, 1.5), map: maps.color, normalMap: maps.normal,
-    roughnessMap: maps.orm, metalnessMap: maps.orm, roughness: 0.9, metalness: 0.28,
+    color: new THREE.Color(1.7, 1.66, 1.5), map: maps.color, normalMap: colourOnly ? null : maps.normal,
+    roughnessMap: colourOnly ? null : maps.orm, metalnessMap: colourOnly ? null : maps.orm,
+    roughness: colourOnly ? 0.75 : 0.9, metalness: colourOnly ? 0.25 : 0.28,
   });
 }
 

@@ -16,6 +16,24 @@ Audio assets sourced from [Freesound](https://freesound.org/) (11 sounds).
 | `482122_clean-machine-gun-burst_preview-hq.ogg` | Clean Machine Gun Burst (#482122) | qubodup | http://creativecommons.org/publicdomain/zero/1.0/ | [Freesound](https://freesound.org/people/qubodup/sounds/482122/) |
 | `855655_an-automatic-rifle-being-shot-once-metal_preview-hq.ogg` | An automatic rifle being shot once // metallic and punchy sounding (#855655) | serøutōnin--deprivəd | http://creativecommons.org/publicdomain/zero/1.0/ | [Freesound](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855655/) |
 
+## Files in the game
+
+Each file in `public/sfx/` is one of the recordings above, renamed (matched by duration; all CC0). The two left out above (#160355, #855655) are not shipped.
+
+| Game file | Recording |
+| --- | --- |
+| `abrams.ogg` | m1a1_abrams_canon_shot_3.flac (#67522), qubodup |
+| `biggun.ogg` | BigGun.wav (#342184), Willary1 |
+| `blast.ogg` | Explosion (#398283), FlashTrauma |
+| `boom.ogg` | Explosion (#182429), qubodup |
+| `hmg.ogg` | Heavy Machine Gun (#165394), ShawnyBoy |
+| `howitzer.ogg` | Howitzer Artillery Gun Shot Sound Effect 01 (#161343), qubodup |
+| `m1919.ogg` | M1919.wav (#387692), morganpurkis |
+| `mg.ogg` | Clean Machine Gun Burst (#482122), qubodup |
+| `tank.ogg` | Tank Firing (#168707), qubodup |
+
+Every other sound in the game (the catalog towers, the bugs, the interface and the music) is synthesized at run time with Web Audio; no other file is used.
+
 ## Attribution lines
 
 - "m1a1_abrams_canon_shot_3.flac" by qubodup, licensed under http://creativecommons.org/publicdomain/zero/1.0/, via Freesound (https://freesound.org/people/qubodup/sounds/67522/).

@@ -1,11 +1,12 @@
-import { WAVES, type Difficulty, type EnemyKind, type TowerKind } from '../sim/config.ts';
+import { CATALOG_ORDER, WAVES, type Difficulty, type EnemyKind, type TowerKind } from '../sim/config.ts';
 import type { CombatSim } from '../sim/combat.ts';
 import { SOLDIER } from '../sim/siege/config.ts';
 import { START } from '../sim/siege/map.ts';
 import { SiegeSim } from '../sim/siege/siege.ts';
 import { Sim } from '../sim/sim.ts';
+import { FREE_SIEGE_CATALOG } from '../sim/catalog.ts';
 
-export const TEST_STATES = ['menu', 'start', 'building', 'active-play', 'tower-selected', 'boss', 'stress', 'paused', 'victory', 'defeat', 'siege-start', 'siege-battle', 'siege-swarm', 'siege-soldiers'] as const;
+export const TEST_STATES = ['menu', 'start', 'building', 'active-play', 'tower-selected', 'boss', 'stress', 'paused', 'victory', 'defeat', 'siege-start', 'siege-battle', 'siege-swarm', 'siege-soldiers', 'catalog-swarm'] as const;
 export type TestState = (typeof TEST_STATES)[number];
 
 const LOADOUT: [TowerKind, number, number, number][] = [
@@ -104,7 +105,32 @@ export function crowd(sim: SiegeSim): SiegeSim {
  * Builds a reproducible mid-run board through the public simulation API.
  * Used by the menu backdrop and by the screenshot test hooks.
  */
+/**
+ * The heaviest catalog moment (plan C3): the Catalog siege with sixteen towers of sixteen kinds at level 2 (every division atlas, the aircraft, the mines
+ * and the engineer's minis on the field) and the two-hundred-bug crowd.
+ */
+export function catalogSwarm(difficulty: Difficulty, seed: number): SiegeSim {
+  const sim = new SiegeSim(difficulty, seed, FREE_SIEGE_CATALOG);
+  sim.credits = 1_000_000;
+  const open: [number, number][] = [];
+  for (let c = 0; c < 40; c++) for (let r = 0; r < 40; r++) if (sim.canBuild(c, r)) open.push([c, r]);
+  const cx = open.reduce((a, [c]) => a + c, 0) / open.length, cy = open.reduce((a, [, r]) => a + r, 0) / open.length;
+  open.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
+  const kinds = CATALOG_ORDER.filter((k) => k !== 'extractor' && k !== 'radar' && k !== 'overclock' && k !== 'polymer');
+  const used: [number, number][] = [];
+  for (const kind of kinds) {
+    const spot = open.find((t) => used.every((u) => Math.max(Math.abs(u[0] - t[0]), Math.abs(u[1] - t[1])) >= 2) && sim.canBuild(t[0], t[1]));
+    if (!spot) break;
+    used.push(spot);
+    const tower = sim.place(kind, spot[0], spot[1]);
+    if (tower) sim.upgrade(tower.id);
+  }
+  sim.credits = 385;
+  return crowd(sim);
+}
+
 export function buildScenario(state: Exclude<TestState, 'menu'>, difficulty: Difficulty, seed: number): CombatSim {
+  if (state === 'catalog-swarm') return catalogSwarm(difficulty, seed);
   if (state === 'siege-soldiers') return squadShowcase(difficulty, seed);
   if (state === 'siege-start' || state === 'siege-battle' || state === 'siege-swarm') return buildSiege(state, difficulty, seed);
   const sim = new Sim(difficulty, seed);

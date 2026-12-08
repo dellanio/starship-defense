@@ -92,6 +92,8 @@ export class Units {
   readonly group = new THREE.Group();
   private towers = new Map<string, TowerSet>();
   private skins = new Map<TowerKind, SkinSet>();
+  /** The turret textures the materials really sample, uploaded while the loading screen is up (view.ts). */
+  readonly uploads: THREE.Texture[] = [];
   /** One material per texture set: the shared one of the legacy turrets and one per catalog division. */
   private readonly gears: THREE.MeshStandardMaterial[] = [];
   private readonly gearMaps: THREE.Texture[] = [];
@@ -134,10 +136,13 @@ export class Units {
     }
     const gearOf = new Map<TowerMaps, THREE.MeshStandardMaterial>();
     for (const maps of allMaps(turrets)) {
-      const gear = createGearMaterial(maps);
+      // The low tier keeps the five legacy turrets whole and dresses the catalog divisions in their colour atlas only (kit.ts createGearMaterial).
+      const colourOnly = !dynamicShadows && maps !== turrets.maps;
+      const gear = createGearMaterial(maps, colourOnly);
       gearOf.set(maps, gear);
       this.gears.push(gear);
       this.gearMaps.push(...Object.values(maps));
+      this.uploads.push(...(colourOnly ? [maps.color] : Object.values(maps)));
     }
     for (const [kind, skin] of Object.entries(turrets.skins) as [TowerKind, TowerSkin][]) {
       const gear = gearOf.get(skin.maps ?? turrets.maps)!;

@@ -134,32 +134,32 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   arc: { muzzleHeight: 0.52, muzzleReach: 0.85 },
   nova: { muzzleHeight: 0.71, muzzleReach: 0.8 },
   rail: { muzzleHeight: 0.71, muzzleReach: 0.79 },
-  // Stand-in: until the Kit 2 model pass the Mortar wears the Howitzer's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Howitzer's numbers.
-  mortar: { muzzleHeight: 0.71, muzzleReach: 0.8 },
-  // Stand-in: until the Kit 2 model pass the Vulcan wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
-  vulcan: { muzzleHeight: 0.58, muzzleReach: 0.79 },
+  // heavy/index.json: 0.683 and 0.263 times TOWER_SCALE (the shell leaves the end of the tube).
+  mortar: { muzzleHeight: 0.82, muzzleReach: 0.316 },
+  // heavy/index.json: 0.738 and 0.725 times TOWER_SCALE (the rounds leave the end of the barrel cluster).
+  vulcan: { muzzleHeight: 0.886, muzzleReach: 0.87 },
   // Stand-in: until the Kit 2 model pass the Drone's airstrip wears the Extractor's skin (render/towerModels.ts STAND_IN_TOWER); the strip never fires, the plane does.
   drone: { muzzleHeight: 0.722, muzzleReach: 0.234 },
   // Stand-in: until the model pass (Part C3) the heliport wears the Extractor's skin, as the Drone's strip does; the gunship fires, not the pad.
   gunship: { muzzleHeight: 0.722, muzzleReach: 0.234 },
-  // Stand-in: until the Kit 2 model pass the Incinerator wears the Cryo's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Cryo's numbers.
-  incin: { muzzleHeight: 0.69, muzzleReach: 0.89 },
-  // Stand-in: until the model pass (Part C3) the Plasma wears the Sniper's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sniper's numbers.
-  plasma: { muzzleHeight: 0.71, muzzleReach: 0.79 },
-  // Stand-in: until the Kit 2 model pass the Optical wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
-  optical: { muzzleHeight: 0.58, muzzleReach: 0.79 },
-  // Stand-in: until the Kit 2 model pass the Tesla wears Ricochet's skin (render/towerModels.ts STAND_IN_TOWER), so these are Ricochet's numbers.
-  tesla: { muzzleHeight: 0.52, muzzleReach: 0.85 },
+  // special/index.json: 0.648 and 0.687 times TOWER_SCALE (the jet leaves the nozzle).
+  incin: { muzzleHeight: 0.778, muzzleReach: 0.824 },
+  // special/index.json: 0.544 and 0.56 times TOWER_SCALE (no barrel: the slugs leave the widest slice of its head).
+  plasma: { muzzleHeight: 0.653, muzzleReach: 0.672 },
+  // special/index.json: 0.503 and 0.585 times TOWER_SCALE (the round leaves the long barrel).
+  optical: { muzzleHeight: 0.604, muzzleReach: 0.702 },
+  // special/index.json: 0.294 and 0.354 times TOWER_SCALE (no barrel: the arcs leave the widest slice of its coil head).
+  tesla: { muzzleHeight: 0.353, muzzleReach: 0.425 },
+  // special/index.json: 0.685 and 0.488 times TOWER_SCALE (it never fires; the widest slice of its head, where the boost sparks leave).
+  overclock: { muzzleHeight: 0.822, muzzleReach: 0.586 },
   // support/index.json: 0.602 and 0.195 times TOWER_SCALE. It never fires; the numbers are the widest slice of its drill column, where the income sparks leave.
-  // Stand-in: until the Kit 2 model pass the Overclock wears the Polymer's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Polymer's numbers.
-  overclock: { muzzleHeight: 0.817, muzzleReach: 0.827 },
   extractor: { muzzleHeight: 0.722, muzzleReach: 0.234 },
-  // Stand-in: until the Kit 2 model pass the Radar wears the Flak's skin (render/towerModels.ts STAND_IN_TOWER), its head turning as a sweep; it never fires.
-  radar: { muzzleHeight: 0.643, muzzleReach: 0.571 },
-  // Stand-in: until the model pass (Part C3) the Mine seeder wears the Disc's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Disc's numbers.
-  mines: { muzzleHeight: 0.548, muzzleReach: 0.634 },
-  // Stand-in: until the model pass (Part C3) the Combat engineer wears the Sentinel's skin, so these are the Sentinel's numbers.
-  engineer: { muzzleHeight: 0.58, muzzleReach: 0.79 },
+  // support/index.json: 0.822 and 0.383 times TOWER_SCALE (it never fires; the widest slice of its dish, which turns as a sweep).
+  radar: { muzzleHeight: 0.986, muzzleReach: 0.46 },
+  // support/index.json: 0.31 and 0.683 times TOWER_SCALE (no barrel: the mines leave the widest slice of its hopper).
+  mines: { muzzleHeight: 0.372, muzzleReach: 0.82 },
+  // support/index.json: 0.506 and 0.381 times TOWER_SCALE (no barrel: the minis leave the widest slice of its head).
+  engineer: { muzzleHeight: 0.607, muzzleReach: 0.457 },
 };
 
 export const TOWERS: Record<TowerKind, TowerSpec> = {

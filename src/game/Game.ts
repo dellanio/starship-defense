@@ -990,7 +990,7 @@ export class Game {
         this.setScreen(screen);
         if (name === 'tower-selected') this.selectedId = this.sim.towers.find((t) => t.kind === 'arc')?.id ?? null;
         if (name === 'building') { this.build = 'rail'; this.pendingTile = { col: 11, row: 5 }; }
-        if (name.startsWith('siege')) this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
+        if (name.startsWith('siege') || name === 'catalog-swarm') this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
         this.view.rig.snap();
         // Let in-flight effects populate before freezing.
         for (let i = 0; i < 20; i++) {

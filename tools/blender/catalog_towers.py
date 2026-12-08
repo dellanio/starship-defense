@@ -63,6 +63,28 @@ CATALOG = {
     # Ore extractor: a wide base slab and a squat body (up to z 0.04 across x +-0.83, y +-0.38), then a drill rig column about 0.4 wide up to z 0.95.
     # It never aims, so the split sits above the body and the head is only the column; no barrel. Measured with tools/blender/catalog_probe.py.
     '17-extractor': dict(kind='extractor', div=4, forward='-Y', split=0.06, barrel=None, pivot=None, width=0.76),
+    # Part C3, the Kit 2 and Kit 3 model pass. Every row measured with tools/blender/catalog_probe.py on the raw download.
+    # Mortar: a wide ground plate up to z -0.51, then the cradle; the tube leans toward -X and climbs to z 0.94 (x -0.6 at the top): x < -0.3 above z 0.35 recoils.
+    '08-mortar': dict(kind='mortar', div=2, forward='-X', split=-0.5, barrel=(-0.3, 0.35), pivot=None, width=0.82),
+    # Vulcan: a pedestal up to z -0.17, then the gun box; the rotary barrels reach x -0.95 between z 0.29 and 0.59.
+    '09-vulcan': dict(kind='vulcan', div=2, forward='-X', split=-0.17, barrel=(-0.3, 0.28), pivot=None, width=0.78),
+    # Incinerator: a pedestal up to z -0.17, then the body with the fuel tank behind; the flame tube reaches x -0.95 between z 0.24 and 0.53.
+    '12-incinerator': dict(kind='incin', div=3, forward='-X', split=-0.17, barrel=(-0.3, 0.22), pivot=None, width=0.78),
+    # Furnace (catalog "Plasma lance"): a ring base and a neck up to z -0.16, then a long body from x -0.95 (the open muzzle) to 0.92 (the fins).
+    # Its glowing coils are painted out (unlit); the body is one piece, so no recoiling barrel.
+    '13-plasma-laser': dict(kind='plasma', div=3, forward='-X', split=-0.16, barrel=None, pivot=None, width=0.8, unlit=True),
+    # Optical: a stepped base up to z -0.42, then shoulders at x +-0.78 carrying a gun each; the guns reach y -0.95 between z 0.0 and 0.16.
+    '14-optical': dict(kind='optical', div=3, forward='-Y', split=-0.42, barrel=(-0.6, 0.0), pivot=None, width=0.76),
+    # Tesla: a round base up to z -0.45, then the coil column to z 1.0; it never aims a barrel.
+    '15-tesla': dict(kind='tesla', div=3, forward='-Y', split=-0.45, barrel=None, pivot=None, width=0.74),
+    # Overclock: a plinth up to z -0.45 and a thin neck, then the generator block with its tanks; no barrel.
+    '16-overclock': dict(kind='overclock', div=3, forward='-Y', split=-0.42, barrel=None, pivot=None, width=0.78),
+    # Minelayer (catalog "Mine seeder"): a base up to z -0.39, then the hopper whose chute reaches x -0.95 near z -0.3; it never recoils.
+    '18-mine-seeder': dict(kind='mines', div=4, forward='-X', split=-0.39, barrel=None, pivot=None, width=0.78),
+    # Radar HQ: the block house up to z 0.12, then the dish (z 0.15..0.5) and the mast; the dish turns.
+    '19-radar': dict(kind='radar', div=4, forward='-Y', split=0.12, barrel=None, pivot=None, width=0.74),
+    # Engineer: the workshop bay up to z 0.33, then the crane arm on its left (x -0.6..-0.2) up to z 0.82; the arm turns, nothing recoils.
+    '20-engineer': dict(kind='engineer', div=4, forward='-Y', split=0.33, barrel=None, pivot=None, width=0.82),
 }
 
 FORWARD = {'-Y': 0.0, '+Y': math.pi, '-X': math.pi / 2, '+X': -math.pi / 2}  # the turn about Z that makes the barrel point along -Y
