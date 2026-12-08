@@ -63,8 +63,8 @@ export const mines: TowerMechanic = {
       t.recoil = 0.6;
     }
   },
-  // Level 1-2 mines are cleared with the wave; level 3 mines stay.
-  clear(sim: CombatSim, t: Tower): void {
-    if (t.level < 2) sim.mines = sim.mines.filter((m) => m.owner !== t.id);
+  // Level 1-2 mines are cleared with the wave; level 3 mines stay. An early call is not a clear: the wave is still on the road.
+  clear(sim: CombatSim, t: Tower, _stats, early): void {
+    if (!early && t.level < 2) sim.mines = sim.mines.filter((m) => m.owner !== t.id);
   },
 };

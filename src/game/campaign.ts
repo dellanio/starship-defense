@@ -81,7 +81,7 @@ export const PHASES: Phase[] = [
     story: [
       'Fungus Grove was a research station: three long sheds along one road, and every shed is full of eggs.',
       'This attack is organised. Something at the far end is giving the orders, and it is not a soldier.',
-      'The Sniper, the Disc launcher and the Extractor came on the next transport. The Extractor pays only to those who can wait for it.',
+      'The Piercer, the Disc and the Extractor came on the next transport. The Extractor pays only to those who can wait for it.',
     ],
     stage: PHASE5,
   },

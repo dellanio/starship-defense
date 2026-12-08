@@ -98,7 +98,7 @@ export class Sim extends CombatSim {
     const merged = this.waveActive;
     const bonus = this.earlyBonus;
     this.credits += merged ? bonus - this.income : bonus;
-    if (merged) this.collectIncome();
+    if (merged) this.collectIncome(true);
     const groups = this.stage.waves[this.wave];
     this.wave += 1;
     this.phase = 'running';

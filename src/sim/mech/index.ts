@@ -37,8 +37,12 @@ export interface TowerMechanic {
    * step in place of the default movement, and the round stays in the air while it returns true. The owner is null when the tower was sold.
    */
   fly?(sim: CombatSim, round: Projectile, owner: Tower | null, dt: number): boolean;
-  /** A wave has just been cleared (called for every tower of the kind, after the clear bonus): the place for income, through `sim.pay`. */
-  clear?(sim: CombatSim, tower: Tower, stats: TowerLevel): void;
+  /**
+   * A wave has just been cleared (called for every tower of the kind, after the clear bonus): the place for income, through `sim.pay`. `early` is
+   * true when the player called the next wave while this one was still being fought: its clear is paid now, but its bugs are still on the road, so
+   * nothing may be swept away.
+   */
+  clear?(sim: CombatSim, tower: Tower, stats: TowerLevel, early?: boolean): void;
 }
 
 export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, disc, polymer, extractor, optical, mortar, tesla, vulcan, incin, drone, radar, overclock, plasma, mines, engineer, gunship };

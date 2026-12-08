@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { MECHANICS } from '../src/sim/mech/index.ts';
 import { CARDS, type CardId, type OfferCard } from '../src/sim/cards.ts';
 import { STRIKE, TOWERS, type TowerKind } from '../src/sim/config.ts';
 import { Sim, type CombatSim } from '../src/sim/sim.ts';
@@ -125,6 +126,21 @@ test('tower cards: damage, range, pierce, splash, dot, chain and slow', () => {
   expect(s.stats(polymer).dot).toBeCloseTo((p1.dot ?? 0) * 1.2, 6);
   expect(s.stats(cryo).slow).toBeCloseTo((TOWERS.cryo.levels[0].slow ?? 0) + 0.1, 6);
   expect(s.stats(cryo).range).toBeCloseTo(TOWERS.cryo.levels[0].range * 1.1, 6);
+});
+
+test('final review: Corrosive Mix reaches the coat the glob of the Polymer leaves on a bug, not only its stats', () => {
+  const s = withCard(siege, 'corrosive-mix');
+  s.credits = 5000;
+  const polymer = s.place('polymer', ...freeTile(s))!;
+  s.upgrade(polymer.id);
+  const bug = s.spawn('bulwark', 50, { x: polymer.x + 1, z: polymer.z });
+  polymer.cooldown = 0; polymer.age = 1;
+  MECHANICS.polymer!.step(s, polymer, s.stats(polymer), 1 / 60);
+  const glob = s.projectiles.find((p) => p.kind === 'polymer')!;
+  expect(glob).toBeDefined();
+  MECHANICS.polymer!.land!(s, glob, polymer);
+  expect(bug.coat, 'the bug is coated').not.toBeNull();
+  expect(bug.coat!.dot).toBeCloseTo((TOWERS.polymer.levels[1].dot ?? 0) * 1.2, 6);
 });
 
 test('Requisition Priority: upgradeCost x0.85, rounded down', () => {

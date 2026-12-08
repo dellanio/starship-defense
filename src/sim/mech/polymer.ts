@@ -32,14 +32,17 @@ export const polymer: TowerMechanic = {
       kind: 'polymer', x: sx, y: art.muzzleHeight, z: sz, sx, sy: art.muzzleHeight, sz, tx: target.x, ty: hover, tz: target.z,
       target: target.id, t: 0, duration: Math.max(0.06, Math.hypot(target.x - sx, target.z - sz) / GLOB_SPEED),
       damage: 0, splash: s.splash ?? 0, owner: t.id, level: t.level, struck: [], bounces: 0,
+      coat: { slow: s.slow ?? 0, dot: s.dot ?? 0, corrode: s.corrode ?? 0, time: s.dotTime ?? 4 },
     });
   },
 
   land(sim, p: Projectile, owner: Tower | null): void {
-    // The numbers of the level it was fired at: the tower may have been sold or upgraded since.
+    // The numbers it was fired with (level and Field Orders): the tower may have been sold or upgraded since. A glob without them (none in play)
+    // falls back to its level's raw numbers.
     const level = TOWERS.polymer.levels[p.level];
-    const coat = { slow: level.slow ?? 0, dot: level.dot ?? 0, corrode: level.corrode ?? 0 };
-    const time = level.dotTime ?? 4;
+    const fired = p.coat ?? { slow: level.slow ?? 0, dot: level.dot ?? 0, corrode: level.corrode ?? 0, time: level.dotTime ?? 4 };
+    const coat = { slow: fired.slow, dot: fired.dot, corrode: fired.corrode };
+    const time = fired.time;
     const id = owner?.id ?? p.owner;
     const target = sim.enemies.find((e) => e.id === p.target && e.alive);
     // Homing keeps the aim point on the bug while it lives; otherwise it is where the bug was.

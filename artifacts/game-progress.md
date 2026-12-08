@@ -202,3 +202,15 @@ Full desktop suite 766 passed, 4 failed: three were Kit 3 name defects, fixed (n
 playtest timed out under load and passes alone (59 s). Production build (index js 1,059 kB / 312 kB gzip) and release smoke test (3) pass.
 Open: Kit 2 and Kit 3 towers still draw stand-in skins (C3 model pass); phases 9-10 use the canyon / salt looks and placeholder story.
 Next: Part C (Catalog free-play arsenal, surveys and journey bot, art / sound / perf audit with the model pass, final review).
+
+## 2026-12-08 - tower program complete (Part C: C1-C4; plan docs/superpowers/plans/2026-12-06-torres-catalogo.md, ledger docs/torres-ledger.md)
+Done: free play has a Classic | Catalog switch (Classic unchanged and the default; Catalog gives all twenty towers on the free maps with its own waves,
+scores and baseline). Surveys and journey: rule 1's bot check, Extractor greed on phases 5 and 7, R2j on phases 5-10. The journey bot wins phases 1-10
+in order and walks the ten phases through the screens, keeping progress across reloads. Mother Nest ends on its own closing. Art: eighteen catalog
+towers wear their own Blender-cut models (four division atlases), and the Drone strip and Gunship heliport keep the Extractor's pad. Sound: every
+tower that fires is heard (the Engineer's minis were silent). CREDITS maps each shipped recording. Perf: siege-perf passes on three projects (the phone
+tier draws the catalog divisions colour-only, 38 of 40 textures). A sixteen-kind catalog swarm is measured (phone 196 calls / 287k triangles, 18-24 ms).
+Release build 18 MB (index js 1,064 kB / 313 kB gzip).
+Final review (fresh Opus reviewer, whole range): no Critical. Two Important (an early call wiped the Minelayer's mines; Corrosive Mix did nothing
+for the Polymer's coat) and a misnamed phase 5 briefing were fixed test-first; seven Minors are deferred in the ledger.
+Open: the deferred minors; pad models for the Drone and Gunship would be a new paid Meshy job; phases 6-10 reuse the salt / aurora / canyon looks.

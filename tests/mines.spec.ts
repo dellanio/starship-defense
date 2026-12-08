@@ -47,6 +47,20 @@ function run(sim: CombatSim, tower: Tower, seconds: number): void {
     sim.enemies = sim.enemies.filter((e) => e.alive);
   }
 }
+test('final review: calling the next lane wave early keeps the minefield under the live wave (it is not a clear)', () => {
+  const { sim, tower } = field();
+  run(sim, tower, 10);
+  const down = own(sim, tower).length;
+  expect(down).toBeGreaterThan(0);
+  // A wave being fought: its queue spent, a bug still walking.
+  (sim as unknown as { waveActive: boolean }).waveActive = true;
+  sim.wave = 1;
+  sim.spawn('mite', 1);
+  expect(sim.canCallWave).toBe(true);
+  expect(sim.callWave()).toBe(true);
+  expect(own(sim, tower).length, 'the mines stay down').toBe(down);
+});
+
 /** A bug standing right on a mine, with as much health as the test says. */
 function onMine(sim: CombatSim, x: number, z: number, kind: EnemyKind, hp = 1e6): Enemy {
   const e = sim.spawn(kind, 1, 3);

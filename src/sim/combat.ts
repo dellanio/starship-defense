@@ -113,6 +113,8 @@ export interface Projectile {
   pierce?: number;
   /** What a round of a tower with more than one kind of round is (the Drone's bombs and missiles). */
   role?: 'bomb' | 'missile';
+  /** The coat a Polymer glob leaves, from the tower's numbers (level, Field Orders, auras) at the moment it was fired. */
+  coat?: { slow: number; dot: number; corrode: number; time: number };
 }
 
 /** Muzzle velocity in tiles per second; the artillery shell has a fixed flight time instead. */
@@ -404,9 +406,9 @@ export abstract class CombatSim {
   }
 
   /** Runs every tower's wave-clear hook; returns the credits they paid. Called by each mode right after its clear bonus. */
-  protected collectIncome(): number {
+  protected collectIncome(early = false): number {
     const before = this.credits;
-    for (const t of this.towers) MECHANICS[t.kind]?.clear?.(this, t, this.stats(t));
+    for (const t of this.towers) MECHANICS[t.kind]?.clear?.(this, t, this.stats(t), early);
     return this.credits - before;
   }
 
