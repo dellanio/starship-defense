@@ -66,7 +66,7 @@ export const PHASE9: LaneStage = {
   // The breather (wave 4) pays at least what wave 3 did; the rest keep the standard clear bonus.
   bonus: [std(1), std(2), std(3), 250, std(5), std(6)],
   // Tuned with the lane kit bots (tests/campaign-balance.spec.ts).
-  hp: { cadet: 0.75, commander: 0.8, ace: 1.15 },
+  hp: { cadet: 0.75, commander: 1.29, ace: 2.04 },
   pattern: 'OPPBPF',
   // Field Orders after waves 2 and 4; Prototype Clearance lends the tower of phase 10.
   cards: { after: [2, 4], prototypes: prototypeCandidates(9) },

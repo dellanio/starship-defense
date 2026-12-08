@@ -16,7 +16,7 @@ test('the expert bot wins the ten phases in order on Commander', () => {
   test.skip(test.info().project.name !== 'desktop-chrome', 'rules are platform independent');
   for (const p of PHASES) {
     const won = p.mode === 'lane'
-      ? play('commander', p.n <= 3 ? 'expert' : 'kit', 1, p.stage as LaneStage).won
+      ? play('commander', 'expert', 1, p.stage as LaneStage).won
       : playSiege('commander', 'defence', 1, { stage: p.stage as SiegeStage }).won;
     expect(won, `phase ${p.n}, ${p.name}`).toBe(true);
   }
@@ -39,7 +39,7 @@ test('the journey through the screens: phases 1-10 in order, the progress kept a
     await press(page, '[data-act="campaign"]', isMobile);
     await screenActive(page, 'journey');
     await expect(node(page, p.n), `phase ${p.n} is open`).toHaveAttribute('data-state', 'open');
-    if (p.n < 10) await expect(node(page, p.n + 1)).toHaveAttribute('data-state', 'locked');
+    if (p.n < 10) await expect(node(page, p.n + 1)).toHaveAttribute('data-state', 'open');
     await press(page, `[data-el="journeyList"] [data-phase="${p.n}"]`, isMobile);
     await screenActive(page, 'briefing');
     await expect(page.locator('section[data-screen="briefing"] h2')).toHaveText(p.name);

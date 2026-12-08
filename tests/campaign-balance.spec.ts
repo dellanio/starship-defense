@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { survey, type ProfileName } from '../scripts/bots.ts';
 import { playSiege, type SiegeSkill } from '../scripts/siege-bot.ts';
 import { PHASES } from '../src/game/campaign.ts';
-import { TOWER_ORDER, type Difficulty } from '../src/sim/config.ts';
+import { CATALOG_ORDER, type Difficulty } from '../src/sim/config.ts';
 import { arsenalFor, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
 
 /**
@@ -16,14 +16,21 @@ test.describe.configure({ timeout: 600_000 });
 const LANE_SEEDS = 20;
 const SIEGE_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
+// Plan 2026-12-08-arsenal-aberto: each target is measured with the better of two players of the same skill, the legacy one (the free-play
+// guns of the stage, cycled) and the role-aware kit (any arsenal). A real player can play either way, so neither the floors nor the ceilings may
+// rest on the weaker of the two.
+const laneRate = (stage: LaneStage, level: Difficulty, who: ProfileName): number => survey(level, who, who === 'idle' ? 1 : LANE_SEEDS, 1, stage).wins;
 const lane = (stage: LaneStage) => (level: Difficulty, who: string): number => {
-  const r = survey(level, who as ProfileName, who === 'idle' ? 1 : LANE_SEEDS, 1, stage).wins;
+  const r = who === 'idle' ? laneRate(stage, level, 'idle') : Math.max(laneRate(stage, level, who as ProfileName), laneRate(stage, level, who === 'expert' ? 'kit' : 'kitCasual'));
   console.log(stage.id, level, who, `${Math.round(r * 100)}%`);
   return r;
 };
+const siegeRate = (stage: SiegeStage, level: Difficulty, plan: 'defence' | 'kit', who: string): number =>
+  SIEGE_SEEDS.map((seed) => playSiege(level, plan, seed, { skill: who as SiegeSkill, stage })).filter((x) => x.won).length / SIEGE_SEEDS.length;
 const siege = (stage: SiegeStage) => (level: Difficulty, who: string): number => {
-  const runs = SIEGE_SEEDS.map((seed) => (who === 'idle' ? playSiege(level, 'idle', seed, { stage }) : playSiege(level, 'defence', seed, { skill: who as SiegeSkill, stage })));
-  const r = runs.filter((x) => x.won).length / runs.length;
+  const r = who === 'idle'
+    ? SIEGE_SEEDS.map((seed) => playSiege(level, 'idle', seed, { stage })).filter((x) => x.won).length / SIEGE_SEEDS.length
+    : Math.max(siegeRate(stage, level, 'defence', who), siegeRate(stage, level, 'kit', who));
   console.log(stage.id, level, who, `${Math.round(r * 100)}%`);
   return r;
 };
@@ -57,7 +64,7 @@ test('the stages respect the spec: sizes, insects and arsenal', () => {
     expect(waves.length, `phase ${n} waves`).toBeLessThanOrEqual(8);
     for (const kind of new Set(waves.flat().map((g) => g.kind))) expect(['skitter', 'strider'], `phase ${n} ${kind}`).toContain(kind);
     expect(stage.arsenal, `phase ${n} arsenal`).toEqual(arsenalFor(n));
-    expect(stage.arsenal.every((k) => TOWER_ORDER.includes(k))).toBe(true);
+    expect(stage.arsenal.every((k) => CATALOG_ORDER.includes(k))).toBe(true);
   }
   expect((phase(2).stage as SiegeStage).soldiers).toBe(false);
   // Phase 3: seven waves, the Hatchling swarm first met, and the Ram alone as the last group of the last wave.
@@ -85,19 +92,14 @@ test.describe('phase 3, Echo Canyon (Lane)', () => {
     }
   });
 });
-// Phase 4 is measured with the `defence` plan, the same pulse / Artillery / Cryo cycle as phase 2 and the free siege: the role-aware `kit` plan
-// builds the Flak and the Polymer too and does clearly worse in a siege (see the K1.6 rulings in docs/torres-ledger.md), so it is not the yardstick here.
 test.describe('phase 4, Mine Seven (Siege)', () => targets('phase 4', siege(phase(4).stage as SiegeStage)));
-// Phase 5 is a Lane with eight towers, so it is measured with the role-aware kit players: expert = `kit`, casual = `kitCasual` (the legacy profiles
-// build only the five free-play guns and know nothing of the Disc, the Flak, the Polymer or the Extractor).
-const laneKit = (stage: LaneStage) => (level: Difficulty, who: string): number => lane(stage)(level, who === 'idle' ? 'idle' : who === 'expert' ? 'kit' : 'kitCasual');
-test.describe('phase 5, Fungus Grove (Lane)', () => targets('phase 5', laneKit(phase(5).stage as LaneStage)));
+test.describe('phase 5, Fungus Grove (Lane)', () => targets('phase 5', lane(phase(5).stage as LaneStage)));
 // Phase 6 is a siege again, measured with the `defence` plan as phase 4 (soldiers hired by the bot once six towers stand).
 test.describe('phase 6, Acid Marsh (Siege)', () => targets('phase 6', siege(phase(6).stage as SiegeStage)));
-test.describe('phase 7, Ice Plateau (Lane)', () => targets('phase 7', laneKit(phase(7).stage as LaneStage)));
+test.describe('phase 7, Ice Plateau (Lane)', () => targets('phase 7', lane(phase(7).stage as LaneStage)));
 // Phase 8 is a siege with sixteen towers, measured with the `defence` plan as phases 4 and 6.
 test.describe('phase 8, Fallen City (Siege)', () => targets('phase 8', siege(phase(8).stage as SiegeStage)));
 // Phase 9 is a Lane with nineteen towers, measured with the kit players as phases 5 and 7.
-test.describe('phase 9, Ash Fields (Lane)', () => targets('phase 9', laneKit(phase(9).stage as LaneStage)));
+test.describe('phase 9, Ash Fields (Lane)', () => targets('phase 9', lane(phase(9).stage as LaneStage)));
 // Phase 10 is the last Siege, all twenty towers, measured with the siege bots as phases 2-8.
 test.describe('phase 10, Mother Nest (Siege)', () => targets('phase 10', siege(phase(10).stage as SiegeStage)));

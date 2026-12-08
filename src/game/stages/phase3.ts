@@ -41,5 +41,5 @@ export const PHASE3: LaneStage = {
   arsenal: arsenalFor(3),
   strike: true,
   // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are.
-  hp: { commander: 1.15, ace: 1.4 },
+  hp: { commander: 1.15, ace: 1.7 },
 };

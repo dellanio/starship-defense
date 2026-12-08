@@ -56,7 +56,7 @@ export const PHASE5: LaneStage = {
   // Breathers pay more than the standard clear bonus (waves 4 and 7); the rest keep it.
   bonus: [35, 40, 45, 110, 55, 60, 216, 70],
   // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are.
-  hp: { commander: 1.5, ace: 1.86 },
+  hp: { commander: 1.5, ace: 2.0 },
   pattern: 'OPPBPPBF',
   // Field Orders after waves 3 and 6 (spec 2026-12-07-cartas 5.1); Prototype Clearance lends a tower of phase 6.
   cards: { after: [3, 6], prototypes: prototypeCandidates(5) },

@@ -37,7 +37,7 @@ export const PHASE4: SiegeStage = {
   arsenal: arsenalFor(4),
   strike: true,
   // Cadet forgives; Ace asks for good play: the same waves with softer or tougher bugs.
-  hp: { cadet: 0.7, commander: 1, ace: 1.4 },
+  hp: { cadet: 0.7, commander: 1, ace: 1.55 },
   economy: {
     cadet: { credits: 560, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 480, lives: SIEGE_DIFFICULTY.commander.lives },

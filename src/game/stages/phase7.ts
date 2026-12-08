@@ -63,7 +63,7 @@ export const PHASE7: LaneStage = {
   bonus: [35, 40, 45, 160, 55, 60, 200, 70],
   // Tuned with the lane bots (tests/campaign-balance.spec.ts): Ace expert and casual win or lose together over a narrow band, so Ace
   // starts on fewer credits than the other two, as in Acid Marsh.
-  hp: { cadet: 0.8, commander: 1, ace: 0.875 },
+  hp: { cadet: 0.8, commander: 1.46, ace: 1.62 },
   pattern: 'OPPBPPBF',
   // Field Orders after waves 3 and 6; Prototype Clearance lends a tower of phase 8.
   cards: { after: [3, 6], prototypes: prototypeCandidates(7) },
