@@ -108,6 +108,18 @@ test('it throws a glob that takes time to land, and does no damage itself', () =
   expect(e.hp, 'a level 1 coat only slows').toBe(e.maxHp);
 });
 
+test('final review: a glob that lands on a bug which went underground in flight leaves it uncoated', () => {
+  const { sim, tower } = field();
+  const e = bug(sim, 'strider', straight(sim, tower));
+  tower.cooldown = 0;
+  sim.step(0.02);
+  const glob = sim.projectiles.find((p) => p.kind === (POLYMER as string))!;
+  expect(glob).toBeDefined();
+  e.underground = true;
+  MECHANICS[POLYMER]!.land!(sim, glob, tower);
+  expect(e.coat, 'a buried bug is not coated').toBeNull();
+});
+
 test('it only fires with a bug in range', () => {
   const { sim, tower } = field();
   tower.cooldown = 0;

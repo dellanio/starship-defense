@@ -29,7 +29,8 @@ function plant(sim: CombatSim, t: Tower, s: TowerLevel): boolean {
     if (score > bestScore) { bestScore = score; best = spot; }
   }
   if (!best) return false;
-  sim.mines.push({ id: t.id * 1000 + (t.planted = (t.planted ?? 0) + 1), x: best.x, z: best.z, owner: t.id, level: t.level, damage: s.damage, splash: s.splash ?? 0, pierce: s.armorPierce ?? 0 });
+  t.planted = (t.planted ?? 0) + 1;
+  sim.mines.push({ id: sim.plantId(), x: best.x, z: best.z, owner: t.id, level: t.level, damage: s.damage, splash: s.splash ?? 0, pierce: s.armorPierce ?? 0 });
   return true;
 }
 

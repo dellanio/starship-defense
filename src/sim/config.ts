@@ -138,10 +138,10 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   mortar: { muzzleHeight: 0.82, muzzleReach: 0.316 },
   // heavy/index.json: 0.738 and 0.725 times TOWER_SCALE (the rounds leave the end of the barrel cluster).
   vulcan: { muzzleHeight: 0.886, muzzleReach: 0.87 },
-  // Stand-in: until the Kit 2 model pass the Drone's airstrip wears the Extractor's skin (render/towerModels.ts STAND_IN_TOWER); the strip never fires, the plane does.
-  drone: { muzzleHeight: 0.722, muzzleReach: 0.234 },
-  // Stand-in: until the model pass (Part C3) the heliport wears the Extractor's skin, as the Drone's strip does; the gunship fires, not the pad.
-  gunship: { muzzleHeight: 0.722, muzzleReach: 0.234 },
+  // heavy/index.json: 0.067 and 0.52 times TOWER_SCALE (the end of the airstrip); the strip never fires, the plane does (sim/mech/drone.ts).
+  drone: { muzzleHeight: 0.08, muzzleReach: 0.624 },
+  // heavy/index.json: 0.079 and 0.594 times TOWER_SCALE (the edge of the heliport); the gunship fires, not the pad (sim/mech/gunship.ts).
+  gunship: { muzzleHeight: 0.095, muzzleReach: 0.713 },
   // special/index.json: 0.648 and 0.687 times TOWER_SCALE (the jet leaves the nozzle).
   incin: { muzzleHeight: 0.778, muzzleReach: 0.824 },
   // special/index.json: 0.544 and 0.56 times TOWER_SCALE (no barrel: the slugs leave the widest slice of its head).

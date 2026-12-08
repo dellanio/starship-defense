@@ -189,3 +189,21 @@ test('in the siege its thermal vision works just the same', () => {
   hidden.camo = true;
   expect(sim.canTarget(hidden, gun!)).toBe(true);
 });
+
+test('final review: thermal vision works out who an aura reaches once per step, not once per hidden bug a tower looks at', () => {
+  const sim = field();
+  const radar = build(sim, RADAR, 4, 3);
+  upgrade(sim, radar, 1);
+  tick(sim, radar);
+  const guns = [5, 6, 7, 3, 2, 8].map((c) => build(sim, 'pulse', c, 3));
+  for (let i = 0; i < 40; i++) { const b = bug(sim, guns[i % guns.length].x + 0.5, guns[0].z + (i % 5) * 0.2); b.camo = true; }
+  const internals = sim as unknown as { auraTargets: (...a: unknown[]) => number[] };
+  const real = internals.auraTargets.bind(sim);
+  let calls = 0;
+  internals.auraTargets = (...a: unknown[]) => { calls++; return real(...a); };
+  sim.step(DT);
+  expect(sim.auras.length).toBeGreaterThan(0);
+  expect(calls, 'one layout per aura per step').toBeLessThanOrEqual(sim.auras.length);
+  // And it still sees: a gun in the aura picks a camouflaged bug.
+  expect(sim.pickTarget(guns[0], sim.stats(guns[0]).range)).not.toBeNull();
+});

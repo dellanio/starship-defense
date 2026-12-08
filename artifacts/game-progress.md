@@ -213,4 +213,11 @@ tier draws the catalog divisions colour-only, 38 of 40 textures). A sixteen-kind
 Release build 18 MB (index js 1,064 kB / 313 kB gzip).
 Final review (fresh Opus reviewer, whole range): no Critical. Two Important (an early call wiped the Minelayer's mines; Corrosive Mix did nothing
 for the Polymer's coat) and a misnamed phase 5 briefing were fixed test-first; seven Minors are deferred in the ledger.
-Open: the deferred minors; pad models for the Drone and Gunship would be a new paid Meshy job; phases 6-10 reuse the salt / aurora / canyon looks.
+Open: phases 6-10 reuse the salt / aurora / canyon looks.
+
+## 2026-12-08 - small fixes and animated aircraft (ledger docs/torres-ledger.md, tasks Air.1-Air.2)
+Done: six of the seven deferred minors fixed test-first (Radar cache, War Bonds on a merged call, no last-wave Extractor income, unique plant ids,
+no coat underground, landscape tabs 44 px with no clipped names). Meshy (60 credits): the Drone airstrip and the Gunship heliport are their own pads,
+so all twenty catalog towers wear their own models. The drone and the gunship fly their Meshy aircraft, and the gunship's two rotors turn against each
+other while it hovers (procedural animation; Meshy rigging is humanoid-only).
+Open: the load flakes that pass alone (no repro).

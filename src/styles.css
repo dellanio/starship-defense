@@ -411,8 +411,9 @@ body.reduced-motion .alert { animation: none; }
   .tab { min-height: 0; padding: 0 1px; gap: 2px; font-size: 9px; letter-spacing: 0.02em; }
   .tab .full, .tab small { display: none; }
   .tab .short { display: inline; }
-  body.tabbed #console { grid-template-rows: minmax(52px, 1.2fr) 30px; }
-  body.siege.tabbed #console { grid-template-rows: minmax(54px, 1.2fr) 30px repeat(4, minmax(0, 1fr)) minmax(36px, 0.8fr); }
+  /* Four division tabs need 44 px each to be touch targets: the tabbed column is wider, and its tab row as tall. */
+  body.tabbed #console { width: 186px; grid-template-rows: minmax(52px, 1.2fr) 44px; }
+  body.siege.tabbed #console { grid-template-rows: minmax(54px, 1.2fr) 44px repeat(4, minmax(0, 1fr)) minmax(36px, 0.8fr); }
   /* With six towers in a division the wall and the soldier share the last row. */
   body.siege.tabbed .card[data-kind='soldier'] { grid-column: auto; }
   .card { width: auto; height: auto; min-height: 0; justify-content: center; padding: 1px 1px 4px; }
@@ -420,10 +421,10 @@ body.reduced-motion .alert { animation: none; }
   .card i { font-size: 18px; }
   /* The rows of this column are only as tall as the screen allows: the picture takes what its card has left, and where that is too little for name,
      picture and price the name gives way (the button still names the tower to a screen reader). */
-  .card:has(img) { container-type: size; }
+  .card { container-type: size; }
   .card i:has(img) { width: 30px; height: clamp(14px, calc(100cqh - 23px), 30px); }
   @container (max-height: 46px) {
-    .card:has(img) > b { display: none; }
+    .card > b { display: none; }
     .card i:has(img) { width: 32px; height: clamp(14px, calc(100cqh - 11px), 32px); }
   }
   .card b { border-bottom: 0; padding-bottom: 0; font-size: 9px; letter-spacing: 0.02em; }

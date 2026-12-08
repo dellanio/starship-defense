@@ -29,3 +29,9 @@ Cada submissão usa `--operation-id tower-<NN>-<slug>`; **nunca reenviar um crea
 | 19 | radar | png | 01a24d31-d418-7540-a379-07d82ecdf63c | enviado (2ª tentativa, op-id -r2) |
 
 Nota: 15–19 foram rejeitados na 1ª tentativa (HTTP 429, limite de 10 tarefas simultâneas; nada cobrado) e reenviados com `-r2`. Total: 20 tarefas, 600 créditos, saldo final 950.
+
+## Pads of the aircraft towers (2026-12-08, text-to-3D preview + refine, 30 credits each, approved by the user)
+| slug | task (refine) | output |
+|---|---|---|
+| 10-drone-pad | 01a254fe-c40a-7610-832e-834a99d7c7ae | art/towers/pads/airstrip/ |
+| 11-gunship-pad | 01a254fe-c3a8-75d9-80dd-5755851e8ad0 | art/towers/pads/heliport/ |

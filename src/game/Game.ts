@@ -960,6 +960,7 @@ export class Game {
       quality: this.view.quality,
       resolutionScale: this.view.resolutionScale,
       frameMs: { median: (sorted[sorted.length >> 1] ?? 0) * 1000, p95: (sorted[Math.floor(sorted.length * 0.95)] ?? 0) * 1000 },
+      aircraft: this.view.aircraftInfo,
       renderer: {
         calls: info.render.calls, triangles: info.render.triangles,
         geometries: info.memory.geometries, textures: info.memory.textures,

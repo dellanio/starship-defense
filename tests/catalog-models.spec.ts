@@ -13,7 +13,7 @@ import { CATALOG_ORDER, TOWER_ART, TOWER_SCALE } from '../src/sim/config.ts';
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'assets are platform independent'));
 
 interface Row {
-  slug: string; cell: [number, number]; triangles: number; parts: { base: number; head: number; barrel: number | null };
+  slug: string; cell: [number, number]; triangles: number; parts: { base: number; head: number | null; barrel: number | null };
   scale: number; footprint: number; height: number; muzzleHeight: number; muzzleReach: number;
 }
 interface Index { division: number; name: string; atlas: { columns: number; rows: number; cell: number }; towers: Record<string, Row> }
@@ -26,7 +26,10 @@ const triangles = (g: THREE.BufferGeometry | null) => (g ? (g.index ? g.index.co
 /** Everything a processed tower must satisfy; returns the violations so the checks themselves can be proven to fail. */
 function violations(kind: string, skin: TowerSkin, row: Row, atlas: Index['atlas']): string[] {
   const out: string[] = [];
-  const parts = [skin.base, skin.head, skin.barrel].filter((g): g is THREE.BufferGeometry => !!g);
+  // An aircraft pad (the Drone's strip, the Gunship's heliport) is all base: the craft flies above it, so index.json has no head.
+  const pad = row.parts.head === null;
+  if (pad && skin.head.attributes.position) out.push(`${kind}: a head in the file, none in index.json`);
+  const parts = [skin.base, pad ? null : skin.head, skin.barrel].filter((g): g is THREE.BufferGeometry => !!g);
   for (const g of parts) for (const name of ['position', 'normal', 'uv']) if (!g.attributes[name]) out.push(`${kind}: a part has no ${name}`);
   const total = parts.reduce((sum, g) => sum + triangles(g), 0);
   if (total > 5200) out.push(`${kind}: ${total} triangles > 5200`);
@@ -38,7 +41,7 @@ function violations(kind: string, skin: TowerSkin, row: Row, atlas: Index['atlas
   const width = Math.max(base.max.x - base.min.x, base.max.z - base.min.z);
   if (width >= 0.95) out.push(`${kind}: footprint ${width.toFixed(2)} does not fit a tile`);
   if (Math.abs(width - row.footprint) > 0.02) out.push(`${kind}: footprint ${width.toFixed(3)} vs index.json ${row.footprint}`);
-  if (box(skin.head).max.y <= base.max.y) out.push(`${kind}: the head is not above the base`);
+  if (!pad && box(skin.head).max.y <= base.max.y) out.push(`${kind}: the head is not above the base`);
 
   if (skin.barrel) {
     const gun = box(skin.barrel);
@@ -47,8 +50,8 @@ function violations(kind: string, skin: TowerSkin, row: Row, atlas: Index['atlas
     if (Math.abs(centre.y - row.muzzleHeight) > 0.05) out.push(`${kind}: barrel centre ${centre.y.toFixed(3)} vs muzzle height ${row.muzzleHeight}`);
     if (Math.abs(gun.max.z - row.muzzleReach) > 0.05) out.push(`${kind}: barrel tip ${gun.max.z.toFixed(3)} vs muzzle reach ${row.muzzleReach}`);
   } else {
-    // A tower that shoots all round: its reach is how far the head sticks out from the axis.
-    const position = skin.head.attributes.position;
+    // A tower that shoots all round: its reach is how far the head (a pad's: the base) sticks out from the axis.
+    const position = (pad ? skin.base : skin.head).attributes.position;
     let radius = 0;
     for (let i = 0; i < position.count; i++) radius = Math.max(radius, Math.hypot(position.getX(i), position.getZ(i)));
     if (Math.abs(radius - row.muzzleReach) > 0.03) out.push(`${kind}: head reach ${radius.toFixed(3)} vs muzzle reach ${row.muzzleReach}`);
@@ -56,12 +59,12 @@ function violations(kind: string, skin: TowerSkin, row: Row, atlas: Index['atlas
 
   // Every texture coordinate lies in the tower's own cell of the atlas (glTF's V runs top down).
   const [column, line] = row.cell;
-  const pad = 0.003;
+  const slack = 0.003;
   for (const g of parts) {
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       const u = uv.getX(i), v = uv.getY(i);
-      if (u < column / atlas.columns - pad || u > (column + 1) / atlas.columns + pad || v < line / atlas.rows - pad || v > (line + 1) / atlas.rows + pad) {
+      if (u < column / atlas.columns - slack || u > (column + 1) / atlas.columns + slack || v < line / atlas.rows - slack || v > (line + 1) / atlas.rows + slack) {
         out.push(`${kind}: texture coordinate (${u.toFixed(3)}, ${v.toFixed(3)}) outside cell ${column},${line}`);
         return out;
       }
@@ -123,12 +126,12 @@ test('the Ore extractor (K1.4) has been processed into the support division, wit
   expect(index.towers.extractor.parts.barrel, 'it never fires, so nothing recoils').toBeNull();
 });
 
-test('C3: every catalog tower but the two pads of aircraft wears its own model, and its muzzle is the measured one times TOWER_SCALE', () => {
+test('C3: every catalog tower wears its own model (the aircraft pads since 2026-12-08), and its muzzle is the measured one times TOWER_SCALE', () => {
   const own = new Map<string, Row>();
   for (const f of folders) for (const [kind, row] of Object.entries((JSON.parse(readFileSync(join(ROOT, f, 'index.json'), 'utf8')) as Index).towers)) own.set(kind, row);
   const missing = CATALOG_ORDER.filter((k) => !own.has(k) && !['pulse', 'cryo', 'arc', 'nova', 'rail'].includes(k));
-  expect(missing.sort(), 'only the Drone strip and the Gunship heliport keep a stand-in').toEqual(['drone', 'gunship']);
-  expect(Object.keys(STAND_IN_TOWER).sort(), 'a stand-in row only for a tower with no model').toEqual(['drone', 'gunship']);
+  expect(missing, 'no catalog tower keeps a stand-in').toEqual([]);
+  expect(Object.keys(STAND_IN_TOWER), 'no stand-in row left').toEqual([]);
   for (const [kind, row] of own) {
     const art = TOWER_ART[kind as keyof typeof TOWER_ART];
     expect(art.muzzleHeight, `${kind} muzzle height`).toBeCloseTo(row.muzzleHeight * TOWER_SCALE, 2);

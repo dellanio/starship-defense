@@ -44,7 +44,8 @@ export class Sim extends CombatSim {
    */
   get earlyBonus(): number {
     if (Number.isFinite(this.nextWaveIn)) return Math.ceil(this.nextWaveIn) * 2;
-    return this.waveActive && this.canCallWave ? this.clearBonus + this.income : 0;
+    // A merged call pays that clear now, War Bonds included (the time-skip bonus of a break never takes them).
+    return this.waveActive && this.canCallWave ? this.clearPay(this.clearBonus) + this.income : 0;
   }
 
   preview(waveIndex: number): WavePreview[] { return this.stage.waves[waveIndex] ?? []; }
@@ -86,6 +87,7 @@ export class Sim extends CombatSim {
     const index = this.towers.findIndex((t) => t.id === id);
     if (index < 0 || this.over) return false;
     const [tower] = this.towers.splice(index, 1);
+    this.towersChanged();
     const value = this.sellValue(tower);
     this.credits += value;
     this.events.push({ type: 'sell', tower, value });
@@ -128,6 +130,7 @@ export class Sim extends CombatSim {
 
   step(dt: number): void {
     if (this.over) return;
+    this.towersChanged();
     if (this.phase === 'ready') {
       for (const t of this.towers) t.age += dt;
       return;
@@ -159,7 +162,8 @@ export class Sim extends CombatSim {
       this.score += bonus * 4;
       const income = this.collectIncome();
       this.events.push({ type: 'waveClear', wave: this.wave, bonus, ...(income > 0 ? { income } : {}) });
-      if (this.wave >= this.stage.waves.length) this.finish(true);
+      // The last wave's income is paid like any other, but the score leaves it out (income is never scored).
+      if (this.wave >= this.stage.waves.length) this.finish(true, income);
       else { this.nextWaveIn = this.breakLength; this.maybeOffer(); }
     }
     if (!this.over && !this.offer && Number.isFinite(this.nextWaveIn)) {

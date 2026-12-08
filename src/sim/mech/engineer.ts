@@ -41,7 +41,8 @@ function deploy(sim: CombatSim, t: Tower, s: TowerLevel): boolean {
     if (cover > bestCover) { bestCover = cover; best = { col, row, ...at }; }
   }
   if (!best) return false;
-  const id = t.id * 1000 + (t.planted = (t.planted ?? 0) + 1);
+  t.planted = (t.planted ?? 0) + 1;
+  const id = sim.plantId();
   sim.minis.push({ id, owner: t.id, col: best.col, row: best.row, x: best.x, z: best.z, life: LIFE, cooldown: 0.3, yaw: t.yaw });
   sim.events.push({ type: 'deploy', tower: t, x: best.x, z: best.z });
   return true;

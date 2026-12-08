@@ -1,0 +1,62 @@
+{
+  "atlas": {
+    "columns": 2,
+    "rows": 1,
+    "cell": 1024
+  },
+  "aircraft": {
+    "drone": {
+      "slug": "10-drone-jet",
+      "cell": [
+        0,
+        0
+      ],
+      "triangles": 4600,
+      "parts": {
+        "body": 4600
+      },
+      "scale": 0.3678,
+      "length": 0.7,
+      "span": 0.618,
+      "rotors": []
+    },
+    "gunship": {
+      "slug": "11-gunship",
+      "cell": [
+        1,
+        0
+      ],
+      "triangles": 4600,
+      "parts": {
+        "body": 4146,
+        "rotorL": 239,
+        "rotorR": 215
+      },
+      "scale": 0.6618,
+      "length": 0.95,
+      "span": 1.261,
+      "rotors": [
+        {
+          "part": "rotorL",
+          "pivot": [
+            0.3723,
+            0.1441,
+            0.0442
+          ],
+          "spin": 1,
+          "radius": 0.328
+        },
+        {
+          "part": "rotorR",
+          "pivot": [
+            -0.3732,
+            0.1432,
+            0.0406
+          ],
+          "spin": -1,
+          "radius": 0.293
+        }
+      ]
+    }
+  }
+}

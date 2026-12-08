@@ -172,6 +172,22 @@ test('War Bonds: clear bonus x1.5, early-call bonus unchanged', () => {
   expect(bonus(a)).toBe(Math.round(bonus(b) * 1.5));
 });
 
+test('final review: War Bonds also lifts the clear a merged early call pays in the lane (the time-skip bonus of a break stays unchanged)', () => {
+  const merged = (card: CardId) => {
+    const s = withCard(lane, card);
+    s.callWave();
+    for (let i = 0; i < 4000 && (s as unknown as { queue: unknown[] }).queue.length > 0; i++) { for (const e of s.enemies) e.dist = 0; s.step(0.05); }
+    expect(s.enemies.some((e) => e.alive), 'the wave is still being fought').toBe(true);
+    return s;
+  };
+  const a = merged('war-bonds'), b = merged('supply-drop');
+  expect(a.earlyBonus).toBe(Math.round((b.earlyBonus - b.income) * 1.5) + a.income);
+  const before = a.credits;
+  const shown = a.earlyBonus;
+  expect(a.callWave()).toBe(true);
+  expect(a.credits - before, 'it pays what the button showed').toBe(shown);
+});
+
 test('Salvage Crews: kills pay 15% more over a wave', () => {
   const a = withCard(lane, 'salvage-crews');
   const b = withCard(lane, 'supply-drop');

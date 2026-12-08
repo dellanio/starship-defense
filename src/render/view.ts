@@ -58,7 +58,7 @@ export class View {
   private readonly rowGhost: THREE.InstancedMesh;
   private readonly units: Units;
   /** The towers' planes in the air (the Drone's), drawn from `Tower.craft`. */
-  private readonly airframes = new Airframes();
+  private readonly airframes: Airframes;
   private readonly mineField = new MineField();
   private readonly miniTurrets = new MiniTurrets();
   private readonly vfx: Vfx;
@@ -120,6 +120,7 @@ export class View {
       hitStop: (s) => { if (!this.reducedMotion) this.hitStop = Math.max(this.hitStop, s); },
     }, quality === 'low');
     this.vfx.setPortal(this.environment.portalPosition);
+    this.airframes = new Airframes(art.aircraft ?? null, quality === 'low');
     this.scene.add(this.airframes.group, this.mineField.group, this.miniTurrets.group);
     this.scene.add(this.environment.group, this.units.group, this.vfx.group);
     this.scene.background = this.environment.bakeBackdrop(this.renderer);
@@ -253,6 +254,7 @@ export class View {
   }
 
   get lookId(): string { return this.look.id; }
+  get aircraftInfo() { return this.airframes.describe(this.rig.camera); }
 
   /** The Ram's phase and what is drawn for it, or null while there is none. */
   get bossInfo(): { phase: string; strip: number; charges: number } | null {

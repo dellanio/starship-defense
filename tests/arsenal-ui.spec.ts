@@ -134,6 +134,32 @@ test.describe('dock', () => {
     expect((await cards(page)).filter((c) => c.kind !== 'soldier').map((c) => c.kind)).toEqual(['cryo']);
   });
 
+  test('final review: on a landscape phone (844x390) the division tabs are 44 px touch targets and no card shows a clipped name', async ({ page }) => {
+    await open(page);
+    const twenty = [...CATALOG_ORDER.map(String)];
+    await page.setViewportSize({ width: 844, height: 390 });
+    for (const mode of ['lane', 'siege'] as const) {
+      await start(page, twenty, mode);
+      await page.waitForTimeout(450);
+      const view = await page.evaluate(() => ({
+        tabs: [...document.querySelectorAll<HTMLElement>('#dock .tabs button')].filter((b) => b.offsetParent !== null)
+          .map((b) => { const r = b.getBoundingClientRect(); return { div: b.dataset.div, w: r.width, h: r.height }; }),
+        names: [...document.querySelectorAll<HTMLElement>('#console .card')].filter((c) => c.offsetParent !== null).map((c) => {
+          const b = c.querySelector('b');
+          if (!b || getComputedStyle(b).display === 'none') return null;
+          const cr = c.getBoundingClientRect(), br = b.getBoundingClientRect();
+          return { kind: c.dataset.kind, top: br.top - cr.top, bottom: cr.bottom - br.bottom, overflow: b.scrollHeight - b.clientHeight };
+        }).filter((x) => x !== null),
+      }));
+      expect(view.tabs.length, mode).toBeGreaterThan(1);
+      for (const t of view.tabs) expect(Math.min(t.w, t.h), `${mode} tab ${t.div} is too small to tap`).toBeGreaterThanOrEqual(43.5);
+      for (const n of view.names) {
+        expect(n!.top, `${mode} ${n!.kind}: name clipped at the top`).toBeGreaterThanOrEqual(0);
+        expect(n!.overflow, `${mode} ${n!.kind}: name cut`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
   test('no horizontal overflow at 390x844 and 844x390 with twenty cards', async ({ page }) => {
     await open(page);
     const twenty = [...CATALOG_ORDER.map(String), ...Array.from({ length: 20 }, (_, i) => `fx${i}`)].slice(0, 20);

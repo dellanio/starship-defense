@@ -37,6 +37,8 @@ interface Window {
     resolutionScale: number;
     frameMs: { median: number; p95: number };
     renderer: { calls: number; triangles: number; geometries: number; textures: number };
+    /** The aircraft in the air: which model they wear and the turn of each rotor (radians, growing or shrinking as it spins). */
+    aircraft: { kind: string; model: 'meshy' | 'procedural'; rotors: number[]; screen: [number, number] }[];
     canvas: { clientWidth: number; clientHeight: number; width: number; height: number; dpr: number };
     orders: { offer: string[] | null; cards: string[]; prototypes: string[] };
   };

@@ -42,6 +42,42 @@
       "height": 0.893,
       "muzzleHeight": 0.738,
       "muzzleReach": 0.725
+    },
+    "drone": {
+      "slug": "10-drone-pad",
+      "cell": [
+        2,
+        0
+      ],
+      "triangles": 4600,
+      "parts": {
+        "base": 4600,
+        "head": null,
+        "barrel": null
+      },
+      "scale": 0.4833,
+      "footprint": 0.92,
+      "height": 0.203,
+      "muzzleHeight": 0.067,
+      "muzzleReach": 0.52
+    },
+    "gunship": {
+      "slug": "11-gunship-pad",
+      "cell": [
+        0,
+        1
+      ],
+      "triangles": 4600,
+      "parts": {
+        "base": 4600,
+        "head": null,
+        "barrel": null
+      },
+      "scale": 0.4417,
+      "footprint": 0.84,
+      "height": 0.24,
+      "muzzleHeight": 0.079,
+      "muzzleReach": 0.594
     }
   }
 }

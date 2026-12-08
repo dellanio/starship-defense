@@ -144,6 +144,27 @@ test('no income while the wave is running, and calling the next wave early still
   expect(sim.credits - before).toBe(promised);
 });
 
+test('final review: the last wave still pays its income, but an Extractor never lifts the final score (lane and siege)', () => {
+  for (const make of [lane, siege]) {
+    const score = (withExtractor: boolean) => {
+      const sim = make();
+      if (withExtractor) {
+        if (sim instanceof Sim) sim.place(EXTRACTOR, ...pads(sim, 1)[0]); else sim.place(EXTRACTOR, ...SIEGE_TILES[0]);
+        sim.credits += TOWERS.extractor.levels[0].cost;
+      }
+      const s = sim as Sim | SiegeSim;
+      while (s.wave < s.stage.waves.length - 1) { s.wave += 1; }
+      s.callWave();
+      const { paid } = clear(s);
+      expect(s.phase, 'the run is won').toBe('won');
+      return { paid, score: s.score };
+    };
+    const a = score(true), b = score(false);
+    expect(a.paid, 'the last clear pays the income').toBeGreaterThan(0);
+    expect(a.score).toBe(b.score);
+  }
+});
+
 test('selling refunds 70% of everything spent, upgrades included', () => {
   for (const mode of ['lane', 'siege'] as const) {
     const sim = mode === 'lane' ? lane() : siege();

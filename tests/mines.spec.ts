@@ -61,6 +61,19 @@ test('final review: calling the next lane wave early keeps the minefield under t
   expect(own(sim, tower).length, 'the mines stay down').toBe(down);
 });
 
+test('final review: mine ids stay unique however many a seeder has planted (they were tower id x 1000 + count)', () => {
+  const { sim, tower } = field();
+  const other = sim.place(MINES, 3, 4) ?? sim.place(MINES, 4, 3)!;
+  other.age = 1;
+  // The first seeder has already planted its thousandth mine: its next ids ran into the second seeder's.
+  tower.planted = (other.id - tower.id) * 1000 - 1;
+  run(sim, tower, 3);
+  for (let i = 0; i < Math.round(3 / DT); i++) { other.cooldown -= DT; MECHANICS[MINES]!.step(sim, other, sim.stats(other), DT); }
+  const ids = sim.mines.map((m) => m.id);
+  expect(ids.length).toBeGreaterThan(2);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
 /** A bug standing right on a mine, with as much health as the test says. */
 function onMine(sim: CombatSim, x: number, z: number, kind: EnemyKind, hp = 1e6): Enemy {
   const e = sim.spawn(kind, 1, 3);

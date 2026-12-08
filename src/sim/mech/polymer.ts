@@ -48,7 +48,7 @@ export const polymer: TowerMechanic = {
     // Homing keeps the aim point on the bug while it lives; otherwise it is where the bug was.
     const x = target ? target.x : p.tx, z = target ? target.z : p.tz;
     sim.events.push({ type: 'hit', x, y: target ? ENEMIES[target.kind].hover : p.ty, z, kind: 'polymer', shield: false });
-    if (target) sim.applyCoat(target, coat, time, id);
+    if (target && !target.underground) sim.applyCoat(target, coat, time, id);
     if (p.splash <= 0) return;
     for (const e of sim.enemies) {
       if (!e.alive || e === target || e.underground) continue;

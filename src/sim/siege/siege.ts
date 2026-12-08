@@ -131,7 +131,7 @@ export class SiegeSim extends CombatSim {
   private removeStructure(s: Structure): void {
     this.structures.splice(this.structures.indexOf(s), 1);
     this.grid[index(s.col, s.row)] = undefined;
-    if (s.tower !== null) this.towers = this.towers.filter((t) => t.id !== s.tower);
+    if (s.tower !== null) { this.towers = this.towers.filter((t) => t.id !== s.tower); this.towersChanged(); }
     this.changed();
   }
 
@@ -575,6 +575,7 @@ export class SiegeSim extends CombatSim {
 
   step(dt: number): void {
     if (this.over) return;
+    this.towersChanged();
     if (this.phase === 'ready') {
       for (const t of this.towers) t.age += dt;
       return;
@@ -628,7 +629,8 @@ export class SiegeSim extends CombatSim {
       this.squad.rest();
       const income = this.collectIncome();
       this.events.push({ type: 'waveClear', wave: this.wave, bonus, ...(income > 0 ? { income } : {}) });
-      if (this.wave >= this.stage.waves.length) this.finish(true);
+      // The last wave's income is paid like any other, but the score leaves it out (income is never scored).
+      if (this.wave >= this.stage.waves.length) this.finish(true, income);
       else { this.nextWaveIn = this.breakLength; this.maybeOffer(); }
     }
     if (!this.over && !this.offer && Number.isFinite(this.nextWaveIn)) {

@@ -85,7 +85,7 @@ export interface Tower {
   auraLevel?: number;
   /** Plasma: the bug it holds, how long it has held it (the ramp) and the seconds left before the stream reaches a new one. */
   lockId?: number;
-  /** Mine seeder: how many mines it has planted, for their ids. Combat engineer: the same for its minis, and the seconds until the next. */
+  /** Minelayer: how many mines it has planted. Engineer: the same for its minis. */
   planted?: number;
   deploy?: number;
   lockTime?: number;
@@ -233,6 +233,10 @@ export abstract class CombatSim {
   minis: Mini[] = [];
   events: SimEvent[] = [];
   protected nextId = 1;
+  /** Ids of the mines and minis planted in this run, a counter of their own so the bugs' and rounds' ids are left as they were. */
+  private plants = 0;
+  /** A fresh id for a mine or a mini turret. */
+  plantId(): number { return ++this.plants; }
   protected rng: () => number;
   /** A stream of its own for tower mechanics, so what they draw never moves the shared one that places bugs. */
   private readonly mechRng: () => number;
@@ -303,7 +307,7 @@ export abstract class CombatSim {
   /** The sum of one numeric field over the cards taken. */
   protected cardSum(of: (card: (typeof CARDS)[CardId]) => number | undefined): number { return cardSum(this.cards, of); }
 
-  /** A wave's clear bonus with War Bonds (never the early-call bonus). */
+  /** A wave's clear bonus with War Bonds (also when a merged early call pays it; never the time skipped in a break). */
   protected clearPay(bonus: number): number {
     const extra = this.cardSum((c) => c.economy?.clearBonus);
     return extra ? Math.round(bonus * (1 + extra)) : bonus;
@@ -433,7 +437,7 @@ export abstract class CombatSim {
       if (aura.owner === tower.id) continue;
       const source = this.towers.find((t) => t.id === aura.owner);
       if (!source || Math.hypot(tower.x - source.x, tower.z - source.z) > aura.radius) continue;
-      if (!this.auraTargets(aura, source).includes(tower.id)) continue;
+      if (!this.reached(aura, source).includes(tower.id)) continue;
       rate += aura.rate;
       if (!aura.damageSkip?.includes(tower.kind)) damage += aura.damage;
       range += aura.range;
@@ -441,6 +445,20 @@ export abstract class CombatSim {
     }
     if (rate === 0 && damage === 0 && range === 0 && pierce === 0) return own;
     return { ...own, rate: own.rate * (1 + rate), damage: own.damage + damage, range: own.range * (1 + range), armorPierce: Math.max(own.armorPierce ?? 0, pierce) };
+  }
+
+  /** Who each aura reaches, worked out once per step (thermal vision asks for every hidden bug a tower looks at). */
+  private readonly reach = new Map<Aura, number[]>();
+
+  /** Forgets who the auras reach: called at the start of each step and whenever a tower is placed, upgraded, sold or destroyed. */
+  protected towersChanged(): void {
+    this.reach.clear();
+  }
+
+  private reached(aura: Aura, source: Tower): number[] {
+    let ids = this.reach.get(aura);
+    if (!ids) { ids = this.auraTargets(aura, source); this.reach.set(aura, ids); }
+    return ids;
   }
 
   /** Ids of the towers an aura reaches: those in its radius that fight (not economy or support), best damage per second first. */
@@ -469,6 +487,7 @@ export abstract class CombatSim {
       amp, spent: cost, kills: 0, age: 0, earned: 0,
     };
     this.towers.push(tower);
+    this.towersChanged();
     this.events.push({ type: 'place', tower, value: cost });
     return tower;
   }
@@ -488,6 +507,7 @@ export abstract class CombatSim {
     this.credits -= cost;
     tower.spent += cost;
     tower.level += 1;
+    this.towersChanged();
     this.events.push({ type: 'upgrade', tower, value: cost });
     return true;
   }
@@ -554,7 +574,7 @@ export abstract class CombatSim {
     for (const aura of this.auras) {
       if (!aura.detect || aura.owner === t.id) continue;
       const source = this.towers.find((s) => s.id === aura.owner);
-      if (source && Math.hypot(t.x - source.x, t.z - source.z) <= aura.radius && this.auraTargets(aura, source).includes(t.id)) return true;
+      if (source && Math.hypot(t.x - source.x, t.z - source.z) <= aura.radius && this.reached(aura, source).includes(t.id)) return true;
     }
     return false;
   }
@@ -621,9 +641,10 @@ export abstract class CombatSim {
     return 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' ? 0.5 : 1);
   }
 
-  protected finish(victory: boolean): void {
+  /** `unscored`: credits in hand that the score leaves out (the last wave's Extractor income: income is never scored). */
+  protected finish(victory: boolean, unscored = 0): void {
     this.phase = victory ? 'won' : 'lost';
-    if (victory) this.score += this.lives * 250 + this.credits;
+    if (victory) this.score += this.lives * 250 + this.credits - unscored;
     this.events.push({ type: 'end', victory });
   }
 

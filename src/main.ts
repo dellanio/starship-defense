@@ -4,6 +4,12 @@ import { loadBase } from './render/baseModel.ts';
 import { loadSoldier } from './render/soldierModel.ts';
 import { loadSwarm } from './render/bugModels.ts';
 import { loadTowers, type DivisionUrls } from './render/towerModels.ts';
+import { loadAircraft } from './render/aircraft.ts';
+import aircraftModel from './assets/aircraft/aircraft.glb?url';
+import aircraftColor from './assets/aircraft/color.webp?url';
+import aircraftNormal from './assets/aircraft/normal.webp?url';
+import aircraftOrm from './assets/aircraft/orm.webp?url';
+import aircraftIndex from './assets/aircraft/index.json';
 import towerColor from './assets/towers/color.webp?url';
 import towerNormal from './assets/towers/normal.webp?url';
 import towerOrm from './assets/towers/orm.webp?url';
@@ -48,7 +54,8 @@ const art = Promise.all([
   loadTowers({ model: towerModel, color: towerColor, normal: towerNormal, orm: towerOrm }, divisions),
   loadBase({ model: baseModel, color: baseColor, normal: baseNormal, orm: baseOrm, glow: baseGlow }),
   loadSoldier({ model: soldierModel, color: soldierColor, normal: soldierNormal, orm: soldierOrm }),
-]).then(([bugs, towers, base, soldier]) => ({ bugs, towers, base, soldier }));
+  loadAircraft({ model: aircraftModel, color: aircraftColor, normal: aircraftNormal, orm: aircraftOrm }, aircraftIndex as never),
+]).then(([bugs, towers, base, soldier, aircraft]) => ({ bugs, towers, base, soldier, aircraft }));
 art.catch(() => {}); // Reported below, once the loading screen is up.
 
 // Let the loading screen paint before the synchronous scene build.

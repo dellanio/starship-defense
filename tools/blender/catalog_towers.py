@@ -84,6 +84,10 @@ CATALOG = {
     # Radar HQ: the block house up to z 0.12, then the dish (z 0.15..0.5) and the mast; the dish turns.
     '19-radar': dict(kind='radar', div=4, forward='-Y', split=0.12, barrel=None, pivot=None, width=0.74),
     # Engineer: the workshop bay up to z 0.33, then the crane arm on its left (x -0.6..-0.2) up to z 0.82; the arm turns, nothing recoils.
+    # The aircraft pads (bought 2026-12-08 for the two flying towers; the aircraft themselves are cut by tools/blender/aircraft.py). Pads never
+    # turn, so they have no head (split None): the drone's launch strip, long along x, and the gunship's square helipad.
+    '10-drone-pad': dict(kind='drone', div=2, forward='-Y', split=None, barrel=None, pivot=None, width=0.92),
+    '11-gunship-pad': dict(kind='gunship', div=2, forward='-Y', split=None, barrel=None, pivot=None, width=0.84),
     '20-engineer': dict(kind='engineer', div=4, forward='-Y', split=0.33, barrel=None, pivot=None, width=0.82),
 }
 
@@ -338,7 +342,7 @@ def build(slug, spec, cell, maps):
     floor = float(coords(source)[:, 2].min())
     bm = bmesh.new()
     bm.from_mesh(source.data)
-    planes = [((0, 0, spec['split']), (0, 0, 1))]
+    planes = [((0, 0, spec['split']), (0, 0, 1))] if spec['split'] is not None else []
     if spec['barrel']:
         planes.append(((0, spec['barrel'][0], 0), (0, 1, 0)))
     for point, normal in planes:
@@ -350,7 +354,7 @@ def build(slug, spec, cell, maps):
         c = face.calc_center_median()
         if spec['barrel'] and c.y < spec['barrel'][0] and c.z > spec['barrel'][1]:
             groups['barrel'].add(face.index)
-        elif c.z > spec['split']:
+        elif spec['split'] is not None and c.z > spec['split']:
             groups['head'].add(face.index)
         else:
             groups['base'].add(face.index)
@@ -381,7 +385,8 @@ def build(slug, spec, cell, maps):
     counts = {o.name.split('__')[1]: triangle_count(o) for o in objects}
 
     # The muzzle: the barrel's centre height and how far it reaches; without a barrel, the widest slice of the head.
-    gun = next((o for o in objects if o.name.endswith('__barrel')), next(o for o in objects if o.name.endswith('__head')))
+    # A pad (no head) measures its whole body.
+    gun = next((o for o in objects if o.name.endswith('__barrel')), next((o for o in objects if o.name.endswith('__head')), objects[0]))
     g = coords(gun)
     if spec['barrel']:
         height, reach = float(g[:, 2].mean()), float(-g[:, 1].min())
@@ -461,4 +466,5 @@ def main():
         f.write('\n')
 
 
-main()
+if __name__ == '__main__':
+    main()

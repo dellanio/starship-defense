@@ -1,3 +1,4 @@
+import type { AircraftArt } from './aircraft.ts';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { TowerKind } from '../sim/config.ts';
@@ -33,7 +34,7 @@ export function allMaps(art: TowerArt): TowerMaps[] {
   return [...sets];
 }
 
-export interface Art { bugs: BugSet; towers: TowerArt; base: BaseArt; soldier: SoldierArt }
+export interface Art { bugs: BugSet; towers: TowerArt; base: BaseArt; soldier: SoldierArt; aircraft?: AircraftArt }
 
 /**
  * The turrets of one GLB, by kind: each is the nodes `<kind>__base`, `<kind>__head` and (for a gun that recoils) `<kind>__barrel`.
@@ -52,8 +53,9 @@ export async function parseSkins(buffer: ArrayBuffer, kinds: readonly string[]):
   }
   const skins: Record<string, TowerSkin> = {};
   for (const kind of kinds) {
-    const base = parts.get(`${kind}__base`), head = parts.get(`${kind}__head`);
-    if (!base || !head) throw new Error(`Bug model set is incomplete: missing turret ${kind}`);
+    // A pad that never turns (the aircraft towers') has no head: an empty one draws nothing.
+    const base = parts.get(`${kind}__base`), head = parts.get(`${kind}__head`) ?? new THREE.BufferGeometry();
+    if (!base) throw new Error(`Bug model set is incomplete: missing turret ${kind}`);
     skins[kind] = { base, head, barrel: parts.get(`${kind}__barrel`) ?? null };
   }
   return skins;
@@ -64,11 +66,10 @@ export async function parseTowers(buffer: ArrayBuffer): Promise<TowerSkins> {
 }
 
 /**
- * Catalog towers with no model of their own wear another tower's skin (docs/torres-ledger.md, Task C3). Only the two aircraft pads are left: their
- * Meshy models are the aircraft without a pad, so the Drone's strip and the Gunship's heliport keep the Extractor's skin and the plane flies above
- * it. The sim does not care what a tower looks like; the painted ring on the pad still carries the tower's own colour.
+ * Catalog towers with no model of their own wear another tower's skin (docs/torres-ledger.md). Since the aircraft pads were cut (2026-12-08) every
+ * catalog tower has its own, so the table is empty; it stays for a tower added before its model. The sim does not care what a tower looks like.
  */
-export const STAND_IN_TOWER: Partial<Record<TowerKind, TowerKind>> = { drone: 'extractor', gunship: 'extractor' };
+export const STAND_IN_TOWER: Partial<Record<TowerKind, TowerKind>> = {};
 
 export interface TowerUrls { model: string; color: string; normal: string; orm: string }
 /** One catalog division's files, and the towers its model carries (the keys of its index.json). */
