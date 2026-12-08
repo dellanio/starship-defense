@@ -134,6 +134,8 @@ function plasmaDps(L: TowerLevel, a: Archetype): number {
 
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
   plasma: (L, a) => plasmaDps(L, a),
+  // The carbine plus the minis alive in the saturated regime (notes B2: `carbine + min(max, life / interval) x mini`). Not a detector.
+  engineer: (L, a) => (L.rate * hit(a, L.damage) + Math.min(L.minis ?? 0, 20 / (L.miniEvery ?? 8)) * (L.miniRate ?? 0) * hit(a, L.miniDamage ?? 0)) * visibility(a, false, false),
   // One blast per planting in the saturated regime (notes B2: sustained `hit(splash) / interval`; the stock planted before the wave is left out, as the
   // advisor's table does): the bug on the mine and the pack round it, the Howitzer's falloff. Mines see hidden and buried bugs.
   mines: (L, a) => L.rate * (hit(a, L.damage, L.armorPierce ?? 0) + extra(a, 2 * (L.splash ?? 0)) * hit(a, 0.775 * L.damage, L.armorPierce ?? 0)) * visibility(a, false, true, true),

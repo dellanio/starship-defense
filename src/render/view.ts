@@ -21,6 +21,7 @@ import { Units } from './units.ts';
 import { Vfx } from './vfx.ts';
 import { Airframes } from './aircraft.ts';
 import { MineField } from './mines.ts';
+import { MiniTurrets } from './minis.ts';
 
 export interface Cursor {
   /** Tile under the pointer or pending touch confirmation. */
@@ -59,6 +60,7 @@ export class View {
   /** The towers' planes in the air (the Drone's), drawn from `Tower.craft`. */
   private readonly airframes = new Airframes();
   private readonly mineField = new MineField();
+  private readonly miniTurrets = new MiniTurrets();
   private readonly vfx: Vfx;
   private readonly post: PostPipeline;
   private readonly sun = new THREE.DirectionalLight(0xffd2a4, 3);
@@ -118,7 +120,7 @@ export class View {
       hitStop: (s) => { if (!this.reducedMotion) this.hitStop = Math.max(this.hitStop, s); },
     }, quality === 'low');
     this.vfx.setPortal(this.environment.portalPosition);
-    this.scene.add(this.airframes.group, this.mineField.group);
+    this.scene.add(this.airframes.group, this.mineField.group, this.miniTurrets.group);
     this.scene.add(this.environment.group, this.units.group, this.vfx.group);
     this.scene.background = this.environment.bakeBackdrop(this.renderer);
     // Distance haze: the desert fades into the same dust that fills the horizon.
@@ -509,6 +511,7 @@ export class View {
     this.units.update(sim, this.time, extraTower, this.rig.camera.position);
     this.airframes.update(sim.towers, dt);
     this.mineField.update(sim.mines, dt);
+    this.miniTurrets.update(sim.minis);
     this.rig.update(dt, this.time);
     if (this.mode === 'siege') {
       // The haze follows the distance the camera has now, so zooming out does not wash the picture out

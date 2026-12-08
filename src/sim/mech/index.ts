@@ -14,6 +14,7 @@ import { radar } from './radar.ts';
 import { overclock } from './overclock.ts';
 import { plasma } from './plasma.ts';
 import { mines } from './mines.ts';
+import { engineer } from './engineer.ts';
 
 /**
  * A catalog tower's own behaviour. When a kind has an entry here, `stepTowers` hands the tower to it and skips the legacy
@@ -39,4 +40,4 @@ export interface TowerMechanic {
   clear?(sim: CombatSim, tower: Tower, stats: TowerLevel): void;
 }
 
-export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, disc, polymer, extractor, optical, mortar, tesla, vulcan, incin, drone, radar, overclock, plasma, mines };
+export const MECHANICS: Partial<Record<TowerKind, TowerMechanic>> = { flak, disc, polymer, extractor, optical, mortar, tesla, vulcan, incin, drone, radar, overclock, plasma, mines, engineer };

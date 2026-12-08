@@ -59,6 +59,10 @@ export class Sim extends CombatSim {
     return this.createTower(kind, col, row, this.map.tileX(col), this.map.tileZ(row), this.map.tileType(col, row) === 'amp');
   }
 
+  tileCentre(col: number, row: number): { x: number; z: number } {
+    return { x: this.map.tileX(col), z: this.map.tileZ(row) };
+  }
+
   /** Points of the road every half tile within reach: the main road whole, each side road up to where it joins. */
   mineSpots(x: number, z: number, range: number): MineSpot[] {
     const out: MineSpot[] = [];

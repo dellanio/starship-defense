@@ -720,6 +720,12 @@ export class Ui {
       stats += pair('Bombs', (l) => `${l.bomb} · ${l.bombEvery} s`);
       if (now.missiles || next?.missiles) stats += pair('Missiles', (l) => (l.missiles ? `${l.missiles} x${l.missileDamage} · ${l.missileEvery} s` : 'none'));
     }
+    if (now.minis) {
+      // The engineer's minis: how many stand now out of the most it keeps, and how often it sets one up.
+      const up = sim.minis.filter((m) => m.owner === tower.id).length;
+      stats += row('Minis', now.minis, next?.minis, (v) => (v === now.minis ? `${up} / ${v}` : String(v)));
+      stats += pair('Mini', (l) => `${l.miniDamage} · ${l.miniEvery} s`);
+    }
     if (now.mines) {
       // The seeder: how many of its mines are down now out of the most it keeps, and from level 3 that they stay between waves.
       const down = sim.mines.filter((m) => m.owner === tower.id).length;

@@ -175,6 +175,7 @@ export class SiegeSim extends CombatSim {
     if (!this.canBuild(col, row) || this.credits < cost) return false;
     this.clearFor(col, row);
     this.credits -= cost;
+    this.freeTile(col, row);
     const s = this.addStructure('wall', col, row, WALL.hp, cost, null, false);
     this.events.push({ type: 'wall', op: 'place', x: s.x, z: s.z });
     return true;
@@ -296,6 +297,10 @@ export class SiegeSim extends CombatSim {
     this.field = flowField(COLS, cost, solid, BASE_TILES.map((t) => index(t.col, t.row)));
     this.fieldStale = false;
     this.fieldAge = 0;
+  }
+
+  tileCentre(col: number, row: number): { x: number; z: number } {
+    return { x: tileX(col), z: tileZ(row) };
   }
 
   /**

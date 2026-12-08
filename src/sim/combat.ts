@@ -85,8 +85,9 @@ export interface Tower {
   auraLevel?: number;
   /** Plasma: the bug it holds, how long it has held it (the ramp) and the seconds left before the stream reaches a new one. */
   lockId?: number;
-  /** Mine seeder: how many mines it has planted, for their ids. */
+  /** Mine seeder: how many mines it has planted, for their ids. Combat engineer: the same for its minis, and the seconds until the next. */
   planted?: number;
+  deploy?: number;
   lockTime?: number;
   retarget?: number;
   /** Useful damage dealt so far (shield taken plus hull, never past the bug's health), for the damage-share survey (rule R2j). Absent until the first. */
@@ -151,6 +152,9 @@ export interface Zone { x: number; z: number; radius: number; time: number; dps:
 /** A mine on the road (the Mine seeder): it goes off under the first ground bug that steps on it. It carries the numbers of the level it was planted at. */
 export interface Mine { id: number; x: number; z: number; owner: number; level: number; damage: number; splash: number; pierce: number }
 
+/** A Combat engineer's mini-turret: it stands on a tile (never blocking it), shoots for `life` more seconds and goes with its engineer. */
+export interface Mini { id: number; owner: number; col: number; row: number; x: number; z: number; life: number; cooldown: number; yaw: number }
+
 /** A place a mine may go: a point of the road (lane) or a tile of the swarm's road (siege), and how much traffic it sees. */
 export interface MineSpot { x: number; z: number; weight: number }
 
@@ -173,6 +177,8 @@ export type SimEvent =
   | { type: 'waveStart'; wave: number; bonus: number; boss: boolean; bossKind?: 'leviathan' | 'ram' }
   | { type: 'waveClear'; wave: number; bonus: number; income?: number }
   | { type: 'income'; tower: Tower; value: number }
+  /** A Combat engineer set up a mini-turret there. */
+  | { type: 'deploy'; tower: Tower; x: number; z: number }
   | { type: 'place'; tower: Tower; value: number }
   | { type: 'upgrade'; tower: Tower; value: number }
   | { type: 'sell'; tower: Tower; value: number }
@@ -221,6 +227,8 @@ export abstract class CombatSim {
   zones: Zone[] = [];
   /** Mines on the road; empty unless a Mine seeder plants them. */
   mines: Mine[] = [];
+  /** Mini-turrets on the field; empty unless a Combat engineer sets them up. */
+  minis: Mini[] = [];
   events: SimEvent[] = [];
   protected nextId = 1;
   protected rng: () => number;
@@ -348,11 +356,19 @@ export abstract class CombatSim {
   abstract sell(id: number): boolean;
   /** Where a Mine seeder at (x, z) may plant within `range`, with the traffic each place sees (the most first is not implied). */
   abstract mineSpots(x: number, z: number, range: number): MineSpot[];
+  /** Centre of a tile in world units. */
+  abstract tileCentre(col: number, row: number): { x: number; z: number };
+  /** A tile is taken by a tower or a wall: a mini standing there gives way. */
+  protected freeTile(col: number, row: number): void {
+    if (this.minis.length) this.minis = this.minis.filter((m) => m.col !== col || m.row !== row);
+  }
   abstract step(dt: number): void;
   /** What the wave with this zero-based index brings. */
   abstract preview(waveIndex: number): WavePreview[];
   /** Higher means closer to doing harm; decides the 'first' target. */
   protected abstract progress(e: Enemy): number;
+  /** How far along its way in a bug is (higher is closer to the base), for mechanics that aim at the first in line. */
+  progressOf(e: Enemy): number { return this.progress(e); }
   /** Where a bug will be after this many seconds, for unguided rounds. */
   protected abstract predict(e: Enemy, seconds: number, out: { x: number; z: number }): void;
   /** The Queen releases hatchlings when badly hurt. */
@@ -440,6 +456,7 @@ export abstract class CombatSim {
 
   /** Adds a paid-for tower to the field; each mode decides where that is allowed. */
   protected createTower(kind: TowerKind, col: number, row: number, x: number, z: number, amp: boolean): Tower {
+    this.freeTile(col, row);
     const cost = TOWERS[kind].levels[0].cost;
     this.credits -= cost;
     const tower: Tower = {
@@ -793,6 +810,7 @@ export abstract class CombatSim {
   protected stepZones(dt: number): void {
     // A seeder's mines go with it (sold or destroyed).
     if (this.mines.length) this.mines = this.mines.filter((m) => this.towers.some((t) => t.id === m.owner));
+    if (this.minis.length) this.minis = this.minis.filter((m) => this.towers.some((t) => t.id === m.owner));
     if (this.zones.length === 0) return;
     this.zones = this.zones.filter((z) => this.towers.some((t) => t.id === z.owner));
     for (const z of this.zones) {

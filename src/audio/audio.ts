@@ -428,6 +428,12 @@ export class AudioEngine {
       case 'sell':
         this.chime([81, 76], 0.1, 0.07, 0.22);
         break;
+      case 'deploy':
+        // Legs locking down: two short dry clacks.
+        if (!this.gate('deploy', 0.2)) return;
+        this.noise({ duration: 0.03, gain: 0.12, from: 2600, to: 1400, type: 'bandpass', attack: 0.001 });
+        this.noise({ duration: 0.03, gain: 0.1, from: 2200, to: 1200, type: 'bandpass', attack: 0.001, delay: 0.07 });
+        break;
       case 'income':
         // A small coin tick for each extractor paying, under the wave-clear chime.
         if (!this.gate('income', 0.12)) return;

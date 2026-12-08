@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), incin: color(TOWERS.incin.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color), drone: color(TOWERS.drone.color), radar: color(TOWERS.radar.color), overclock: color(TOWERS.overclock.color), plasma: color(TOWERS.plasma.color), mines: color(TOWERS.mines.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), incin: color(TOWERS.incin.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color), drone: color(TOWERS.drone.color), radar: color(TOWERS.radar.color), overclock: color(TOWERS.overclock.color), plasma: color(TOWERS.plasma.color), mines: color(TOWERS.mines.color), engineer: color(TOWERS.engineer.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -574,6 +574,10 @@ export class Vfx {
           this.flame(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'vulcan') {
           this.stream(t, event.tx, event.ty, event.tz);
+        } else if (t.kind === 'engineer') {
+          // The carbine from the engineer's muzzle, or a mini's burst from where it stands: a short brass streak either way.
+          if (event.from) this.strafe(event.from, event.tx, event.ty, event.tz);
+          else { const [x, y, z] = this.muzzle(t); this.strafe({ x, y, z }, event.tx, event.ty, event.tz); }
         } else if (t.kind === 'plasma') {
           this.slugs(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'drone' && event.from) {
@@ -815,6 +819,11 @@ export class Vfx {
         if (event.type === 'upgrade') this.light(t.x, 1.1, t.z, tint, 6, 0.4);
         break;
       }
+      case 'deploy':
+        // A mini-turret set down: a puff of dust round its feet and a faint ring.
+        this.puff(event.x, 0.1, event.z, 2, 0.25, 0.3, 0.7);
+        this.decals.add('wave', event.x, event.z, 0.15, 0.55, 0.35, C.engineer, 0.6);
+        break;
       case 'income': {
         // Gold sparks off the extractor's head and a ring on the pad: the wave paid out.
         const t = event.tower;

@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar' | 'mines';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar' | 'mines' | 'engineer';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower' | 'stalker';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -39,6 +39,11 @@ export interface TowerLevel {
   mines?: number;
   /** How many mini-turrets can be alive at once. */
   minis?: number;
+  /** Combat engineer: seconds between mini-turrets, and each mini's damage a shot, shots a second and reach. */
+  miniEvery?: number;
+  miniDamage?: number;
+  miniRate?: number;
+  miniRange?: number;
   /** Radius in tiles of the aura the tower gives to its neighbours. */
   aura?: number;
   /** Aura (Radar): range added to the towers in it, as a fraction (0.15 is +15%). */
@@ -108,7 +113,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'plasma', 'optical', 'tesla', 'overclock', 'extractor', 'radar', 'mines'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'plasma', 'optical', 'tesla', 'overclock', 'extractor', 'radar', 'mines', 'engineer'];
 
 /** Towers the player points with a reticle (`CombatSim.setAim`) instead of a target mode: the Mortar's shells, the Drone's circle. */
 export const AIMED: readonly TowerKind[] = ['mortar', 'drone'];
@@ -151,6 +156,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   radar: { muzzleHeight: 0.643, muzzleReach: 0.571 },
   // Stand-in: until the model pass (Part C3) the Mine seeder wears the Disc's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Disc's numbers.
   mines: { muzzleHeight: 0.548, muzzleReach: 0.634 },
+  // Stand-in: until the model pass (Part C3) the Combat engineer wears the Sentinel's skin, so these are the Sentinel's numbers.
+  engineer: { muzzleHeight: 0.58, muzzleReach: 0.79 },
 };
 
 export const TOWERS: Record<TowerKind, TowerSpec> = {
@@ -326,6 +333,16 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 130, damage: 60, range: 2.2, rate: 0.4, splash: 0.7, mines: 6 },
       { cost: 120, damage: 100, range: 2.2, rate: 0.5, splash: 0.8, mines: 8 },
       { cost: 210, damage: 170, range: 2.2, rate: 0.625, splash: 0.9, mines: 10, armorPierce: 1 },
+    ],
+  },
+  engineer: {
+    // Catalog #20. A carbine (`damage`, `range`, `rate`) and, while a bug is within 4 tiles, a mini-turret every `miniEvery` seconds on a free tile within
+    // 2.5 that covers the road, `minis` alive at most, 20 s each; a mini shoots `miniDamage` `miniRate` times a second within `miniRange` (mech/engineer.ts).
+    name: 'Combat Engineer', role: 'A carbine, and mini-turrets it sets up beside the road while bugs come', color: 0x9c8f5a, div: 4, roles: ['core'], kit: ['ballistic'],
+    levels: [
+      { cost: 160, damage: 10, range: 2.8, rate: 1.5, minis: 2, miniEvery: 8, miniDamage: 8, miniRate: 2.5, miniRange: 2.2 },
+      { cost: 150, damage: 14, range: 2.8, rate: 1.6, minis: 3, miniEvery: 7, miniDamage: 11, miniRate: 2.8, miniRange: 2.2 },
+      { cost: 260, damage: 20, range: 2.8, rate: 1.8, minis: 4, miniEvery: 5, miniDamage: 15, miniRate: 3.0, miniRange: 2.2 },
     ],
   },
 };

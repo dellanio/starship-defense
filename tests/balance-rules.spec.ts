@@ -25,7 +25,8 @@ const LEGACY: TowerKind[] = ['pulse', 'cryo', 'nova', 'rail'];
 /** Towers whose value is not damage: they are judged by a listed metric, not per credit (R2h). */
 // The Drone's niche is its reach (notes C2: it needs no trench-side pad and its bombs reach camouflaged bugs, tests/drone.spec.ts), not value per credit: the
 // notes say it has none by design and send it to the R2j damage-share survey instead.
-const METRIC: Record<string, string> = { cryo: 'control', polymer: 'control', extractor: 'economy', radar: 'detection', overclock: 'support', drone: 'reach' };
+const METRIC: Record<string, string> = { cryo: 'control', polymer: 'control', extractor: 'economy', radar: 'detection', overclock: 'support', drone: 'reach', engineer: 'perPad' };
+// The engineer's niche (notes C2: firepower from one pad): its minis stand off the pads, so one pad carries the carbine and up to four guns; tests/engineer.spec.ts.
 const NO_DPS = ['polymer', 'extractor', 'radar', 'overclock'];
 const GLOBAL = ['mortar', 'drone', 'gunship'];
 const BALLISTIC = ['flak', 'disc', 'vulcan'];

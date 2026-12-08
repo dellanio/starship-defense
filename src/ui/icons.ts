@@ -9,6 +9,8 @@ export const ICONS = {
   optical: svg('<path d="M4 12h15l6 3v2l-6 3H4z"/><path d="M4 12v8"/><path d="M11 12V8h5v4"/><path d="M9 20v4h9v-4"/><circle cx="25" cy="16" r="1.4" fill="currentColor"/>'),
   // A flame nozzle on a fuel tank.
   incin: svg('<rect x="5" y="14" width="9" height="12" rx="2"/><path d="M14 18h8l3-2v6l-3-2h-8"/><path d="M27 13c2 2 2 5 0 7M29 11c3 3 3 8 0 11"/>'),
+  // A spanner crossed with a carbine over a small tripod turret.
+  engineer: svg('<path d="M10 28l6-6 6 6"/><rect x="12" y="17" width="8" height="5" rx="1"/><path d="M20 19h7"/><path d="M5 12l9-9M9 3a3 3 0 0 0 0 4l-2 2"/><path d="M18 4l9 9"/>'),
   // A mine on the ground with its pressure plate, and a seeder's chute above it.
   mines: svg('<path d="M4 26h24"/><ellipse cx="16" cy="22" rx="8" ry="3"/><path d="M12 19.5v-2h8v2"/><path d="M16 3v8M12 7l4 4 4-4"/>'),
   // A coil lance on a pedestal throwing a row of slugs.
