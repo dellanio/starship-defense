@@ -935,10 +935,13 @@ export class Environment {
     this.heat = { points, base, drifting: dust };
   }
 
-  update(time: number, danger: number, burrow: number, enemies: readonly { x: number; z: number }[] = [], camera: THREE.Camera | null = null): void {
-    windTime.value = time;
-    if (this.biome) { this.biome.update(time, danger, enemies, camera); Object.assign(this.info, this.biome.info); }
+  /** @param scenery clock for scenery motion (wind, weather, biome props); slowed under reduced motion. Defaults to `time`. */
+  update(time: number, danger: number, burrow: number, enemies: readonly { x: number; z: number }[] = [], camera: THREE.Camera | null = null, scenery = time): void {
+    this.info.sceneryTime = scenery;
+    windTime.value = scenery;
+    if (this.biome) { this.biome.update(scenery, danger, enemies, camera); Object.assign(this.info, this.biome.info); }
     if (this.heat) {
+      const time = scenery;
       const p = this.heat.points.geometry.attributes.position as THREE.BufferAttribute, base = this.heat.base;
       if (this.heat.drifting) {
         // Dust slides across the canyon on the wind, wrapping around the field.

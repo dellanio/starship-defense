@@ -85,6 +85,8 @@ export class View {
   private dpr = 1;
   hitStop = 0;
   reducedMotion = false;
+  /** Clock for scenery motion (wind, weather, biome props): a tenth of the pace under reduced motion. */
+  private sceneryTime = 0;
   /** Camera shakes applied so far, for the diagnostics. */
   shakes = 0;
   private stripAmount = 0;
@@ -491,6 +493,7 @@ export class View {
   render(sim: CombatSim, cursor: Cursor, dt: number, extraTower: Tower | null = null): void {
     if (sim.mode !== this.mode) this.setMode(sim.mode);
     this.time += dt;
+    this.sceneryTime += dt * (this.reducedMotion ? 0.1 : 1);
     this.danger = Math.max(0, this.danger - dt * 1.4);
     this.portalPulse = Math.max(0, this.portalPulse - dt * 2);
     const lowLives = sim.lives > 0 && sim.lives <= sim.maxLives * 0.3 && !sim.over ? 0.25 + Math.sin(this.time * 4) * 0.1 : 0;
@@ -503,7 +506,7 @@ export class View {
       if (siegeSim && siegeSim.revision !== this.revision) { this.revision = siegeSim.revision; this.shadowRefresh = Math.max(this.shadowRefresh, 0.2); }
       this.occupancyDirty = false;
     }
-    field.update(this.time, danger, this.portalPulse, sim.enemies, this.rig.camera);
+    field.update(this.time, danger, this.portalPulse, sim.enemies, this.rig.camera, this.sceneryTime);
     // The Ram's warning: the stretch it is about to run glows on the lane until it has run it.
     const ram = sim.mode === 'lane' ? sim.enemies.find((e) => e.boss) : undefined;
     const warning = !!ram && (ram.boss!.phase === 'warn' || ram.boss!.phase === 'charge');
