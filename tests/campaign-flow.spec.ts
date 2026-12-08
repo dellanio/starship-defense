@@ -479,12 +479,7 @@ test('phase 6 opens only after phase 5 is won, a siege in the marsh: three burro
   expect(d.mode).toBe('siege');
   expect(d.field.burrows).toBe(3);
   expect(d.soldiers.length, 'a soldier comes with the base').toBeGreaterThan(0);
-  const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));
-  const seen: string[] = [];
-  for (const div of tabs) {
-    await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
-    seen.push(...[...(await visibleCards(page))].map(String));
-  }
+  const seen = await arsenalCards(page, isMobile);
   for (const k of ['optical', 'mortar', 'rail', 'disc', 'extractor', 'pulse']) expect(seen, k).toContain(k);
   expect(errors).toEqual([]);
 });
@@ -525,14 +520,9 @@ test('phase 7 opens only after phase 6 is won, a lane on the ice plateau: two ro
   const d = await diag(page);
   expect(d.campaign).toBe(7);
   expect(d.mode).toBe('lane');
-  const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));
-  const seen: string[] = [];
-  for (const div of tabs) {
-    await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
-    seen.push(...[...(await visibleCards(page))].map(String));
-  }
+  const seen = await arsenalCards(page, isMobile);
   for (const k of ['tesla', 'vulcan', 'incin', 'optical', 'mortar', 'extractor']) expect(seen, k).toContain(k);
-  expect([...new Set(seen)].sort(), 'from phase 4 on the whole arsenal').toEqual(sorted(arsenalFor(7)));
+  expect(seen, 'from phase 4 on the whole arsenal').toEqual(sorted(arsenalFor(7)));
   expect(errors).toEqual([]);
 });
 
@@ -573,13 +563,8 @@ test('phase 8 opens only after phase 7 is won, a siege in the fallen city: four 
   expect(d.campaign).toBe(8);
   expect(d.mode).toBe('siege');
   expect(d.field.burrows).toBe(4);
-  const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));
-  const seen: string[] = [];
-  for (const div of tabs) {
-    await press(page, `[data-act="division"][data-div="${div}"]`, isMobile);
-    seen.push(...[...(await visibleCards(page))].map(String));
-  }
+  const seen = await arsenalCards(page, isMobile);
   for (const k of ['drone', 'radar', 'overclock', 'tesla', 'optical', 'extractor']) expect(seen, k).toContain(k);
-  expect([...new Set(seen)].filter((k) => k !== 'wall' && k !== 'soldier').sort(), 'from phase 4 on the whole arsenal').toEqual(sorted(arsenalFor(8)));
+  expect(seen, 'from phase 4 on the whole arsenal').toEqual(sorted(arsenalFor(8)));
   expect(errors).toEqual([]);
 });
