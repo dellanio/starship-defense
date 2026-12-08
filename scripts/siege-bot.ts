@@ -80,11 +80,13 @@ export interface SiegeRun {
   built?: Record<string, number>;
   /** The `kit` plan only: bugs killed by the towers still standing at the end, per kind (a tower lost on the way takes its count with it). */
   killsBy?: Record<string, number>;
+  /** With `shares`: useful damage dealt by the towers still standing at the end, per kind (rule R2j). */
+  dealtBy?: Record<string, number>;
 }
 
 export function playSiege(
   difficulty: Difficulty, plan: SiegePlan, seed: number,
-  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined } = {},
+  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined, shares = false } = {},
 ): SiegeRun {
   const how = SIEGE_SKILLS[skill];
   const every = Math.round(how.think * 60);
@@ -151,6 +153,7 @@ export function playSiege(
     won: sim.phase === 'won', wave: sim.wave, lives: sim.lives, maxLives: sim.maxLives, towers: sim.towers.length,
     walls: sim.structures.filter((s) => s.kind !== 'tower').length, kills: sim.kills, minutes: sim.time / 60, peak,
     soldiers: sim.squad.soldiers.length, soldiersLost: lost,
+    ...(shares ? { dealtBy: sim.towers.reduce<Record<string, number>>((by, t) => { by[t.kind] = (by[t.kind] ?? 0) + (t.dealt ?? 0); return by; }, {}) } : {}),
     ...(plan === 'kit' ? { built: built_, killsBy: sim.towers.reduce<Record<string, number>>((by, t) => { by[t.kind] = (by[t.kind] ?? 0) + t.kills; return by; }, {}) } : {}),
   };
 }

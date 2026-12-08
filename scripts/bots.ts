@@ -161,6 +161,8 @@ export interface Run {
   firstWave?: Record<string, number>;
   /** Role-aware profiles only: every credit the run took in (start, kills, clear bonuses, income); nothing is ever sold, so it is what is left plus what stands. */
   earned?: number;
+  /** Role-aware profiles only: useful damage dealt by the towers still standing at the end, per kind (rule R2j). */
+  dealtBy?: Record<string, number>;
 }
 
 export function play(difficulty: Difficulty, name: ProfileName, seed: number, stage: LaneStage = FREE_LANE_STAGE, cards?: readonly CardId[]): Run {
@@ -239,7 +241,7 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
     won: sim.phase === 'won', wave: sim.wave, lives: sim.lives, maxLives: sim.maxLives,
     credits: Math.floor(sim.credits), towers: sim.towers.length, kills: sim.kills, minutes: sim.time / 60, finalQueen,
     ...(ramKilled ? { ramKilled } : {}),
-    ...(profile.kit ? { built: built_, firstWave, earned: Math.floor(sim.credits + sim.towers.reduce((sum, t) => sum + t.spent, 0) - start) } : {}),
+    ...(profile.kit ? { built: built_, firstWave, dealtBy: sim.towers.reduce<Record<string, number>>((by, t) => { by[t.kind] = (by[t.kind] ?? 0) + (t.dealt ?? 0); return by; }, {}), earned: Math.floor(sim.credits + sim.towers.reduce((sum, t) => sum + t.spent, 0) - start) } : {}),
   };
 }
 

@@ -83,6 +83,8 @@ export interface Tower {
   craft?: Aircraft;
   /** Radar: the level its auras were last laid out for (they are laid out again when it changes). */
   auraLevel?: number;
+  /** Useful damage dealt so far (shield taken plus hull, never past the bug's health), for the damage-share survey (rule R2j). Absent until the first. */
+  dealt?: number;
 }
 
 /**
@@ -692,14 +694,18 @@ export abstract class CombatSim {
     e.hitFlash = 1;
     e.shieldDelay = 3;
     let remaining = amount;
+    let taken = 0;
     if (e.shield > 0) {
       const absorbed = Math.min(e.shield, remaining);
       e.shield -= absorbed;
       remaining -= absorbed;
+      taken = absorbed;
       if (e.shield <= 0) this.events.push({ type: 'shieldBreak', x: e.x, y: spec.hover, z: e.z });
     }
+    if (remaining > 0 && !ignoreArmor) remaining = Math.max(remaining * 0.2, remaining - this.armorOf(e) * (1 - pierce));
+    if (remaining > 0) taken += Math.min(remaining, e.hp);
+    if (source) source.dealt = (source.dealt ?? 0) + taken;
     if (remaining <= 0) return;
-    if (!ignoreArmor) remaining = Math.max(remaining * 0.2, remaining - this.armorOf(e) * (1 - pierce));
     e.hp -= remaining;
     if (e.kind === 'leviathan' && e.hp > 0) {
       const phase = e.hp < e.maxHp / 3 ? 2 : e.hp < (e.maxHp * 2) / 3 ? 1 : 0;

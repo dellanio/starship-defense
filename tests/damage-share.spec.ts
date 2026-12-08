@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+import { play } from '../scripts/bots.ts';
+import { playSiege } from '../scripts/siege-bot.ts';
+import { PHASES } from '../src/game/campaign.ts';
+import { Sim } from '../src/sim/sim.ts';
+import { FREE_LANE_STAGE, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
+
+/**
+ * Rule R2j (docs/superpowers/specs/2026-12-06-torres-advisor-notes.md A2), the damage-share survey, first run at the Kit 2 gate (plan K2.14) on
+ * phases 7 and 8: in the expert survey no single tower kind deals more than 45% of the damage of a phase whose arsenal has six kinds or more. Each
+ * phase is surveyed with the expert player its win-rate targets use (campaign-balance.spec.ts): the role-aware `kit` profile in a lane, the
+ * `defence` plan in a siege. Damage is the useful damage a tower dealt (shield and hull, never past the bug's health), summed per kind over the seeds.
+ */
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'rules are platform independent'));
+test.describe.configure({ timeout: 600_000 });
+
+const add = (acc: Record<string, number>, by: Record<string, number> = {}) => { for (const [k, v] of Object.entries(by)) acc[k] = (acc[k] ?? 0) + v; };
+function shares(n: number): Record<string, number> {
+  const phase = PHASES[n - 1];
+  const acc: Record<string, number> = {};
+  if (phase.mode === 'lane') for (let seed = 1; seed <= 20; seed++) add(acc, play('commander', 'kit', seed, phase.stage as LaneStage).dealtBy);
+  else for (let seed = 1; seed <= 10; seed++) add(acc, playSiege('commander', 'defence', seed, { stage: phase.stage as SiegeStage, shares: true }).dealtBy);
+  const total = Object.values(acc).reduce((a, b) => a + b, 0);
+  return Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, v / total]));
+}
+
+test('a tower counts the useful damage it deals: never more than the health and shields of what it hit', () => {
+  const sim = new Sim('commander', 1, { ...FREE_LANE_STAGE, arsenal: ['pulse'] });
+  sim.credits = 2000;
+  const pads: [number, number][] = [];
+  for (let c = 0; c < 20 && pads.length < 4; c++) for (let r = 0; r < 12 && pads.length < 4; r++) if (sim.canBuild(c, r)) pads.push([c, r]);
+  for (const [c, r] of pads) sim.place('pulse', c, r);
+  sim.callWave();
+  let worth = 0;
+  const seen = new Set<number>();
+  for (let i = 0; i < 60 * 60; i++) {
+    for (const e of sim.enemies) if (!seen.has(e.id)) { seen.add(e.id); worth += e.maxHp + e.shield; }
+    sim.step(1 / 60);
+  }
+  const dealt = sim.towers.reduce((s, t) => s + (t.dealt ?? 0), 0);
+  expect(dealt).toBeGreaterThan(0);
+  expect(dealt).toBeLessThanOrEqual(worth + 1e-6);
+});
+
+for (const n of [7, 8]) {
+  test(`R2j: on phase ${n} no tower kind deals more than 45% of the damage (expert survey)`, () => {
+    expect(PHASES[n - 1].stage.arsenal.length).toBeGreaterThanOrEqual(6);
+    const by = shares(n);
+    console.log(`phase ${n}`, Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(', '));
+    expect(Object.keys(by).length, 'more than one kind deals damage').toBeGreaterThan(2);
+    for (const [kind, share] of Object.entries(by)) expect(share, kind).toBeLessThanOrEqual(0.45);
+  });
+}

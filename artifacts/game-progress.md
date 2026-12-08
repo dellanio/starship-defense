@@ -181,3 +181,13 @@ boosted numbers. The final review's three Important findings were fixed, plus th
 expert 100, casual 70 / ace expert 80, casual 0; P5 100 / 100, 55 / 80, 5. Full suite 727 passed (Vulcan's 12 RED are the K2.5 test-first file).
 Open: C6 card art (Codex, 24 images, waits for the user's yes; emblems and tower pictures stand in); deferred minors in the cards ledger.
 Next: C6 after the yes; then the tower program resumes at K2.5 Vulcan.
+
+## 2026-12-08 - tower program, Kit 2 done (tag kit-2; plan docs/superpowers/plans/2026-12-06-torres-catalogo.md, ledger docs/torres-ledger.md)
+Done: the eight towers of Kit 2 are in the game (Optical, Mortar with its reticle, Tesla, Vulcan, Incinerator, Drone with its plane, Radar, Overclock),
+each with its mechanic, bot role and balance rows, plus two enemies (Burrower, Stalker). Phases 6 (Acid Marsh, Siege, 7 waves), 7 (Ice Plateau, Lane with
+two roads, 8 waves) and 8 (Fallen City, Siege with four burrows, 8 waves) are playable and meet the ledger targets with the simulated players; the campaign
+now runs through phase 8. Rule R2j (no kind over 45% of the damage) holds on phases 7 and 8 (top: Pulse 35%, Nova 37.5%). Gate captures: artifacts/kit2/.
+Full desktop suite 682 passed; production build and release smoke test pass.
+Open: Kit 2 towers draw stand-in skins (Meshy GLBs on disk; the model pass is planned for C3 together with Kit 3); phases 6-8 use the salt / aurora looks
+and placeholder story; the Reaper and Matriarch bosses are stand-ins; Act III has no closing text; the siege bots' expert is fragile on phase 8 (ledger).
+Next: Kit 3 (Plasma, Mines, Engineer, Gunship; phases 9-10), then Part C.
