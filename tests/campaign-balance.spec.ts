@@ -95,3 +95,5 @@ test.describe('phase 5, Fungus Grove (Lane)', () => targets('phase 5', laneKit(p
 // Phase 6 is a siege again, measured with the `defence` plan as phase 4 (soldiers hired by the bot once six towers stand).
 test.describe('phase 6, Acid Marsh (Siege)', () => targets('phase 6', siege(phase(6).stage as SiegeStage)));
 test.describe('phase 7, Ice Plateau (Lane)', () => targets('phase 7', laneKit(phase(7).stage as LaneStage)));
+// Phase 8 is a siege with sixteen towers, measured with the `defence` plan as phases 4 and 6.
+test.describe('phase 8, Fallen City (Siege)', () => targets('phase 8', siege(phase(8).stage as SiegeStage)));

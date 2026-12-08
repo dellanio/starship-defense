@@ -281,7 +281,7 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     levels: [
       { cost: 150, damage: 10, range: 3, rate: 0.5, splash: 0.8, corrode: 2, dotTime: 3, aura: 2, auraMax: 3, auraRate: 0.2, auraDamage: 1 },
       { cost: 130, damage: 16, range: 3, rate: 0.55, splash: 0.9, corrode: 3, dotTime: 3, aura: 2, auraMax: 3, auraRate: 0.25, auraDamage: 2 },
-      { cost: 230, damage: 24, range: 3, rate: 0.6, splash: 1.0, corrode: 3, dotTime: 3, aura: 2, auraMax: 3, auraRate: 0.3, auraDamage: 3 },
+      { cost: 230, damage: 26, range: 3, rate: 0.6, splash: 1.0, corrode: 3, dotTime: 3, aura: 2, auraMax: 3, auraRate: 0.3, auraDamage: 3 },
     ],
   },
   extractor: {

@@ -8,7 +8,7 @@ import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { FREE_LANE_STAGE, FREE_SIEGE_STAGE } from '../src/sim/stage.ts';
 
 /**
- * Plan Task K2.9: the Overclock rig (catalog #16), a support tower that also fights. It lobs an acid flask (10 / 16 / 24, blast 0.8 / 0.9 / 1.0 with the
+ * Plan Task K2.9: the Overclock rig (catalog #16), a support tower that also fights. It lobs an acid flask (10 / 16 / 26, blast 0.8 / 0.9 / 1.0 with the
  * Howitzer's falloff, thrown up to 3 tiles, 0.5 / 0.55 / 0.6 a second) whose acid eats 2 / 3 / 3 points of armor off every bug in the blast for 3 s. Its aura
  * lifts up to 3 fighting towers within 2 tiles, the strongest first: +20 / 25 / 30% rate and +1 / 2 / 3 damage a projectile, shard or tick (the Cryo and the
  * Polymer take the rate only; economy and support towers none). It rides on the aura hook (A5). Towers are placed on the free lane, stepped by hand.
@@ -63,7 +63,7 @@ test('Overclock is catalog tower #16: third division, a support tower of the che
   expect(t.roles).toEqual(['support']);
   expect(t.kit).toEqual(['chemical']);
   expect(t.levels.map((l) => l.cost)).toEqual([150, 130, 230]);
-  expect(t.levels.map((l) => l.damage), 'flask').toEqual([10, 16, 24]);
+  expect(t.levels.map((l) => l.damage), 'flask').toEqual([10, 16, 26]);
   expect(t.levels.map((l) => l.range), 'throw').toEqual([3, 3, 3]);
   expect(t.levels.map((l) => l.rate)).toEqual([0.5, 0.55, 0.6]);
   expect(t.levels.map((l) => l.splash)).toEqual([0.8, 0.9, 1.0]);
@@ -82,8 +82,10 @@ test('value per credit of its own flask reproduces the advisor table', () => {
   const order = ['swarm', 'line', 'armored', 'shielded', 'boss', 'camo', 'burrow'] as const;
   const table = {
     lane: [[0.16, 0.07, 0.01, 0.06, 0.01, 0.04, 0.02], [0.14, 0.07, 0.03, 0.06, 0.02, 0.04, 0.02], [0.15, 0.07, 0.04, 0.06, 0.02, 0.04, 0.02]],
-    siege: [[0.18, 0.09, 0.01, 0.08, 0.02, 0.05, 0.03], [0.18, 0.09, 0.03, 0.08, 0.02, 0.05, 0.03], [0.13, 0.09, 0.04, 0.07, 0.02, 0.05, 0.03]],
+    siege: [[0.18, 0.09, 0.01, 0.08, 0.02, 0.05, 0.03], [0.18, 0.09, 0.03, 0.08, 0.02, 0.05, 0.03], [0.13, 0.09, 0.04, 0.08, 0.02, 0.05, 0.03]],
   } as const;
+  // Level 3's flask is 26, not the table's 24 (ledger K2.13: at 24 it sits on the siege swarm's one-shot step and two Field Orders broke R2k); only
+  // the siege L3 shielded cell moved past the tolerance (.07 -> .08).
   for (const mode of ['lane', 'siege'] as const) {
     table[mode].forEach((row, level) => row.forEach((want, i) => {
       const got = perCredit(OC, level as 0 | 1 | 2, ARCHETYPES[mode][order[i]], mode);

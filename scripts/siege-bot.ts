@@ -1,8 +1,8 @@
 // A scripted siege player for tests and tuning, using only the public simulation API.
-import { type Difficulty, type TowerKind } from '../src/sim/config.ts';
+import { ENEMIES, TOWERS, type Difficulty, type TowerKind } from '../src/sim/config.ts';
 import type { Side } from '../src/sim/combat.ts';
 import { SOLDIER } from '../src/sim/siege/config.ts';
-import { START } from '../src/sim/siege/map.ts';
+import { START, colAt, rowAt } from '../src/sim/siege/map.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { FREE_SIEGE_STAGE, type SiegeStage } from '../src/sim/stage.ts';
 import { guns, pickKind, settleOffer } from './kit.ts';
@@ -11,11 +11,11 @@ import type { CardId } from '../src/sim/cards.ts';
 /** How well the `defence` plan is played, after the profiles of the lane bots. */
 export const SIEGE_SKILLS = {
   /** Always the best spot, spends at once, artillery the moment it is ready. */
-  expert: { spread: 0, think: 0.5, actions: 1, strike: true },
+  expert: { spread: 0, think: 0.5, actions: 1, strike: true, scouts: true },
   /** Strong spots, a couple of seconds behind. */
-  good: { spread: 0.15, think: 2, actions: 2, strike: true },
+  good: { spread: 0.15, think: 2, actions: 2, strike: true, scouts: true },
   /** Middling spots, slow to react, forgets the artillery. */
-  casual: { spread: 0.35, think: 4, actions: 2, strike: false },
+  casual: { spread: 0.35, think: 4, actions: 2, strike: false, scouts: false },
 };
 export type SiegeSkill = keyof typeof SIEGE_SKILLS;
 
@@ -31,12 +31,43 @@ const KINDS: TowerKind[] = ['pulse', 'pulse', 'pulse', 'pulse', 'nova', 'nova', 
 
 const sideOf = ([col, row]: [number, number]): Side => (row <= 6 ? 'N' : row >= 12 ? 'S' : col < 12 ? 'W' : 'E');
 
+/**
+ * The `defence` plan's one concession to camouflage (K2.13): when camouflaged bugs are coming (read in the wave announced by the players who scout,
+ * seen on the field by the casual one, who reacts late), the cheapest detector the
+ * stage offers goes up beside the base, two of them, the one facing where the hidden bugs come from first: every hidden bug that gets through ends up
+ * biting the base, and between them the two see all of it. (A detector on every side the hidden bugs come from starved the expert of guns.) Buried
+ * bugs are left to the guns as before.
+ */
+const CORE: [number, number][] = [[12, 7], [12, 11]];
+function detectorFor(sim: SiegeSim, scouts: boolean): { kind: TowerKind; spot: [number, number] } | null {
+  const detectors = (Object.keys(TOWERS) as TowerKind[]).filter((k) => TOWERS[k].roles.includes('detect') && sim.canUse(k));
+  if (!detectors.length) return null;
+  const kind = detectors.sort((a, b) => TOWERS[a].levels[0].cost - TOWERS[b].levels[0].cost)[0];
+  // Where the hidden bugs come from (as tiles): their burrows' sides in the wave announced, for a player who reads it; for one who does not, the
+  // hidden bugs already on the field.
+  let from: [number, number][];
+  if (scouts) {
+    const coming = sim.preview(Math.min(sim.canCallWave ? sim.wave : sim.wave - 1, sim.totalWaves - 1));
+    const sides = new Set(coming.filter((p) => ENEMIES[p.kind].camo).map((p) => p.side as Side));
+    from = [...sides].map((side) => SPOTS.slice(0, 4).find((s) => sideOf(s) === side)!);
+  } else {
+    from = sim.enemies.filter((e) => ENEMIES[e.kind].camo).map((e) => [colAt(e.x), rowAt(e.z)] as [number, number]);
+  }
+  if (!from.length) return null;
+  // The one facing them first.
+  const facing = (s: [number, number]) => Math.min(...from.map(([c, r]) => Math.hypot(s[0] - c, s[1] - r)));
+  const core = CORE.filter(([c, r]) => !sim.towerAt(c, r)).sort((a, b) => facing(a) - facing(b))[0];
+  if (core) return { kind, spot: core };
+  return null;
+}
+
 /** The free spot on the side with the most bugs announced per tower already standing there, or one near the top. */
 function choose(sim: SiegeSim, slip: number): [number, number] | undefined {
   const coming = sim.preview(Math.min(sim.canCallWave ? sim.wave : sim.wave - 1, sim.totalWaves - 1));
   const need = (side: Side) => {
     const bugs = coming.reduce((n, p) => n + (p.side === side ? p.count : 0), 0);
-    return (bugs + 2) / (1 + sim.towers.filter((t) => sideOf([t.col, t.row]) === side).length);
+    // The detectors beside the base guard no side (they would all count as the east's).
+    return (bugs + 2) / (1 + sim.towers.filter((t) => sideOf([t.col, t.row]) === side && !CORE.some(([c, r]) => t.col === c && t.row === r)).length);
   };
   const ranked = SPOTS.filter(([c, r]) => !sim.towerAt(c, r)).sort((a, b) => need(sideOf(b)) - need(sideOf(a)));
   return ranked[Math.floor(slip * ranked.length)];
@@ -71,7 +102,13 @@ export function playSiege(
       if (sim.canRepair) sim.repairAll();
       if (plan === 'soldiers' && hire) sim.hireSoldier();
       if (defence) {
+        let saving = false;
         for (let n = 0; n < how.actions; n++) {
+          const watch = plan === 'defence' ? detectorFor(sim, how.scouts) : null;
+          if (watch) {
+            if (sim.place(watch.kind, watch.spot[0], watch.spot[1])) { built_[watch.kind] = (built_[watch.kind] ?? 0) + 1; continue; }
+            if (sim.credits < TOWERS[watch.kind].levels[0].cost) { saving = true; break; }
+          }
           const spot = choose(sim, how.spread ? random() * how.spread : 0);
           // The kit plan builds what its roles ask for, and a detector it needs is built past the tower cap of the wave.
           const choice = plan === 'kit' ? pickKind(sim) : null;
@@ -86,7 +123,7 @@ export function playSiege(
           }
         }
         // Men come out of what is left once a first line of towers stands.
-        if (hire && sim.towers.length >= 6 && sim.credits >= SOLDIER.cost) sim.hireSoldier();
+        if (hire && !saving && sim.towers.length >= 6 && sim.credits >= SOLDIER.cost) sim.hireSoldier();
       }
       // Reinforce the weak pieces, gates first, with whatever is left over.
       if (sim.canRepair && (!defence || sim.credits > 120)) {

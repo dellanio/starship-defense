@@ -8,6 +8,7 @@ import { PHASE4 } from './stages/phase4.ts';
 import { PHASE5 } from './stages/phase5.ts';
 import { PHASE6 } from './stages/phase6.ts';
 import { PHASE7 } from './stages/phase7.ts';
+import { PHASE8 } from './stages/phase8.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -105,7 +106,15 @@ export const PHASES: Phase[] = [
     ],
     stage: PHASE7,
   },
-  ahead(8, 'Fallen City', 3, 'There are survivors. The transport needs time.'),
+  {
+    n: 8, id: 'phase-8', name: 'Fallen City', act: 3, mode: 'siege', look: 'salt', playable: true,
+    story: [
+      'The call went out, and the city answered: there are survivors in the ruins, and a transport is coming down for them.',
+      'The swarm comes out of every street at once now. Some of it you will not see until it is on the wall.',
+      'The Drone, the Radar and the Overclock came down with the transport crew. Hold the square until the last of them is aboard.',
+    ],
+    stage: PHASE8,
+  },
   ahead(9, 'Ash Fields', 4, 'The march to the nest, with nothing behind you.'),
   ahead(10, 'Mother Nest', 4, 'Seal the place where everything comes from.'),
 ];
