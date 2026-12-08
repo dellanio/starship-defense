@@ -120,7 +120,20 @@ const VULCAN_SPIN = 0.85;
  */
 const droneOver = (speed: number): number => Math.min(0.5, (0.45 * speed) / 2.5);
 
+/**
+ * The Plasma in the advisor's model (notes B "Plasma ramp"): the lance kills one bug at a time; the time to kill is the ramp integrated up to the bug's
+ * health and shield (true damage, so no armor), then 0.15 s to take the next. Hidden bugs: the lance is no detector and no area weapon.
+ */
+function plasmaDps(L: TowerLevel, a: Archetype): number {
+  const dps = L.damage * L.rate, M = L.ramp ?? 1, R = 4, H = a.hp + a.shield;
+  // dps (t + (M - 1) t^2 / 2R) = H while t <= R; then the multiple holds at M.
+  const atRamp = dps * (R + ((M - 1) * R) / 2);
+  const t = H <= atRamp ? (M === 1 ? H / dps : (-1 + Math.sqrt(1 + (2 * (M - 1) * H) / (R * dps))) / ((M - 1) / R)) : R + (H - atRamp) / (dps * M);
+  return (H / (t + 0.15)) * visibility(a, false, false);
+}
+
 const FORMULAS: Partial<Record<TowerKind, Formula>> = {
+  plasma: (L, a) => plasmaDps(L, a),
   // A cone L tiles long holds 1 + 0.7 L / sigma bugs of the pack; on each, the ticks (half the armor ignored) plus the burn, which is true damage.
   // Over the crowd for a share of its circle: the gun and the bombs (a blast on the bug under it and the pack round it, the Mortar's falloff); then the missiles.
   // The bombs hit hidden bugs in the blast, so the whole is an area weapon's half of a camouflaged crowd.

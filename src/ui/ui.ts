@@ -720,6 +720,11 @@ export class Ui {
       stats += pair('Bombs', (l) => `${l.bomb} · ${l.bombEvery} s`);
       if (now.missiles || next?.missiles) stats += pair('Missiles', (l) => (l.missiles ? `${l.missiles} x${l.missileDamage} · ${l.missileEvery} s` : 'none'));
     }
+    if (now.ramp) {
+      // The lance's ramp: the most it multiplies its burn by after four seconds on one bug, and where it stands right now.
+      stats += row('Ramp', now.ramp, next?.ramp, (v) => `x${v}`);
+      if (tower.kind === 'plasma') stats += `<div><dt>Heat</dt><dd>x${Math.min(now.ramp, 1 + ((now.ramp - 1) * (tower.lockTime ?? 0)) / 4).toFixed(1)}</dd></div>`;
+    }
     if (tower.kind === 'vulcan') {
       // The barrels' speed right now (a quarter to full) and, from level 3, the armor its rounds ignore.
       stats += `<div><dt>Spin</dt><dd>${Math.round((tower.spin ?? 0.25) * 100)}%</dd></div>`;

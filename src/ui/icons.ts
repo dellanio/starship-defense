@@ -9,6 +9,8 @@ export const ICONS = {
   optical: svg('<path d="M4 12h15l6 3v2l-6 3H4z"/><path d="M4 12v8"/><path d="M11 12V8h5v4"/><path d="M9 20v4h9v-4"/><circle cx="25" cy="16" r="1.4" fill="currentColor"/>'),
   // A flame nozzle on a fuel tank.
   incin: svg('<rect x="5" y="14" width="9" height="12" rx="2"/><path d="M14 18h8l3-2v6l-3-2h-8"/><path d="M27 13c2 2 2 5 0 7M29 11c3 3 3 8 0 11"/>'),
+  // A coil lance on a pedestal throwing a row of slugs.
+  plasma: svg('<path d="M8 28h12M11 28l2-7h4l2 7"/><path d="M6 15h14l3 2v2l-3 2H6z"/><path d="M10 15v6M14 15v6"/><circle cx="26" cy="18" r="1.2" fill="currentColor"/><circle cx="30" cy="18" r="1.2" fill="currentColor"/>'),
   // A six-barrel gatling on its cradle.
   // A fighter-bomber seen from above: fuselage, swept wings, tailplane, and a bomb falling from under it.
   drone: svg('<path d="M16 4v18"/><path d="M5 15l11-4 11 4"/><path d="M11 22h10"/><circle cx="16" cy="27" r="1.8" fill="currentColor"/>'),

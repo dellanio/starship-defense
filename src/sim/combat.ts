@@ -83,6 +83,10 @@ export interface Tower {
   craft?: Aircraft;
   /** Radar: the level its auras were last laid out for (they are laid out again when it changes). */
   auraLevel?: number;
+  /** Plasma: the bug it holds, how long it has held it (the ramp) and the seconds left before the stream reaches a new one. */
+  lockId?: number;
+  lockTime?: number;
+  retarget?: number;
   /** Useful damage dealt so far (shield taken plus hull, never past the bug's health), for the damage-share survey (rule R2j). Absent until the first. */
   dealt?: number;
 }
@@ -428,7 +432,7 @@ export abstract class CombatSim {
     this.credits -= cost;
     const tower: Tower = {
       id: this.nextId++, kind, level: 0, col, row, x, z,
-      cooldown: 0.25, yaw: -Math.PI / 2, recoil: 0, mode: kind === 'rail' ? 'strong' : 'first',
+      cooldown: 0.25, yaw: -Math.PI / 2, recoil: 0, mode: kind === 'rail' || kind === 'plasma' ? 'strong' : 'first',
       amp, spent: cost, kills: 0, age: 0, earned: 0,
     };
     this.towers.push(tower);

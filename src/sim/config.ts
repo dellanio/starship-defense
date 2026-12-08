@@ -1,4 +1,4 @@
-export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar';
+export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar';
 export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower' | 'stalker';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
@@ -108,7 +108,7 @@ export const TOWER_ORDER: TowerKind[] = ['pulse', 'cryo', 'arc', 'nova', 'rail']
  * The catalog's own order (docs/tower-catalog.md numbers): Sentinel #1, Cryo #5, Howitzer #6, Sniper #7. Ricochet is a free-play
  * classic and is not in the catalog. Each new tower is inserted at its catalog number.
  */
-export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'optical', 'tesla', 'overclock', 'extractor', 'radar'];
+export const CATALOG_ORDER: TowerKind[] = ['pulse', 'flak', 'disc', 'polymer', 'cryo', 'nova', 'rail', 'mortar', 'vulcan', 'drone', 'incin', 'plasma', 'optical', 'tesla', 'overclock', 'extractor', 'radar'];
 
 /** Towers the player points with a reticle (`CombatSim.setAim`) instead of a target mode: the Mortar's shells, the Drone's circle. */
 export const AIMED: readonly TowerKind[] = ['mortar', 'drone'];
@@ -137,6 +137,8 @@ export const TOWER_ART: Record<TowerKind, { muzzleHeight: number; muzzleReach: n
   drone: { muzzleHeight: 0.722, muzzleReach: 0.234 },
   // Stand-in: until the Kit 2 model pass the Incinerator wears the Cryo's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Cryo's numbers.
   incin: { muzzleHeight: 0.69, muzzleReach: 0.89 },
+  // Stand-in: until the model pass (Part C3) the Plasma wears the Sniper's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sniper's numbers.
+  plasma: { muzzleHeight: 0.71, muzzleReach: 0.79 },
   // Stand-in: until the Kit 2 model pass the Optical wears the Sentinel's skin (render/towerModels.ts STAND_IN_TOWER), so these are the Sentinel's numbers.
   optical: { muzzleHeight: 0.58, muzzleReach: 0.79 },
   // Stand-in: until the Kit 2 model pass the Tesla wears Ricochet's skin (render/towerModels.ts STAND_IN_TOWER), so these are Ricochet's numbers.
@@ -243,6 +245,16 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
       { cost: 220, damage: 15, range: 1.2, rate: 7, speed: 2.8, orbit: 2.5, bomb: 70, splash: 1.1, bombEvery: 1.6 },
       { cost: 380, damage: 20, range: 1.2, rate: 8, speed: 3.0, orbit: 2.5, bomb: 100, splash: 1.2, bombEvery: 1.4,
         missiles: 2, missileDamage: 70, missileEvery: 2.5, missileReach: 3, missilePierce: 0.5 },
+    ],
+  },
+  plasma: {
+    // Catalog #13. A continuous stream (mech/plasma.ts): `damage` is true damage a second (times `rate`, 1 at rest, so rate cards and auras lift it), multiplied by a
+    // ramp that climbs from x1 to `ramp` over 4 s on the bug it holds and resets when it takes a new one, which costs 0.15 s. Aims at the strongest by default.
+    name: 'Plasma', role: 'Lance of white-hot slugs that burns harder the longer it holds a bug', color: 0xf2e6d0, div: 3, roles: ['antiArmor'], kit: ['energy'],
+    levels: [
+      { cost: 380, damage: 36, range: 4.5, rate: 1, ramp: 3 },
+      { cost: 340, damage: 64, range: 5.0, rate: 1, ramp: 3.5 },
+      { cost: 560, damage: 140, range: 5.5, rate: 1, ramp: 4.5 },
     ],
   },
   incin: {

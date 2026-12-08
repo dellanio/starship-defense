@@ -320,7 +320,7 @@ export class Vfx {
 
   private readonly colors = {
     pulse: color(TOWERS.pulse.color), cryo: color(TOWERS.cryo.color), arc: color(TOWERS.arc.color),
-    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), incin: color(TOWERS.incin.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color), drone: color(TOWERS.drone.color), radar: color(TOWERS.radar.color), overclock: color(TOWERS.overclock.color),
+    nova: color(TOWERS.nova.color), rail: color(TOWERS.rail.color), flak: color(TOWERS.flak.color), polymer: color(TOWERS.polymer.color), disc: color(TOWERS.disc.color), extractor: color(TOWERS.extractor.color), optical: color(TOWERS.optical.color), vulcan: color(TOWERS.vulcan.color), incin: color(TOWERS.incin.color), mortar: color(TOWERS.mortar.color), tesla: color(TOWERS.tesla.color), drone: color(TOWERS.drone.color), radar: color(TOWERS.radar.color), overclock: color(TOWERS.overclock.color), plasma: color(TOWERS.plasma.color),
     muzzle: color(0xffb45a), spark: color(0xffd49a),
     enemy: color(0xff2f7d), hot: color(0xff8a2a), shield: color(0x7a8cff), white: color(0xffffff),
     goo: color(0x6dff1f), smoke: color(0x4a3426), frost: color(0xcfefff), strike: color(0xff9a3c), gold: color(0xffd27a), danger: color(0xff2038), sell: color(0x7dffb0),
@@ -466,6 +466,24 @@ export class Vfx {
     if (n % 4 === 0) this.light(x, y + 0.3, z, this.colors.muzzle, 3, 0.06);
   }
 
+  private plasmaSlugs = 0;
+
+  /**
+   * The Plasma's stream, one call per slug: a short white-hot slug from the coil to the bug, a spit of molten sparks where it lands, a small flash at the
+   * coil every other slug and a flicker of light every fourth. Solid slugs, not a glow beam.
+   */
+  private slugs(tower: Tower, tx: number, ty: number, tz: number): void {
+    const [x, y, z] = this.muzzle(tower);
+    const dx = tx - x, dz = tz - z, dy = ty - y, length = Math.hypot(dx, dy, dz) || 1;
+    const life = 0.09;
+    const speed = length / life;
+    const n = ++this.plasmaSlugs;
+    this.sparks.emit(this.time, x, y, z, (dx / length) * speed, (dy / length) * speed, (dz / length) * speed, life, this.colors.plasma, 2.8, 0.07, 0.02, 0, 1.4, 0.1);
+    this.burst(tx, ty, tz, this.colors.muzzle, this.lowQuality ? 1 : 3, 1.4, 0.12, 0.04, 1.6, 2, 0.15);
+    if (n % 2 === 0) this.muzzleBlast(x, y, z, tower.yaw, 0.12);
+    if (n % 4 === 0) this.light(x, y + 0.3, z, this.colors.muzzle, 3, 0.06);
+  }
+
   /** Gun rounds drawn from the Drones' planes so far: the flash and the light ride on every few rounds. */
   private strafeRounds = 0;
 
@@ -556,6 +574,8 @@ export class Vfx {
           this.flame(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'vulcan') {
           this.stream(t, event.tx, event.ty, event.tz);
+        } else if (t.kind === 'plasma') {
+          this.slugs(t, event.tx, event.ty, event.tz);
         } else if (t.kind === 'drone' && event.from) {
           this.strafe(event.from, event.tx, event.ty, event.tz);
         } else if (t.kind === 'optical') {
