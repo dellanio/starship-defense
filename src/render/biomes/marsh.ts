@@ -16,8 +16,8 @@ import type { BiomeContext, BiomeHandle } from './index.ts';
 
 const PI = Math.PI;
 const FAN_REACH = 3;
-const CRUST = 0xd2b53a;
-const ACID = 0x56602a;
+const CRUST = 0xa8954a;
+const ACID = 0x3a4424;
 const TEAL = 0x3f7a74;
 const SAGE = 0x8fa79a;
 const BONE = 0xc9c2a6;
@@ -97,7 +97,7 @@ export function createMarsh(ctx: BiomeContext): BiomeHandle {
     let y = ground(pool.x, pool.z);
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.max(y, ground(pool.x + dx * rx * 1.2, pool.z + dz * rz * 1.2));
     q.setFromEuler(e.set(0, pool.yaw, 0));
-    crust.setMatrixAt(i, m.compose(p.set(pool.x, y + 0.045, pool.z), q, s.set(rx * 1.22, 1, rz * 1.22)));
+    crust.setMatrixAt(i, m.compose(p.set(pool.x, y + 0.045, pool.z), q, s.set(rx * 1.12, 1, rz * 1.12)));
     acid.setMatrixAt(i, m.compose(p.set(pool.x, y + 0.06, pool.z), q, s.set(rx, 1, rz)));
   });
   crust.receiveShadow = acid.receiveShadow = true;
@@ -108,7 +108,7 @@ export function createMarsh(ctx: BiomeContext): BiomeHandle {
   mossSpots.forEach((spot, i) => {
     const k = spot.scale;
     moss.setMatrixAt(i, m.compose(p.set(spot.x, ground(spot.x, spot.z) + 0.02, spot.z), q.setFromEuler(e.set(0, spot.yaw, 0)), s.set(0.7 + k, 0.22 + k * 0.12, 0.6 + k * 0.8)));
-    moss.setColorAt(i, color.set(0x5f7a6e).lerp(new THREE.Color(SAGE), noise2(spot.x * 0.4, spot.z * 0.4)).multiplyScalar(0.8 + k * 0.2));
+    moss.setColorAt(i, color.set(0x41564c).lerp(new THREE.Color(0x6f877b), noise2(spot.x * 0.4, spot.z * 0.4)).multiplyScalar(0.75 + k * 0.15));
   });
   moss.receiveShadow = true;
 
