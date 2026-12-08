@@ -230,6 +230,7 @@ export class Environment {
     const colors = new Float32Array(position.count * 3);
     const salt = this.look.backdrop === 'salt';
     const wet = this.look.wet ?? 0;
+    const paved = this.look.paved ?? 0;
     const sand = new THREE.Color(this.look.ground.sand), rust = new THREE.Color(this.look.ground.rust), pale = new THREE.Color(this.look.ground.pale), packed = new THREE.Color(this.look.ground.trodden);
     const color = new THREE.Color();
     // Vertices crowd towards the board and spread out into the distance.
@@ -265,6 +266,14 @@ export class Environment {
           float ripple = sin((vSand.x + soft(vSand.xz * 0.7) * 2.2) * 6.5 + vSand.z * 2.0);
           diffuseColor.rgb *= 0.8 + grain * 0.42 + ripple * 0.05 * smoothstep(0.05, 0.6, vSand.y);
           ${salt && !this.lowQuality ? 'diffuseColor.rgb *= 1.0 - cracks(vSand.xz * 0.5) * 0.3;' : ''}
+          ${paved ? `// Plaza paving: slabs of three tiles whose seams run on the tile edges, each a slightly different tone, some torn up to bare earth.
+          vec2 slab = (vSand.xz + 0.5) / 3.0;
+          vec2 slabId = floor(slab), slabF = fract(slab);
+          float seam = 1.0 - smoothstep(0.0, 0.02, min(min(slabF.x, 1.0 - slabF.x), min(slabF.y, 1.0 - slabF.y)));
+          float torn = step(0.74, grit(slabId + 17.0));
+          float paving = ${paved.toFixed(2)} * (1.0 - torn);
+          diffuseColor.rgb *= mix(1.0, (0.9 + grit(slabId) * 0.18) * (1.0 - seam * 0.5), paving);
+          diffuseColor.rgb *= 1.0 - torn * ${paved.toFixed(2)} * 0.22;` : ''}
           ${wet ? `float wetness = soft(vSand.xz * 0.3) * 0.7 + soft(vSand.xz * 1.3) * 0.3;
           float puddle = smoothstep(0.615, 0.645, wetness) * ${wet.toFixed(2)};
           // Dark soaked mud rings the water; the water itself, seen from above, is the pale sky.
@@ -287,7 +296,7 @@ export class Environment {
           }`);
       }
     };
-    material.customProgramCacheKey = () => (salt ? 'salt-flats' : wet ? `wet-ground-${wet}` : 'desert-sand');
+    material.customProgramCacheKey = () => (salt ? 'salt-flats' : wet || paved ? `wet-ground-${wet}-paved-${paved}` : 'desert-sand');
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     this.group.add(mesh);

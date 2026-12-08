@@ -23,7 +23,7 @@ const SAGE = 0x8fa79a;
 const BONE = 0xc9c2a6;
 
 /** One fan: seven thin blades opening from a stem, teal at the root and sage at the tips. */
-function fanGeometry(): THREE.BufferGeometry {
+export function fanGeometry(): THREE.BufferGeometry {
   const blades: THREE.BufferGeometry[] = [];
   const root = new THREE.Color(0x1f3d38), tip = new THREE.Color(SAGE).lerp(new THREE.Color(TEAL), 0.35);
   for (let k = 0; k < 7; k++) {

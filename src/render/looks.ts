@@ -40,6 +40,8 @@ export interface Look {
   ground: { sand: number; rust: number; pale: number; trodden: number };
   /** 0..1: shallow puddles in the ground that take the sky (campaign marsh). */
   wet?: number;
+  /** 0..1: cracked plaza paving over the ground, slabs of three tiles, some torn up (campaign city). */
+  paved?: number;
   /** The lane road's bed and banks, when the look wants its own (the first looks keep the brown earth road). */
   road?: { bed: number; bank: number };
   rocks: { tone: number; dark: number };
@@ -231,7 +233,31 @@ export const LOOKS: Record<LookId, Look> = {
     weather: 'snow',
     ambience: { wind: 0.6, hum: 0.1 },
   },
-  city: { ...FIRST.salt, id: 'city', landmark: 'plaza', place: { x: -17, z: 5.5, yaw: 0, height: 4.5 } },
+  // Fallen City: a rainy night in a colony town that fell. Bluish slate (not black) underfoot with puddles that catch the transport's white
+  // floodlights, concrete shells with rebar beyond the wall, the teal fans and sage moss of Hadra in the gaps, the plaza by the north-east corner.
+  city: {
+    id: 'city',
+    sky: {
+      horizon: [0.13, 0.15, 0.18], low: [0.06, 0.075, 0.1], zenith: [0.015, 0.02, 0.035],
+      band: [0.02, 0.02, 0.025], far: [0.07, 0.085, 0.1], stars: 0.05, sun: null, moons: [],
+    },
+    fog: { color: [0.13, 0.15, 0.18], nearScale: 1.2 },
+    exposure: 0.9,
+    lights: {
+      hemiSky: 0x6f7c8c, hemiGround: 0x2a3038, hemi: [0.9, 1.4],
+      key: { color: 0xe9eef0, intensity: [3.4, 4.0], pos: [9, 10, 7] },
+      rim: { color: 0x9fb4c8, intensity: 0.9, pos: [-7, 5, -10] },
+    },
+    ground: { sand: 0x3f4b55, rust: 0x2a3239, pale: 0x56626b, trodden: 0x6c757c },
+    rocks: { tone: 0x5a646c, dark: 0x30383f },
+    wet: 0.45,
+    paved: 0.9,
+    backdrop: 'biome',
+    landmark: 'plaza',
+    place: { x: 8, z: -12.5, yaw: 0, height: 3.5 },
+    weather: 'rain',
+    ambience: { wind: 0.3, hum: 0.2 },
+  },
   ash: { ...FIRST.canyon, id: 'ash', landmark: 'chimney-trunk', place: { x: 12, z: -5, yaw: 0, height: 5.5 } },
   nest: { ...FIRST.salt, id: 'nest', landmark: 'nest-chimney', place: { x: 5.5, z: -12, yaw: 0, height: 6 } },
 };

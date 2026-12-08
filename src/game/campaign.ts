@@ -104,7 +104,7 @@ export const PHASES: Phase[] = [
     stage: PHASE7,
   },
   {
-    n: 8, id: 'phase-8', name: 'Fallen City', act: 3, mode: 'siege', look: 'salt', playable: true,
+    n: 8, id: 'phase-8', name: 'Fallen City', act: 3, mode: 'siege', look: 'city', playable: true,
     story: [
       'The call went out, and the city answered: there are survivors in the ruins, and a transport is coming down for them.',
       'The swarm comes out of every street at once now. Some of it you will not see until it is on the wall.',

@@ -4,6 +4,7 @@ import type { Materials } from '../kit.ts';
 import type { Look, LookId } from '../looks.ts';
 import type { LaneMap } from '../../sim/laneMap.ts';
 import type { SiegeMap } from '../../sim/siege/siegeMap.ts';
+import { createCity } from './city.ts';
 import { createGrove } from './grove.ts';
 import { createMarsh } from './marsh.ts';
 import { createPlateau } from './plateau.ts';
@@ -33,4 +34,4 @@ export interface BiomeHandle {
 }
 
 /** The scenery of each campaign look, built by the field once; the first three looks draw their own way and have none. */
-export const BIOMES: Partial<Record<LookId, (ctx: BiomeContext) => BiomeHandle>> = { grove: createGrove, marsh: createMarsh, mine: createMine, plateau: createPlateau };
+export const BIOMES: Partial<Record<LookId, (ctx: BiomeContext) => BiomeHandle>> = { city: createCity, grove: createGrove, marsh: createMarsh, mine: createMine, plateau: createPlateau };
