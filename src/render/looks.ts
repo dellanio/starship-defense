@@ -203,7 +203,34 @@ export const LOOKS: Record<LookId, Look> = {
     weather: 'pollen',
     ambience: { wind: 0.3, hum: 0.25 },
   },
-  plateau: { ...FIRST.aurora, id: 'plateau', landmark: 'antenna', place: { x: 9, z: -9, yaw: 0, height: 6 } },
+  // Ice Plateau: a windy day, cold white light, snow with blue ice where the wind swept it, sastrugi along the roads, fumarole seracs at the far
+  // edge and the sides, the storm opening on the two big moons, the relay antenna by the base with its small red light.
+  plateau: {
+    id: 'plateau',
+    sky: {
+      horizon: [0.7, 0.76, 0.82], low: [0.52, 0.63, 0.74], zenith: [0.2, 0.33, 0.5],
+      band: [0.02, 0.025, 0.03], far: [0.56, 0.64, 0.72], stars: 0, sun: null,
+      moons: [
+        { dir: [-0.42, 0.3, -0.86], size: 0.085, tone: [0.86, 0.88, 0.92] },
+        { dir: [0.2, 0.36, -0.91], size: 0.04, tone: [0.82, 0.72, 0.64] },
+      ],
+    },
+    fog: { color: [0.72, 0.78, 0.84], nearScale: 1.3 },
+    exposure: 0.9,
+    lights: {
+      hemiSky: 0xd8e4f0, hemiGround: 0x8fa4b4, hemi: [1.2, 1.8],
+      key: { color: 0xe6eef5, intensity: [3.2, 3.8], pos: [-7, 12, 6] },
+      rim: { color: 0xbcd4ec, intensity: 0.8, pos: [7, 5, -10] },
+    },
+    ground: { sand: 0xc4d0da, rust: 0x8fb3cc, pale: 0xe9eef2, trodden: 0x9aa9b6 },
+    rocks: { tone: 0x8a9cab, dark: 0x41566a },
+    road: { bed: 0xb0bcc8, bank: 0x6a7886 },
+    backdrop: 'biome',
+    landmark: 'antenna',
+    place: { x: 6, z: -8.4, yaw: 0, height: 6 },
+    weather: 'snow',
+    ambience: { wind: 0.6, hum: 0.1 },
+  },
   city: { ...FIRST.salt, id: 'city', landmark: 'plaza', place: { x: -17, z: 5.5, yaw: 0, height: 4.5 } },
   ash: { ...FIRST.canyon, id: 'ash', landmark: 'chimney-trunk', place: { x: 12, z: -5, yaw: 0, height: 5.5 } },
   nest: { ...FIRST.salt, id: 'nest', landmark: 'nest-chimney', place: { x: 5.5, z: -12, yaw: 0, height: 6 } },

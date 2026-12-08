@@ -95,7 +95,7 @@ export const PHASES: Phase[] = [
     stage: PHASE6,
   },
   {
-    n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'aurora', playable: true,
+    n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'plateau', playable: true,
     story: [
       'Only from the Ice Plateau does the fleet hear you: the relay antenna still stands at the top, under a crust of frost.',
       'Two roads climb to it, and the swarm has learned to use both. Some of them come by air now, shielded and slow.',

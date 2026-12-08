@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE7 } from '../src/game/stages/phase7.ts';
 import { laneMapFor } from '../src/sim/laneMap.ts';
@@ -6,6 +6,7 @@ import { CLEAR_BONUS } from '../src/sim/config.ts';
 import { income, pressureIndex, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { arsenalFor } from '../src/sim/stage.ts';
+import { checkCampaignLook } from './helpers/campaign-look.ts';
 
 /**
  * Plan Task K2.12: phase 7, Ice Plateau (Lane), two roads up to the antenna that merge into one. Eight waves in the sawtooth O P P B P P B F, the Tesla,
@@ -13,7 +14,7 @@ import { arsenalFor } from '../src/sim/stage.ts';
  * and the last wave uses both. The pressure rules (R1, R3) run over every playable phase in balance-rules.spec.ts and the win-rate targets in
  * campaign-balance.spec.ts; this file pins what is particular to the phase.
  */
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Ice Plateau draws'), 'rules are platform independent'));
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Ice Plateau wears'), 'rules are platform independent'));
 
 const map = laneMapFor(PHASE7);
 const std = (wave: number) => CLEAR_BONUS.base + CLEAR_BONUS.perWave * wave;
@@ -30,9 +31,9 @@ function distanceToRoads(x: number, z: number): number {
   return best;
 }
 
-test('phase 7 is Ice Plateau: a playable Lane of Act III after Acid Marsh, with the aurora look until its own scenery exists', () => {
+test('phase 7 is Ice Plateau: a playable Lane of Act III after Acid Marsh, in its own plateau look', () => {
   const phase = PHASES[6];
-  expect(phase).toMatchObject({ n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'aurora', playable: true });
+  expect(phase).toMatchObject({ n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'plateau', playable: true });
   expect(phase.stage).toBe(PHASE7);
   expect(phase.story.length).toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
@@ -109,24 +110,8 @@ test('the run starts: bugs of a side-road group come out of the side entry', () 
   expect(Math.hypot(e.x - p.x, e.z - p.z)).toBeLessThan(0.3);
 });
 
-const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
-const diag = (page: Page) => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
-
-test('Ice Plateau draws its two roads in the aurora look, inside the lane budget', async ({ page, isMobile }, info) => {
-  test.setTimeout(90_000);
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
-  await hooks(page, 'seed', 7);
-  await hooks(page, 'startStage', 'plateau');
-  await page.waitForTimeout(1500);
-  const d = await diag(page);
-  expect(d.look).toBe('aurora');
-  expect(d.mode).toBe('lane');
-  await page.screenshot({ path: `artifacts/campaign/plateau-empty-${info.project.name}.png` });
-  expect(d.renderer.triangles).toBeLessThanOrEqual(isMobile ? 300_000 : 750_000);
-  expect(d.renderer.calls).toBeLessThanOrEqual(isMobile ? 160 : 300);
-  expect(errors).toEqual([]);
+// Phone portrait reads about 10 against 7.1 for the frozen canyon, so the floor is 8 as in phases 4 and 5 (ledger Task 9).
+test('Ice Plateau wears its own look: the relay antenna, the fumarole seracs, inside the budgets', async ({ page, isMobile }, info) => {
+  test.setTimeout(120_000);
+  await checkCampaignLook(page, { stage: 'plateau', look: 'plateau', landmark: 'antenna', signature: 'seracs', min: 6, median: 8, isMobile, project: info.project.name });
 });

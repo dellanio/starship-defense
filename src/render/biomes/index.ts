@@ -6,6 +6,7 @@ import type { LaneMap } from '../../sim/laneMap.ts';
 import type { SiegeMap } from '../../sim/siege/siegeMap.ts';
 import { createGrove } from './grove.ts';
 import { createMarsh } from './marsh.ts';
+import { createPlateau } from './plateau.ts';
 import { createMine } from './mine.ts';
 
 /** What a biome module gets to build its scenery: the field's groups, its look and map, and what it must keep off. */
@@ -32,4 +33,4 @@ export interface BiomeHandle {
 }
 
 /** The scenery of each campaign look, built by the field once; the first three looks draw their own way and have none. */
-export const BIOMES: Partial<Record<LookId, (ctx: BiomeContext) => BiomeHandle>> = { grove: createGrove, marsh: createMarsh, mine: createMine };
+export const BIOMES: Partial<Record<LookId, (ctx: BiomeContext) => BiomeHandle>> = { grove: createGrove, marsh: createMarsh, mine: createMine, plateau: createPlateau };
