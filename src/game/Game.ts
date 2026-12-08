@@ -7,6 +7,7 @@ import { FOCUS, FocusPlanner, sideCenter, sidePressure, type Focus, type FocusBu
 import { PHASES, endingOf, isOpen, medalFor, recordResult, type Phase } from './campaign.ts';
 import type { Difficulty } from '../sim/config.ts';
 import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
+import { FREE_LANE_CATALOG, FREE_SIEGE_CATALOG } from '../sim/catalog.ts';
 import { PIECE_HALF, PIECE_HEIGHT, pickPiece, type PieceBox } from '../render/picking.ts';
 import { View } from '../render/view.ts';
 import { AIMED, TOWERS, type Division, type EnemyKind, type TargetMode, type TowerKind, type TowerSpec } from '../sim/config.ts';
@@ -18,7 +19,7 @@ import { SiegeSim } from '../sim/siege/siege.ts';
 import { Sim } from '../sim/sim.ts';
 import { Ui, type AlertView, type BuildKind, type Screen, type UiAction } from '../ui/ui.ts';
 import { Input } from './input.ts';
-import { loadSave, writeSave } from './storage.ts';
+import { bestKey, loadSave, writeSave } from './storage.ts';
 import { buildScenario, crowd, TEST_STATES } from './scenarios.ts';
 import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
@@ -260,7 +261,10 @@ export class Game {
     this.campaign = null;
     this.seed += 1;
     const siege = this.save.settings.mode === 'siege';
-    this.sim = siege ? new SiegeSim(this.save.settings.difficulty, this.seed) : new Sim(this.save.settings.difficulty, this.seed);
+    const catalog = this.save.settings.arsenal === 'catalog';
+    this.sim = siege
+      ? new SiegeSim(this.save.settings.difficulty, this.seed, catalog ? FREE_SIEGE_CATALOG : FREE_SIEGE_STAGE)
+      : new Sim(this.save.settings.difficulty, this.seed, catalog ? FREE_LANE_CATALOG : FREE_LANE_STAGE);
     this.resetRunState();
     this.setScreen('playing');
     if (siege) this.ui.banner('Outpost perimeter', 'Reinforce the wall, then start the wave');
@@ -816,7 +820,7 @@ export class Game {
       case 'end': {
         // A won phase earns its medal at once: pausing and leaving before the result appears must not lose it.
         this.recordCampaignResult();
-        const key = this.siege ? `siege:${this.sim.difficulty}` as const : this.sim.difficulty;
+        const key = bestKey(this.siege ? 'siege' : 'lane', (this.sim as Sim | SiegeSim).stage.id.endsWith('-catalog') ? 'catalog' : 'classic', this.sim.difficulty);
         const best = this.save.best[key] ?? 0;
         if (!this.campaign && this.sim.score > best) { this.save.best[key] = this.sim.score; writeSave(this.save); }
         this.cancelTools();
@@ -913,7 +917,7 @@ export class Game {
       sim: this.sim, screen: this.screen, build: this.build, division: this.activeDivision(), selected: this.selected, striking: this.striking,
       speed: this.speed, held: this.held, pendingTile: !!this.pendingTile && !!this.build, touch: this.touch,
       picked: this.picked, pendingRow: this.build === 'wall' ? this.pendingRow : null,
-      best: this.save.best[settings.mode === 'siege' ? `siege:${settings.difficulty}` as const : settings.difficulty] ?? 0,
+      best: this.save.best[bestKey(settings.mode, settings.arsenal, settings.difficulty)] ?? 0,
       menuMode: settings.mode,
       cameraManual: !!this.siege && this.view.rig.manual,
       campaign: this.campaign ? { medal: medalFor(this.sim.lives, this.sim.maxLives, this.sim.phase === 'won'), hasNext: !!PHASES[this.campaign.phase.n]?.playable || !!endingOf(this.campaign.phase) } : null,

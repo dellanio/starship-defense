@@ -523,7 +523,8 @@ body.reduced-motion .alert { animation: none; }
   .menu-card { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: min(520px, 100%); }
   .menu-card > * { grid-column: 1 / -1; }
   .menu-card .free-label, .menu-card .record { display: none; }
-  .menu-card .segmented[aria-label="Mode"] { order: 1; }
+  .menu-card .segmented[aria-label="Mode"] { order: 1; grid-column: 1; }
+  .menu-card .segmented[aria-label="Arsenal"] { order: 1; grid-column: 2; }
   .menu-card [data-act="campaign"] { order: 2; grid-column: 1; }
   .menu-card [data-act="start"] { order: 3; grid-column: 2; min-height: 46px; }
   .menu-card .row { order: 4; }

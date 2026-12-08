@@ -21,6 +21,8 @@ export interface Settings {
   quality: 'auto' | 'high' | 'low';
   difficulty: Difficulty;
   mode: 'lane' | 'siege';
+  /** Free play: the classic five towers, or every catalog tower (plan C1). */
+  arsenal: 'classic' | 'catalog';
 }
 
 export type BuildKind = TowerKind | 'wall';
@@ -162,6 +164,10 @@ const SHELL = `
     <div class="segmented" role="radiogroup" aria-label="Mode">
       <button role="radio" data-set="mode" data-value="lane">Lane</button>
       <button role="radio" data-set="mode" data-value="siege">Siege</button>
+    </div>
+    <div class="segmented" role="radiogroup" aria-label="Arsenal">
+      <button role="radio" data-set="arsenal" data-value="classic">Classic</button>
+      <button role="radio" data-set="arsenal" data-value="catalog">Catalog</button>
     </div>
     <p class="record" data-t="record"></p>
     <button class="free" data-act="start">${ICONS.play}<span>Deploy</span></button>
