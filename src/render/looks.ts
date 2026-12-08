@@ -40,6 +40,8 @@ export interface Look {
   ground: { sand: number; rust: number; pale: number; trodden: number };
   /** 0..1: shallow puddles in the ground that take the sky (campaign marsh). */
   wet?: number;
+  /** The lane road's bed and banks, when the look wants its own (the first looks keep the brown earth road). */
+  road?: { bed: number; bank: number };
   rocks: { tone: number; dark: number };
   /** 'biome': the look's own module (src/render/biomes/) draws the horizon. */
   backdrop: 'mesas' | 'salt' | 'canyon' | 'biome';
@@ -152,7 +154,31 @@ export const LOOKS: Record<LookId, Look> = {
     weather: 'dust',
     ambience: { wind: 0.35, hum: 0.3 },
   },
-  grove: { ...FIRST.canyon, id: 'grove', landmark: 'sheds', place: { x: 0, z: -8.8, yaw: 0, height: 1.9 } },
+  // Fungus Grove: a humid half-light under giant caps, diffuse grey-green light with no sun, near-black loam with a pale trodden trail so the
+  // swarm reads, bone and grey-ochre fungi with a cream glow under the caps at the far edge and the sides, spores drifting, the sheds up the road.
+  grove: {
+    id: 'grove',
+    sky: {
+      horizon: [0.36, 0.39, 0.33], low: [0.24, 0.27, 0.23], zenith: [0.08, 0.1, 0.09],
+      band: [0.02, 0.025, 0.02], far: [0.16, 0.18, 0.15], stars: 0, sun: null, moons: [],
+    },
+    fog: { color: [0.32, 0.35, 0.3], nearScale: 1.1 },
+    exposure: 1.12,
+    lights: {
+      hemiSky: 0xb8c2b0, hemiGround: 0x3a3a2e, hemi: [1.3, 1.9],
+      key: { color: 0xe6ead8, intensity: [2.8, 3.3], pos: [-8, 9, 7] },
+      rim: { color: 0xd8cfae, intensity: 0.8, pos: [8, 5, -10] },
+    },
+    ground: { sand: 0x242920, rust: 0x161a14, pale: 0x464a3c, trodden: 0x6e6c5c },
+    rocks: { tone: 0x4c4a40, dark: 0x26261f },
+    wet: 0.25,
+    road: { bed: 0x8a7f62, bank: 0x3e3a2c },
+    backdrop: 'biome',
+    landmark: 'sheds',
+    place: { x: 0, z: -8.8, yaw: 0, height: 1.9 },
+    weather: 'spores',
+    ambience: { wind: 0.2, hum: 0.2 },
+  },
   // Acid Marsh: a pearl-grey morning over a flooded plain, low warm light through the mist, dark mud with a mid-grey trodden field so the
   // swarm reads, yellow crust only around the acid, teal fans and silver moss beyond the wall, the half-sunken station to the north-east.
   marsh: {

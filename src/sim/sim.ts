@@ -117,6 +117,9 @@ export class Sim extends CombatSim {
     return true;
   }
 
+  /** Drops the spawns still waiting in this wave (the test crowd replaces them). */
+  clearIncoming(): void { this.queue.length = 0; }
+
   /** `route`: which road of the stage it walks (LaneMap.routes), the main trail when absent. */
   spawn(kind: EnemyKind, hpScale: number, dist = 0, route = 0): Enemy {
     const lane = kind === 'leviathan' || kind === 'ram' ? 0 : (this.rng() - 0.5) * (kind === 'mite' ? 0.46 : 0.24);

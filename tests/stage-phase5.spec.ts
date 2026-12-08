@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { play } from '../scripts/bots.ts';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE4 } from '../src/game/stages/phase4.ts';
@@ -8,6 +8,7 @@ import { CLEAR_BONUS } from '../src/sim/config.ts';
 import { creditsAvailable, income, pressureIndex, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { arsenalFor } from '../src/sim/stage.ts';
+import { checkCampaignLook } from './helpers/campaign-look.ts';
 
 /**
  * Plan Task K1.7: phase 5, Fungus Grove (Lane), the second stage of Act II. Eight waves in the sawtooth O P P B P P B F on a long serpentine
@@ -15,7 +16,7 @@ import { arsenalFor } from '../src/sim/stage.ts';
  * wave that closes the phase carrying a heavy Bulwark as the stand-in for the Matriarch. The pressure rules (R1, R3) run over every playable
  * phase in balance-rules.spec.ts and the win-rate targets in campaign-balance.spec.ts; this file pins what is particular to the phase.
  */
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Fungus Grove draws'), 'rules are platform independent'));
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Fungus Grove wears'), 'rules are platform independent'));
 
 const map = laneMapFor(PHASE5);
 const std = (wave: number) => CLEAR_BONUS.base + CLEAR_BONUS.perWave * wave;
@@ -32,9 +33,9 @@ function distanceToRoute(x: number, z: number): number {
   return best;
 }
 
-test('phase 5 is Fungus Grove: a playable Lane of Act II after Mine Seven, with the canyon look until its own scenery exists', () => {
+test('phase 5 is Fungus Grove: a playable Lane of Act II after Mine Seven, in its own grove look', () => {
   const phase = PHASES[4];
-  expect(phase).toMatchObject({ n: 5, id: 'phase-5', name: 'Fungus Grove', act: 2, mode: 'lane', look: 'canyon', playable: true });
+  expect(phase).toMatchObject({ n: 5, id: 'phase-5', name: 'Fungus Grove', act: 2, mode: 'lane', look: 'grove', playable: true });
   expect(phase.stage).toBe(PHASE5);
   expect(PHASE5.id).toBe('phase-5');
   expect(phase.story.length, 'a briefing of two or three lines').toBeGreaterThanOrEqual(2);
@@ -148,25 +149,8 @@ test('the kit expert uses the new towers on this trail; the patient economy play
   expect(rusher.wave).toBeLessThanOrEqual(5);
 });
 
-const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
-const diag = (page: Page) => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
-
-test('Fungus Grove draws its serpentine trail in the canyon look, inside the lane budget', async ({ page, isMobile }, info) => {
-  test.setTimeout(90_000);
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
-  await hooks(page, 'seed', 7);
-  await hooks(page, 'startStage', 'grove');
-  await page.waitForTimeout(1500);
-  const d = await diag(page);
-  expect(d.look).toBe('canyon');
-  expect(d.mode).toBe('lane');
-  expect(d.fieldPath).toBeCloseTo(map.pathLength, 6);
-  await page.screenshot({ path: `artifacts/campaign/grove-empty-${info.project.name}.png` });
-  expect(d.renderer.triangles).toBeLessThanOrEqual(isMobile ? 300_000 : 750_000);
-  expect(d.renderer.calls).toBeLessThanOrEqual(isMobile ? 160 : 300);
-  expect(errors).toEqual([]);
+// Phone portrait reads 9.7-10.9 against 7.1 for the frozen canyon on the same road shape, so the floor is 8 as in Mine Seven (ledger Task 8).
+test('Fungus Grove wears its own look: the sheds along the road, the giant fungi, inside the budgets', async ({ page, isMobile }, info) => {
+  test.setTimeout(120_000);
+  await checkCampaignLook(page, { stage: 'grove', look: 'grove', landmark: 'sheds', signature: 'fungi', min: 20, median: 8, isMobile, project: info.project.name });
 });

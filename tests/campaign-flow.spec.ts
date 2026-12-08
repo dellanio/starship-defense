@@ -430,7 +430,7 @@ test('phase 5 opens only after phase 4 is won, a lane on a long serpentine trail
   const d = await diag(page);
   expect(d.campaign).toBe(5);
   expect(d.mode).toBe('lane');
-  expect(d.look).toBe('canyon');
+  expect(d.look).toBe('grove');
   expect(d.fieldPath, 'the long trail').toBeGreaterThan(45);
   // Eight towers are more than one row of five: the dock groups them in division tabs, and the three new ones sit on the Heavy and Support tabs.
   const tabs = await page.locator('[data-act="division"]').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.div)));

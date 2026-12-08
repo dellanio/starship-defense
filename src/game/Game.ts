@@ -20,7 +20,7 @@ import { Sim } from '../sim/sim.ts';
 import { Ui, type AlertView, type BuildKind, type Screen, type UiAction } from '../ui/ui.ts';
 import { Input } from './input.ts';
 import { bestKey, loadSave, writeSave } from './storage.ts';
-import { buildScenario, crowd, TEST_STATES } from './scenarios.ts';
+import { buildScenario, crowd, laneCrowd, TEST_STATES } from './scenarios.ts';
 import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
 import { PHASE4 } from './stages/phase4.ts';
@@ -1016,7 +1016,7 @@ export class Game {
           this.seed += 1;
           const lane = new Sim(this.save.settings.difficulty, this.seed, id === 'ash' ? PHASE9 : id === 'plateau' ? PHASE7 : id === 'grove' ? PHASE5 : PHASE3);
           this.campaign = null;
-          this.sim = lane;
+          this.sim = crowded ? laneCrowd(lane) : lane;
           this.resetRunState();
           this.showPhase(PHASES[id === 'ash' ? 8 : id === 'plateau' ? 6 : id === 'grove' ? 4 : 2], lane, look);
           this.setScreen('playing');

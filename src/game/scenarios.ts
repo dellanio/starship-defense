@@ -166,3 +166,23 @@ export function buildScenario(state: Exclude<TestState, 'menu'>, difficulty: Dif
   sim.events.length = 0;
   return sim;
 }
+
+/**
+ * The lane counterpart of `crowd` (plan 2026-12-08-cenarios-4-10, Task 8): ninety tough bugs strung along the first part of the trail, so a
+ * lane look can be judged with the swarm on it. They start in the first 60% of the road and are tough, so none leaks while it is looked at.
+ */
+export function laneCrowd(sim: Sim): Sim {
+  const mix: [EnemyKind, number][] = [['mite', 36], ['skitter', 24], ['strider', 22], ['bulwark', 8]];
+  sim.callWave();
+  sim.clearIncoming();
+  const length = sim.map.pathLength * 0.6;
+  let n = 0;
+  for (const [kind, count] of mix) for (let i = 0; i < count; i++, n++) sim.spawn(kind, 60, 0.5 + ((n * 37) % 90) / 90 * length);
+  const lives = sim.lives;
+  for (let i = 0; i < 60; i++) {
+    sim.step(1 / 60);
+    sim.lives = lives;
+    sim.events.length = 0;
+  }
+  return sim;
+}

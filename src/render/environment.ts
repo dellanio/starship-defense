@@ -388,11 +388,11 @@ export class Environment {
 
   private createRoad(road: PathPoint[]): void {
     // The trodden lane is the lightest ground, so the dark shells stand out on it.
-    const earth = new THREE.MeshStandardMaterial({ color: 0x8c6544, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+    const earth = new THREE.MeshStandardMaterial({ color: this.look.road?.bed ?? 0x8c6544, roughness: 1, metalness: 0, side: THREE.DoubleSide });
     const bed = new THREE.Mesh(this.ribbon([[-0.46, 0.004], [0, 0.002], [0.46, 0.004]], road), earth);
     bed.receiveShadow = true;
     this.group.add(bed);
-    const bank = new THREE.MeshStandardMaterial({ color: 0x5c3420, roughness: 1, metalness: 0, side: THREE.DoubleSide, flatShading: true });
+    const bank = new THREE.MeshStandardMaterial({ color: this.look.road?.bank ?? 0x5c3420, roughness: 1, metalness: 0, side: THREE.DoubleSide, flatShading: true });
     for (const side of [-1, 1]) {
       const berm = new THREE.Mesh(this.ribbon([[side * 0.43, 0.003], [side * 0.495, 0.075], [side * 0.575, -0.02]], road), bank);
       berm.receiveShadow = true;

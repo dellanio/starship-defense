@@ -77,7 +77,7 @@ export const PHASES: Phase[] = [
     stage: PHASE4,
   },
   {
-    n: 5, id: 'phase-5', name: 'Fungus Grove', act: 2, mode: 'lane', look: 'canyon', playable: true,
+    n: 5, id: 'phase-5', name: 'Fungus Grove', act: 2, mode: 'lane', look: 'grove', playable: true,
     story: [
       'Fungus Grove was a research station: three long sheds along one road, and every shed is full of eggs.',
       'This attack is organised. Something at the far end is giving the orders, and it is not a soldier.',
