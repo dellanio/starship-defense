@@ -10,6 +10,7 @@ import { createGrove } from './grove.ts';
 import { createMarsh } from './marsh.ts';
 import { createPlateau } from './plateau.ts';
 import { createMine } from './mine.ts';
+import { createNest } from './nest.ts';
 
 /** What a biome module gets to build its scenery: the field's groups, its look and map, and what it must keep off. */
 export interface BiomeContext {
@@ -35,4 +36,4 @@ export interface BiomeHandle {
 }
 
 /** The scenery of each campaign look, built by the field once; the first three looks draw their own way and have none. */
-export const BIOMES: Partial<Record<LookId, (ctx: BiomeContext) => BiomeHandle>> = { ash: createAsh, city: createCity, grove: createGrove, marsh: createMarsh, mine: createMine, plateau: createPlateau };
+export const BIOMES: Partial<Record<LookId, (ctx: BiomeContext) => BiomeHandle>> = { ash: createAsh, city: createCity, grove: createGrove, marsh: createMarsh, mine: createMine, nest: createNest, plateau: createPlateau };

@@ -44,6 +44,8 @@ export interface Look {
   paved?: number;
   /** 'biome': the look's module dresses the board's blocked lane tiles itself (no outpost clutter on them). */
   blockedTiles?: 'biome';
+  /** 0..1: the floor set in organic cells with dark veins between them (campaign nest). */
+  cells?: number;
   /** The lane road's bed and banks, when the look wants its own (the first looks keep the brown earth road). */
   road?: { bed: number; bank: number };
   rocks: { tone: number; dark: number };
@@ -287,5 +289,29 @@ export const LOOKS: Record<LookId, Look> = {
     weather: 'ash',
     ambience: { wind: 0.3, hum: 0.35 },
   },
-  nest: { ...FIRST.salt, id: 'nest', landmark: 'nest-chimney', place: { x: 5.5, z: -12, yaw: 0, height: 6 } },
+  // Mother Nest: a cavern with no sky. Dark unsaturated floor, a cold point of light from above, cold rim light on the swarm, amber only in the
+  // veins high on the breathing walls, threads hanging from a ceiling out of frame, dust in the air, the nest chimney to the north-east.
+  nest: {
+    id: 'nest',
+    sky: {
+      horizon: [0.035, 0.026, 0.022], low: [0.03, 0.022, 0.02], zenith: [0.01, 0.008, 0.008],
+      band: [0, 0, 0], far: [0.05, 0.036, 0.03], stars: 0, sun: null, moons: [],
+    },
+    fog: { color: [0.05, 0.038, 0.032], nearScale: 1.3 },
+    exposure: 1.3,
+    lights: {
+      hemiSky: 0x7a8a94, hemiGround: 0x3a2a22, hemi: [1.0, 1.6],
+      key: { color: 0xa9c4cc, intensity: [4.0, 4.6], pos: [-4, 14, 3] },
+      rim: { color: 0xa9c4cc, intensity: 1.6, pos: [6, 5, -10] },
+    },
+    ground: { sand: 0x3a2a22, rust: 0x241a15, pale: 0x4a3c34, trodden: 0x5e5048 },
+    rocks: { tone: 0x4a3a30, dark: 0x241a15 },
+    wet: 0.2,
+    cells: 0.8,
+    backdrop: 'biome',
+    landmark: 'nest-chimney',
+    place: { x: 9.5, z: -11.5, yaw: 0, height: 4 },
+    weather: 'embers',
+    ambience: { wind: 0.1, hum: 0.5 },
+  },
 };

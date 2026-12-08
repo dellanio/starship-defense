@@ -122,7 +122,7 @@ export const PHASES: Phase[] = [
     stage: PHASE9,
   },
   {
-    n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'salt', playable: true,
+    n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'nest', playable: true,
     story: [
       'This is where everything comes from. The base is dug in over the nest itself, and every burrow opens at once.',
       'The Gunship flew in last, so the whole arsenal is yours. You will need all of it.',

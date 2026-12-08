@@ -48,6 +48,7 @@ test.describe('looks', () => {
       if (look.wet !== undefined) { expect(look.wet, id).toBeGreaterThanOrEqual(0); expect(look.wet, id).toBeLessThanOrEqual(1); }
       if (look.road) for (const c of [look.road.bed, look.road.bank]) { expect(Number.isInteger(c), id).toBe(true); expect(c, id).toBeGreaterThanOrEqual(0); expect(c, id).toBeLessThanOrEqual(0xffffff); }
       if (look.paved !== undefined) { expect(look.paved, id).toBeGreaterThanOrEqual(0); expect(look.paved, id).toBeLessThanOrEqual(1); }
+      if (look.cells !== undefined) { expect(look.cells, id).toBeGreaterThanOrEqual(0); expect(look.cells, id).toBeLessThanOrEqual(1); }
       expect(look.ambience.wind).toBeGreaterThanOrEqual(0);
       expect(look.ambience.wind).toBeLessThanOrEqual(1);
       expect(look.ambience.hum).toBeGreaterThanOrEqual(0);

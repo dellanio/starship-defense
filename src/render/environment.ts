@@ -231,6 +231,7 @@ export class Environment {
     const salt = this.look.backdrop === 'salt';
     const wet = this.look.wet ?? 0;
     const paved = this.look.paved ?? 0;
+    const cells = this.look.cells ?? 0;
     const sand = new THREE.Color(this.look.ground.sand), rust = new THREE.Color(this.look.ground.rust), pale = new THREE.Color(this.look.ground.pale), packed = new THREE.Color(this.look.ground.trodden);
     const color = new THREE.Color();
     // Vertices crowd towards the board and spread out into the distance.
@@ -266,6 +267,8 @@ export class Environment {
           float ripple = sin((vSand.x + soft(vSand.xz * 0.7) * 2.2) * 6.5 + vSand.z * 2.0);
           diffuseColor.rgb *= 0.8 + grain * 0.42 + ripple * 0.05 * smoothstep(0.05, 0.6, vSand.y);
           ${salt && !this.lowQuality ? 'diffuseColor.rgb *= 1.0 - cracks(vSand.xz * 0.5) * 0.3;' : ''}
+          ${cells ? `// Living floor: the swarm's resin set in cells, dark veins between them (the same seams as the salt, closer and darker).
+          diffuseColor.rgb *= 1.0 - cracks(vSand.xz * 0.9) * ${(0.5 * cells).toFixed(2)};` : ''}
           ${paved ? `// Plaza paving: slabs of three tiles whose seams run on the tile edges, each a slightly different tone, some torn up to bare earth.
           vec2 slab = (vSand.xz + 0.5) / 3.0;
           vec2 slabId = floor(slab), slabF = fract(slab);
@@ -281,7 +284,7 @@ export class Environment {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${this.look.sky.horizon.map((c, i) => (c * (i === 0 ? 0.42 : 0.5)).toFixed(3)).join(', ')}), puddle * 0.9);` : ''}`);
       // Standing water is smooth: it takes the sky where the mud is matte.
       if (wet) shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n          roughnessFactor = mix(roughnessFactor, 0.16, puddle);');
-      if (salt && !this.lowQuality) {
+      if ((salt && !this.lowQuality) || cells) {
         // Dried salt splits into polygons: the distance between the nearest and second nearest cell point draws the seams.
         shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vSand;', /* glsl */ `varying vec3 vSand;
           vec2 cell(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -296,7 +299,7 @@ export class Environment {
           }`);
       }
     };
-    material.customProgramCacheKey = () => (salt ? 'salt-flats' : wet || paved ? `wet-ground-${wet}-paved-${paved}` : 'desert-sand');
+    material.customProgramCacheKey = () => (salt ? 'salt-flats' : wet || paved || cells ? `wet-ground-${wet}-paved-${paved}-cells-${cells}` : 'desert-sand');
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     this.group.add(mesh);

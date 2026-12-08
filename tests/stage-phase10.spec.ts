@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE10 } from '../src/game/stages/phase10.ts';
 import { CATALOG_ORDER } from '../src/sim/config.ts';
@@ -6,6 +6,7 @@ import { income, pressureIndex, pressureShape, threat, threatByKind } from '../s
 import { CLEAR_REWARD } from '../src/sim/siege/config.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { arsenalFor } from '../src/sim/stage.ts';
+import { checkCampaignLook } from './helpers/campaign-look.ts';
 
 /**
  * Plan Task K3.6: phase 10, Mother Nest (Siege), the end of the campaign. Eight waves in the sawtooth O P P B P P B F out of four burrows, the
@@ -13,15 +14,15 @@ import { arsenalFor } from '../src/sim/stage.ts';
  * wave. The pressure rules (R1, R3) run over every playable phase in balance-rules.spec.ts and the win-rate targets in campaign-balance.spec.ts;
  * this file pins what is particular to the phase.
  */
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Mother Nest draws'), 'rules are platform independent'));
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Mother Nest wears'), 'rules are platform independent'));
 
 const share = (kind: string, wave: number) => (threatByKind(PHASE10, 'commander', wave)[kind] ?? 0) / threat(PHASE10, 'commander', wave);
 const sides = (wave: number) => new Set(PHASE10.waves[wave - 1].map((g) => g.side));
 
-test('phase 10 is Mother Nest: the last phase, a playable Siege of Act IV after Ash Fields, with the salt look until its own scenery exists', () => {
+test('phase 10 is Mother Nest: the last phase, a playable Siege of Act IV after Ash Fields, in its own nest look', () => {
   const phase = PHASES[9];
   expect(PHASES).toHaveLength(10);
-  expect(phase).toMatchObject({ n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'salt', playable: true });
+  expect(phase).toMatchObject({ n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'nest', playable: true });
   expect(phase.stage).toBe(PHASE10);
   expect(phase.story.length).toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
@@ -88,26 +89,8 @@ test('the run starts: the sim takes the stage and can build every tower, the Gun
   expect(sim.preview(7).some((p) => p.kind === 'leviathan'), 'the Queen is announced').toBe(true);
 });
 
-const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
-const diag = (page: Page) => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
-
-test('Mother Nest draws the siege field with four burrows, in the salt look, inside the siege budgets', async ({ page, isMobile }, info) => {
-  test.setTimeout(90_000);
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
-  await hooks(page, 'seed', 7);
-  await hooks(page, 'startStage', 'nest', true);
-  await page.waitForTimeout(6000);
-  const d = await diag(page);
-  expect(d.look).toBe('salt');
-  expect(d.mode).toBe('siege');
-  expect(d.field.burrows).toBe(4);
-  expect(d.enemies).toBeGreaterThanOrEqual(20);
-  await page.screenshot({ path: `artifacts/campaign/nest-${info.project.name}.png` });
-  expect(d.renderer.triangles).toBeLessThanOrEqual(isMobile ? 300_000 : 600_000);
-  expect(d.renderer.calls).toBeLessThanOrEqual(isMobile ? 160 : 300);
-  expect(errors).toEqual([]);
+// The darkest phase and the worst case for reading the swarm (plan Review Focus 5): a higher floor than the others on every screen (ledger Task 11b).
+test('Mother Nest wears its own look: the nest chimney, the hanging threads, the breathing walls, inside the budgets', async ({ page, isMobile }, info) => {
+  test.setTimeout(120_000);
+  await checkCampaignLook(page, { stage: 'nest', look: 'nest', landmark: 'nest-chimney', signature: 'threads', min: 20, burrows: 4, median: 12, isMobile, project: info.project.name });
 });
