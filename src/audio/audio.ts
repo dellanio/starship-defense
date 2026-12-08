@@ -16,7 +16,8 @@ const SAMPLES = {
   howitzer: 'howitzer.ogg', tank: 'tank.ogg', boom: 'boom.ogg', blast: 'blast.ogg',
 } as const;
 type SampleName = keyof typeof SAMPLES;
-interface SampleOptions { gain: number; rate?: number; offset?: number; length?: number; delay?: number }
+/** `lowpass`: cut the highs above this frequency (Hz). */
+interface SampleOptions { gain: number; rate?: number; offset?: number; length?: number; delay?: number; lowpass?: number }
 
 const midi = (note: number) => 440 * 2 ** ((note - 69) / 12);
 // D minor progression: Dm, Bb, F, C.
@@ -150,10 +151,19 @@ export class AudioEngine {
     const source = c.createBufferSource(), gain = c.createGain();
     source.buffer = buffer; source.playbackRate.value = rate;
     const span = length / rate;
-    gain.gain.setValueAtTime(o.gain, start);
-    gain.gain.setValueAtTime(o.gain, start + Math.max(0, span - 0.03));
+    // A 6 ms fade-in: a slice cut from the middle of a recording would otherwise start with a click.
+    const rise = Math.min(0.006, span / 3);
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(o.gain, start + rise);
+    gain.gain.setValueAtTime(o.gain, start + Math.max(rise, span - 0.03));
     gain.gain.linearRampToValueAtTime(0, start + span);
-    source.connect(gain).connect(this.sfx);
+    let node: AudioNode = source;
+    if (o.lowpass) {
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = o.lowpass;
+      node = node.connect(f);
+    }
+    node.connect(gain).connect(this.sfx);
     source.start(start, offset, length);
     return true;
   }
@@ -223,14 +233,11 @@ export class AudioEngine {
     const jitter = 0.94 + this.rng() * 0.12;
     switch (event.type) {
       case 'shoot':
-        if (event.tower.kind === 'pulse' && this.gate('pulse', 0.065)) {
-          // Machine gun: a slice of a real burst, a different one each shot.
-          // Two real guns stacked: the M1919 for weight, a clean AKM burst for the crack.
-          if (this.sample('m1919', { gain: 1.0, rate: 0.92 * jitter, offset: this.rng() * 1.35, length: 0.13 })) {
-            this.sample('mg', { gain: 0.5, rate: jitter, offset: this.rng() * 1.3, length: 0.1 });
-            return;
-          }
-          if (this.sample('mg', { gain: 0.9, rate: jitter, offset: this.rng() * 1.3, length: 0.11 })) return;
+        if (event.tower.kind === 'pulse' && this.gate('pulse', 0.09)) {
+          // Machine gun: a slice of a real M1919 burst, a different one each shot. Softer and darker than it was (user, 2026-12-08: too loud
+          // and shrill): the AKM crack layer is gone, the highs are cut, and every Sentinel together sounds at most one shot each 0.09 s.
+          if (this.sample('m1919', { gain: 0.42, rate: 0.9 * jitter, offset: this.rng() * 1.35, length: 0.12, lowpass: 2600 })) return;
+          if (this.sample('mg', { gain: 0.32, rate: 0.9 * jitter, offset: this.rng() * 1.3, length: 0.1, lowpass: 2600 })) return;
           this.noise({ duration: 0.07, gain: 0.17, from: 3600 * jitter, to: 900, type: 'lowpass', attack: 0.002 });
           this.noise({ duration: 0.025, gain: 0.07, from: 4200, type: 'highpass', attack: 0.001 });
           this.tone({ type: 'triangle', from: 170 * jitter, to: 62, duration: 0.06, gain: 0.13, attack: 0.002 });
