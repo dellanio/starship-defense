@@ -128,7 +128,7 @@ export const LOOKS: Record<LookId, Look> = {
   ...FIRST,
   mine: { ...FIRST.salt, id: 'mine', landmark: 'headframe', place: { x: 16, z: -4, yaw: 0.4, height: 5 } },
   grove: { ...FIRST.canyon, id: 'grove', landmark: 'sheds', place: { x: 0, z: -7.6, yaw: 0, height: 2.4 } },
-  marsh: { ...FIRST.salt, id: 'marsh', landmark: 'station', place: { x: -4, z: -13.5, yaw: 0.3, height: 4.5 } },
+  marsh: { ...FIRST.salt, id: 'marsh', landmark: 'station', place: { x: 7, z: -14.2, yaw: 0, height: 3.5 } },
   plateau: { ...FIRST.aurora, id: 'plateau', landmark: 'antenna', place: { x: 13, z: -2, yaw: 0, height: 6 } },
   city: { ...FIRST.salt, id: 'city', landmark: 'plaza', place: { x: 15, z: 5, yaw: -0.5, height: 4.5 } },
   ash: { ...FIRST.canyon, id: 'ash', landmark: 'chimney-trunk', place: { x: -11, z: -7.5, yaw: 0, height: 5.5 } },

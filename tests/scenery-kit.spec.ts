@@ -64,3 +64,28 @@ test('flow material output is clamped and NaN-free', () => {
   expect(source).toMatch(/min\([^;]*4\.0\)/);
   m.dispose();
 });
+
+test('every cut landmark sits outside the playable area of its phase', async () => {
+  const { existsSync, readFileSync } = await import('node:fs');
+  const { LOOKS } = await import('../src/render/looks.ts');
+  const maps = { mine: FIELDS[3], grove: FIELDS[0], marsh: FIELDS[4], plateau: FIELDS[1], city: FIELDS[5], ash: FIELDS[2], nest: FIELDS[6] } as const;
+  let checked = 0;
+  for (const [look, [layout, map]] of Object.entries(maps)) {
+    const file = `src/assets/landmarks/${look}/index.json`;
+    if (!existsSync(file)) continue;
+    const index = JSON.parse(readFileSync(file, 'utf8')) as { footprint: [number, number]; height: number };
+    const place = LOOKS[look as keyof typeof maps].place!;
+    // The game scales the cut model to the height the look asks for.
+    const [w, d] = index.footprint.map((m) => m * place.height / index.height);
+    const blocked = playable(layout, map);
+    const cos = Math.cos(place.yaw), sin = Math.sin(place.yaw);
+    for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+      // The cut model's footprint, rotated by the yaw it is placed with.
+      const u = (i / 10 - 0.5) * w, v = (j / 10 - 0.5) * d;
+      const x = place.x + u * cos + v * sin, z = place.z - u * sin + v * cos;
+      expect(blocked(x, z), `${look} at ${x.toFixed(2)},${z.toFixed(2)}`).toBe(false);
+    }
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(0);
+});
