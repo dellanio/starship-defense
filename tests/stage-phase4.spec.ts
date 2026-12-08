@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE4 } from '../src/game/stages/phase4.ts';
 import { TOWERS } from '../src/sim/config.ts';
@@ -6,6 +6,7 @@ import { creditsAvailable, income, pressureIndex, threat, threatByKind } from '.
 import { CLEAR_REWARD } from '../src/sim/siege/config.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { arsenalFor } from '../src/sim/stage.ts';
+import { checkCampaignLook } from './helpers/campaign-look.ts';
 
 /**
  * Plan Task K1.6: phase 4, Mine Seven (Siege), the first stage of Act II and of the kit. Seven waves in the sawtooth O P P B P P F, two burrows
@@ -13,13 +14,13 @@ import { arsenalFor } from '../src/sim/stage.ts';
  * The pressure rules (R1, R3) run over every playable phase in balance-rules.spec.ts and the win-rate targets in campaign-balance.spec.ts;
  * this file pins what is particular to the phase.
  */
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Mine Seven draws'), 'rules are platform independent'));
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Mine Seven wears'), 'rules are platform independent'));
 
 const share = (kind: string, wave: number) => (threatByKind(PHASE4, 'commander', wave)[kind] ?? 0) / threat(PHASE4, 'commander', wave);
 
-test('phase 4 is Mine Seven: a playable Siege of Act II after Echo Canyon, with the salt look until its own scenery exists', () => {
+test('phase 4 is Mine Seven: a playable Siege of Act II after Echo Canyon, in its own mine look', () => {
   const phase = PHASES[3];
-  expect(phase).toMatchObject({ n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'salt', playable: true });
+  expect(phase).toMatchObject({ n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'mine', playable: true });
   expect(phase.stage).toBe(PHASE4);
   expect(PHASE4.id).toBe('phase-4');
   expect(phase.story.length, 'a briefing of two or three lines').toBeGreaterThanOrEqual(2);
@@ -92,27 +93,8 @@ test('the run starts: the sim takes the stage, builds only its arsenal and keeps
   expect(sim.preview(2).some((p) => p.kind === 'bulwark'), 'the taste is announced').toBe(true);
 });
 
-const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
-const diag = (page: Page) => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
-
-test('Mine Seven draws the siege field with two burrows and the outcrops, in the salt look, inside the siege budgets', async ({ page, isMobile }, info) => {
-  test.setTimeout(90_000);
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
-  await hooks(page, 'seed', 7);
-  await hooks(page, 'startStage', 'mine', true);
-  await page.waitForTimeout(6000);
-  const d = await diag(page);
-  expect(d.look).toBe('salt');
-  expect(d.mode).toBe('siege');
-  expect(d.field.burrows, 'the east and west shafts only').toBe(2);
-  expect(d.field.rocks, 'the free map keeps its outcrops').toBeGreaterThan(0);
-  expect(d.enemies, 'a crowd is on the field').toBeGreaterThanOrEqual(100);
-  await page.screenshot({ path: `artifacts/campaign/mine-swarm-${info.project.name}.png` });
-  expect(d.renderer.triangles).toBeLessThanOrEqual(isMobile ? 300_000 : 600_000);
-  expect(d.renderer.calls).toBeLessThanOrEqual(isMobile ? 160 : 300);
-  expect(errors).toEqual([]);
+// Dusk: the swarm stands off the dark ground by hue (amber on grey) more than by brightness, so the luminance floor is 8 (ledger Task 7).
+test('Mine Seven wears its own look: the headframe, the rail lines, inside the budgets', async ({ page, isMobile }, info) => {
+  test.setTimeout(120_000);
+  await checkCampaignLook(page, { stage: 'mine', look: 'mine', landmark: 'headframe', signature: 'rails', min: 20, burrows: 2, median: 8, isMobile, project: info.project.name });
 });

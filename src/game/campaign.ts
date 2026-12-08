@@ -68,7 +68,7 @@ export const PHASES: Phase[] = [
     stage: PHASE3,
   },
   {
-    n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'salt', playable: true,
+    n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'mine', playable: true,
     story: [
       'Mine Seven stopped sending ore counts nine days ago. The last line in the log reads: the floor opened from below.',
       'The crew is inside the wall, and the swarm is coming up two shafts, one east and one west.',

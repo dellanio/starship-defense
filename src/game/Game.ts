@@ -1117,6 +1117,8 @@ export class Game {
         if (this.sim.phase === 'ready') this.sim.phase = 'running';
         this.sim.spawn(kind as EnemyKind, 1, { x, z });
       },
+      /** Screen position of a world point, for composing the campaign scenery (development builds only). */
+      worldToScreen: (x: number, y: number, z: number) => this.view.rig.project(x, y, z),
       /** Screen positions of up to n bugs alive on the field. */
       enemyScreens: (n: number) => this.sim.enemies.filter((e) => e.alive).slice(0, n).map((e) => this.view.enemyScreenPosition(e.kind, e.x, e.z)),
       /** Starts wave n of the stage on show now, skipping the ones before it (development builds only). */

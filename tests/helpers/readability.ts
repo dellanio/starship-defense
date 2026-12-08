@@ -6,7 +6,7 @@ import { PNG } from 'pngjs';
  * luminance at the bug with a ring of 6-10 px around it. Returns the median and the 10th percentile of |difference|, in 0-255.
  * The game should be frozen (setPausedForScreenshot) so the capture and the positions match.
  */
-export async function readability(page: Page, n = 40): Promise<{ median: number; worst10: number; samples: number }> {
+export async function readability(page: Page, n = 80): Promise<{ median: number; worst10: number; samples: number }> {
   const points = await page.evaluate((count) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as { enemyScreens(n: number): { x: number; y: number }[] }).enemyScreens(count), n);
   const view = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }));
   const png = PNG.sync.read(await page.screenshot());

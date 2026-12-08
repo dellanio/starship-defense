@@ -128,7 +128,30 @@ const FIRST: Record<'aurora' | 'salt' | 'canyon', Look> = {
 // replaces its copy with the look of its own, and only then does the phase point at it.
 export const LOOKS: Record<LookId, Look> = {
   ...FIRST,
-  mine: { ...FIRST.salt, id: 'mine', landmark: 'headframe', place: { x: -15.5, z: 5.5, yaw: 0, height: 5 } },
+  // Mine Seven: dusk closing over a worked-out mine. Cold white light from the work floodlights, amber lamps only as points up high, dark
+  // spoil ground with a lighter trodden field, rails and carts beyond the wall, the old headframe over an abandoned shaft.
+  mine: {
+    id: 'mine',
+    sky: {
+      horizon: [0.22, 0.17, 0.16], low: [0.1, 0.09, 0.11], zenith: [0.03, 0.035, 0.06],
+      band: [0.06, 0.035, 0.025], far: [0.065, 0.055, 0.055], stars: 0.25, sun: null, moons: [],
+    },
+    fog: { color: [0.2, 0.16, 0.15], nearScale: 1.25 },
+    exposure: 1.42,
+    lights: {
+      hemiSky: 0x8390a2, hemiGround: 0x4a3c30, hemi: [1.15, 1.85],
+      key: { color: 0xcfe0ea, intensity: [4.0, 4.5], pos: [10, 7, 8] },
+      rim: { color: 0xffb050, intensity: 0.8, pos: [-7, 4, -10] },
+    },
+    ground: { sand: 0x26231c, rust: 0x15130f, pale: 0x3a3730, trodden: 0x38342e },
+    rocks: { tone: 0x4a4640, dark: 0x2a2724 },
+    wet: 0.35,
+    backdrop: 'biome',
+    landmark: 'headframe',
+    place: { x: -2.5, z: 11.5, yaw: 0, height: 5 },
+    weather: 'dust',
+    ambience: { wind: 0.35, hum: 0.3 },
+  },
   grove: { ...FIRST.canyon, id: 'grove', landmark: 'sheds', place: { x: 0, z: -8.8, yaw: 0, height: 1.9 } },
   // Acid Marsh: a pearl-grey morning over a flooded plain, low warm light through the mist, dark mud with a mid-grey trodden field so the
   // swarm reads, yellow crust only around the acid, teal fans and silver moss beyond the wall, the half-sunken station to the north-east.
