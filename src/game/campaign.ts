@@ -54,7 +54,7 @@ export const PHASES: Phase[] = [
     story: [
       'The pump at the Salt Flats is the only water for a hundred miles.',
       'The crew is pinned inside the wall, and the swarm comes from the north and the south.',
-      'Close the gaps, fix what breaks, and make them walk the long way round.',
+      'The Tesla, the Vulcan and the Incinerator came in with the water crew. Close the gaps and make them walk the long way round.',
     ],
     stage: PHASE2,
   },
@@ -63,7 +63,7 @@ export const PHASES: Phase[] = [
     story: [
       'The radio repeats a call for help, days old. It is coming from the end of Echo Canyon.',
       'The walls throw every sound back at you: the swarm is around the bend before you hear it.',
-      'Something heavy has been walking this road. Cryo slows them down; the Sentinels do the rest.',
+      'Something heavy has been walking this road. The Drone, the Radar and the Overclock came up the canyon with the relay team.',
     ],
     stage: PHASE3,
   },
@@ -72,7 +72,7 @@ export const PHASES: Phase[] = [
     story: [
       'Mine Seven stopped sending ore counts nine days ago. The last line in the log reads: the floor opened from below.',
       'The crew is inside the wall, and the swarm is coming up two shafts, one east and one west.',
-      'The Artillery, the Flak and the Polymer cannon came on the same transport. Use them: the heavy ones are armored.',
+      'The last transport brought the Furnace, the Engineer, the Minelayer and the Gunship: the whole arsenal is yours now. The heavy ones are armored.',
     ],
     stage: PHASE4,
   },
@@ -81,7 +81,7 @@ export const PHASES: Phase[] = [
     story: [
       'Fungus Grove was a research station: three long sheds along one road, and every shed is full of eggs.',
       'This attack is organised. Something at the far end is giving the orders, and it is not a soldier.',
-      'The Piercer, the Disc and the Extractor came on the next transport. The Extractor pays only to those who can wait for it.',
+      'Hold the road until the last shed is empty. The Extractor pays only to those who can wait for it.',
     ],
     stage: PHASE5,
   },
@@ -90,7 +90,7 @@ export const PHASES: Phase[] = [
     story: [
       'The research team at Acid Marsh is alive, walled in, and they have been watching the swarm for a month.',
       'Their notes say some of the bugs travel under the mud and come up where the wall is weakest. Only a sharp eye sees them below.',
-      'The Optical and the Mortar came on this transport, and a squad of soldiers with them. Hold the three burrows.',
+      'A squad of soldiers came in with the research team. Hold the three burrows.',
     ],
     stage: PHASE6,
   },
@@ -99,7 +99,7 @@ export const PHASES: Phase[] = [
     story: [
       'Only from the Ice Plateau does the fleet hear you: the relay antenna still stands at the top, under a crust of frost.',
       'Two roads climb to it, and the swarm has learned to use both. Some of them come by air now, shielded and slow.',
-      'The Tesla, the Vulcan and the Incinerator came up with the research team. Hold the antenna until the call goes out.',
+      'Hold the antenna until the call goes out.',
     ],
     stage: PHASE7,
   },
@@ -108,7 +108,7 @@ export const PHASES: Phase[] = [
     story: [
       'The call went out, and the city answered: there are survivors in the ruins, and a transport is coming down for them.',
       'The swarm comes out of every street at once now. Some of it you will not see until it is on the wall.',
-      'The Drone, the Radar and the Overclock came down with the transport crew. Hold the square until the last of them is aboard.',
+      'Hold the square until the last of them is aboard.',
     ],
     stage: PHASE8,
   },
@@ -117,7 +117,7 @@ export const PHASES: Phase[] = [
     story: [
       'The transport is away. What is left of the line marches on the nest, across ground the swarm has already burnt.',
       'Nothing grows here and nothing will take a gun but the strip beside the road. Make every position count.',
-      'The Furnace, the Engineer and the Minelayer came off the last supply drop. The Engineer works where no pad is; the mines need none.',
+      'The Engineer works where no pad is; the mines need none.',
     ],
     stage: PHASE9,
   },
@@ -125,7 +125,7 @@ export const PHASES: Phase[] = [
     n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'nest', playable: true,
     story: [
       'This is where everything comes from. The base is dug in over the nest itself, and every burrow opens at once.',
-      'The Gunship flew in last, so the whole arsenal is yours. You will need all of it.',
+      'Every gun the line still has is dug in here. You will need all of it.',
       'Hold until the Queen comes up. When she falls, the swarm has nowhere left to come from.',
     ],
     stage: PHASE10,

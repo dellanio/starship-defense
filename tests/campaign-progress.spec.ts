@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ACTS, PHASES, isOpen, medalFor, recordResult, type CampaignProgress } from '../src/game/campaign.ts';
 import { parseSave } from '../src/game/storage.ts';
+import { TOWERS } from '../src/sim/config.ts';
 
 // Pure rules; no browser needed.
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'rules are platform independent'));
@@ -21,16 +22,16 @@ test('ten phases in order with the right modes and acts', () => {
   for (const p of PHASES.filter((x) => x.playable)) expect(p.story.length).toBeLessThanOrEqual(3);
 });
 
-test('phase 1 is always open; phase n needs n-1 won on any difficulty', () => {
-  const progress: CampaignProgress = {};
-  expect(isOpen(progress, 1)).toBe(true);
-  expect(isOpen(progress, 2)).toBe(false);
-  recordResult(progress, PHASES[0], 'ace', 1);
-  expect(isOpen(progress, 2)).toBe(true);
-  expect(isOpen(progress, 3)).toBe(false);
-  recordResult(progress, PHASES[1], 'cadet', 3);
-  expect(isOpen(progress, 3)).toBe(true);
-  expect(isOpen(progress, 4)).toBe(false);
+test('every playable phase is open from a fresh save (plan 2026-12-08-arsenal-aberto)', () => {
+  for (const p of PHASES) expect(isOpen({}, p.n), p.id).toBe(true);
+  expect(isOpen({}, 0)).toBe(false);
+  expect(isOpen({}, PHASES.length + 1)).toBe(false);
+});
+
+test('an old save with only phase 1 won keeps its medal and opens every phase', () => {
+  const save = parseSave({ campaign: { 'phase-1:commander': 2 } }, false);
+  expect(save.campaign['phase-1:commander']).toBe(2);
+  for (const p of PHASES) expect(isOpen(save.campaign, p.n), p.id).toBe(true);
 });
 
 test('medals: win, half the integrity, four fifths', () => {
@@ -74,4 +75,17 @@ test('old and odd saves load', () => {
   expect(odd.campaign['phase-4:ace']).toBe(1);
   expect(parseSave({ campaign: 'nope' }, false).campaign).toEqual({});
   expect(JSON.parse(JSON.stringify(odd)).campaign['phase-1:ace']).toBe(2);
+});
+
+// Plan 2026-12-08-arsenal-aberto, Task 3: what the briefings say matches what each phase can build.
+test('a story names only towers its phase can build, and the phases that bring new towers say so', () => {
+  const names = Object.entries(TOWERS).map(([kind, t]) => ({ kind, name: t.name.replace(/ (HQ|360)$/, '') }));
+  for (const p of PHASES) {
+    const text = p.story.join(' ');
+    for (const { kind, name } of names) if (new RegExp(`\b${name}\b`).test(text)) expect(p.stage.arsenal, `${p.id} names the ${name}`).toContain(kind);
+  }
+  const story = (n: number) => PHASES[n - 1].story.join(' ');
+  for (const name of ['Tesla', 'Vulcan', 'Incinerator']) expect(story(2), name).toContain(name);
+  for (const name of ['Drone', 'Radar', 'Overclock']) expect(story(3), name).toContain(name);
+  for (const name of ['Furnace', 'Engineer', 'Minelayer', 'Gunship']) expect(story(4), name).toContain(name);
 });
