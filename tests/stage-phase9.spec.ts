@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE9 } from '../src/game/stages/phase9.ts';
 import { laneMapFor } from '../src/sim/laneMap.ts';
@@ -6,6 +6,7 @@ import { CLEAR_BONUS } from '../src/sim/config.ts';
 import { income, pressureIndex, pressureShape } from '../src/sim/economics.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { arsenalFor } from '../src/sim/stage.ts';
+import { checkCampaignLook } from './helpers/campaign-look.ts';
 
 /**
  * Plan Task K3.5: phase 9, Ash Fields (Lane), a short road where only the strip beside it takes a gun. Six waves in the sawtooth O P P B P F, the Plasma,
@@ -13,14 +14,14 @@ import { arsenalFor } from '../src/sim/stage.ts';
  * choice. The pressure rules (R1, R3) run over every playable phase in balance-rules.spec.ts and the win-rate targets in campaign-balance.spec.ts; this
  * file pins what is particular to the phase.
  */
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Ash Fields draws'), 'rules are platform independent'));
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Ash Fields wears'), 'rules are platform independent'));
 
 const map = laneMapFor(PHASE9);
 const std = (wave: number) => CLEAR_BONUS.base + CLEAR_BONUS.perWave * wave;
 
-test('phase 9 is Ash Fields: a playable Lane opening Act IV after Fallen City, in the canyon look until its own scenery exists', () => {
+test('phase 9 is Ash Fields: a playable Lane opening Act IV after Fallen City, in its own ash look', () => {
   const phase = PHASES[8];
-  expect(phase).toMatchObject({ n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'canyon', playable: true });
+  expect(phase).toMatchObject({ n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'ash', playable: true });
   expect(phase.stage).toBe(PHASE9);
   expect(phase.story.length).toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
@@ -86,24 +87,8 @@ test('the run starts with the three new towers on the menu and the Gunship still
   expect(sim.canUse('gunship' as never), 'the Gunship comes with phase 10').toBe(false);
 });
 
-const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
-const diag = (page: Page) => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
-
-test('Ash Fields draws its short road in the canyon look, inside the lane budget', async ({ page, isMobile }, info) => {
-  test.setTimeout(90_000);
-  const errors: string[] = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
-  await hooks(page, 'seed', 7);
-  await hooks(page, 'startStage', 'ash');
-  await page.waitForTimeout(1500);
-  const d = await diag(page);
-  expect(d.look).toBe('canyon');
-  expect(d.mode).toBe('lane');
-  await page.screenshot({ path: `artifacts/campaign/ash-empty-${info.project.name}.png` });
-  expect(d.renderer.triangles).toBeLessThanOrEqual(isMobile ? 300_000 : 750_000);
-  expect(d.renderer.calls).toBeLessThanOrEqual(isMobile ? 160 : 300);
-  expect(errors).toEqual([]);
+// Phone portrait reads about 9.8 against 7.1 for the frozen canyon, so the floor is 8 as in the other lane phases (ledger Task 11a).
+test('Ash Fields wears its own look: the chimney trunk, the lava fissures in the dead ground, inside the budgets', async ({ page, isMobile }, info) => {
+  test.setTimeout(120_000);
+  await checkCampaignLook(page, { stage: 'ash', look: 'ash', landmark: 'chimney-trunk', signature: 'fissures', min: 8, median: 8, isMobile, project: info.project.name });
 });

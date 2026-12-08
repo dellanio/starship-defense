@@ -549,6 +549,8 @@ export class Environment {
     ];
     // In the canyon the blocked tiles are the walls themselves: stacks of red rock, not outpost clutter.
     const walls = this.look.backdrop === 'canyon';
+    // A look that dresses the blocked tiles itself (the lava of the Ash Fields) gets no clutter on them.
+    if (this.look.blockedTiles === 'biome') return;
     this.placeProps(this.laneMap.blocked.map(([c, r], i) => ({
       prop: walls ? prop((matte) => {
         this.boulder(matte, 0, 0.34, 0, 0.5 + this.rng() * 0.12);

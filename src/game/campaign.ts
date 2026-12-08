@@ -113,7 +113,7 @@ export const PHASES: Phase[] = [
     stage: PHASE8,
   },
   {
-    n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'canyon', playable: true,
+    n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'ash', playable: true,
     story: [
       'The transport is away. What is left of the line marches on the nest, across ground the swarm has already burnt.',
       'Nothing grows here and nothing will take a gun but the strip beside the road. Make every position count.',

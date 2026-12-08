@@ -42,6 +42,8 @@ export interface Look {
   wet?: number;
   /** 0..1: cracked plaza paving over the ground, slabs of three tiles, some torn up (campaign city). */
   paved?: number;
+  /** 'biome': the look's module dresses the board's blocked lane tiles itself (no outpost clutter on them). */
+  blockedTiles?: 'biome';
   /** The lane road's bed and banks, when the look wants its own (the first looks keep the brown earth road). */
   road?: { bed: number; bank: number };
   rocks: { tone: number; dark: number };
@@ -258,6 +260,32 @@ export const LOOKS: Record<LookId, Look> = {
     weather: 'rain',
     ambience: { wind: 0.3, hum: 0.2 },
   },
-  ash: { ...FIRST.canyon, id: 'ash', landmark: 'chimney-trunk', place: { x: 12, z: -5, yaw: 0, height: 5.5 } },
+  // Ash Fields: an overcast warm-grey day over a dead basalt plain under ash, a pale orange sun disc, lava fissures in the blocked ground with
+  // dark lips of bare basalt, pale regrowth, ash falling, the burnt trunk of a giant chimney-tree at the top edge.
+  ash: {
+    id: 'ash',
+    sky: {
+      horizon: [0.42, 0.38, 0.34], low: [0.35, 0.32, 0.29], zenith: [0.2, 0.19, 0.18],
+      band: [0.03, 0.025, 0.02], far: [0.3, 0.28, 0.26], stars: 0,
+      sun: { dir: [-0.3, 0.32, -0.9], color: [1, 0.64, 0.4], size: 0.045 },
+      moons: [],
+    },
+    fog: { color: [0.4, 0.37, 0.33], nearScale: 1.2 },
+    exposure: 1.05,
+    lights: {
+      hemiSky: 0xb0a89c, hemiGround: 0x3a302a, hemi: [1.15, 1.8],
+      key: { color: 0xf0c8a0, intensity: [3.0, 3.5], pos: [-8, 9, -4] },
+      rim: { color: 0xc8a888, intensity: 0.7, pos: [7, 5, -10] },
+    },
+    ground: { sand: 0x6e6a65, rust: 0x1a1918, pale: 0x8b8681, trodden: 0x5a5652 },
+    rocks: { tone: 0x4a4744, dark: 0x1a1918 },
+    road: { bed: 0xaaa59c, bank: 0x3a3632 },
+    blockedTiles: 'biome',
+    backdrop: 'biome',
+    landmark: 'chimney-trunk',
+    place: { x: 2, z: -8.6, yaw: 0, height: 5.5 },
+    weather: 'ash',
+    ambience: { wind: 0.3, hum: 0.35 },
+  },
   nest: { ...FIRST.salt, id: 'nest', landmark: 'nest-chimney', place: { x: 5.5, z: -12, yaw: 0, height: 6 } },
 };
