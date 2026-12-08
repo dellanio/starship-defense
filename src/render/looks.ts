@@ -38,6 +38,8 @@ export interface Look {
     rim: { color: number; intensity: number; pos: Vec3 };
   };
   ground: { sand: number; rust: number; pale: number; trodden: number };
+  /** 0..1: shallow puddles in the ground that take the sky (campaign marsh). */
+  wet?: number;
   rocks: { tone: number; dark: number };
   /** 'biome': the look's own module (src/render/biomes/) draws the horizon. */
   backdrop: 'mesas' | 'salt' | 'canyon' | 'biome';
@@ -128,7 +130,30 @@ export const LOOKS: Record<LookId, Look> = {
   ...FIRST,
   mine: { ...FIRST.salt, id: 'mine', landmark: 'headframe', place: { x: 16, z: -4, yaw: 0.4, height: 5 } },
   grove: { ...FIRST.canyon, id: 'grove', landmark: 'sheds', place: { x: 0, z: -7.6, yaw: 0, height: 2.4 } },
-  marsh: { ...FIRST.salt, id: 'marsh', landmark: 'station', place: { x: 7, z: -14.2, yaw: 0, height: 3.5 } },
+  // Acid Marsh: a pearl-grey morning over a flooded plain, low warm light through the mist, dark mud with a mid-grey trodden field so the
+  // swarm reads, yellow crust only around the acid, teal fans and silver moss beyond the wall, the half-sunken station to the north-east.
+  marsh: {
+    id: 'marsh',
+    sky: {
+      horizon: [0.62, 0.66, 0.64], low: [0.5, 0.58, 0.6], zenith: [0.3, 0.4, 0.47],
+      band: [0.03, 0.035, 0.03], far: [0.25, 0.31, 0.28], stars: 0, sun: null, moons: [],
+    },
+    fog: { color: [0.62, 0.66, 0.64], nearScale: 1.05 },
+    exposure: 1.0,
+    lights: {
+      hemiSky: 0xc9d6cf, hemiGround: 0x4e5a44, hemi: [1.2, 1.85],
+      key: { color: 0xfff2d8, intensity: [3.2, 3.8], pos: [-11, 7, 6] },
+      rim: { color: 0xb8d0c8, intensity: 0.9, pos: [7, 5, -10] },
+    },
+    ground: { sand: 0x3a4633, rust: 0x1e261a, pale: 0x6e7a66, trodden: 0x8e9786 },
+    wet: 0.8,
+    rocks: { tone: 0x4d5448, dark: 0x2c322a },
+    backdrop: 'biome',
+    landmark: 'station',
+    place: { x: 7, z: -14.2, yaw: 0, height: 3.5 },
+    weather: 'pollen',
+    ambience: { wind: 0.3, hum: 0.25 },
+  },
   plateau: { ...FIRST.aurora, id: 'plateau', landmark: 'antenna', place: { x: 13, z: -2, yaw: 0, height: 6 } },
   city: { ...FIRST.salt, id: 'city', landmark: 'plaza', place: { x: 15, z: 5, yaw: -0.5, height: 4.5 } },
   ash: { ...FIRST.canyon, id: 'ash', landmark: 'chimney-trunk', place: { x: -11, z: -7.5, yaw: 0, height: 5.5 } },

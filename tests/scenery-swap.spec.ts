@@ -50,3 +50,22 @@ test('switching phases frees the old scenery', async ({ page }) => {
   expect(again.textures, 'textures come back to the first visit').toBeLessThanOrEqual(first.textures + 2);
   expect(errors).toEqual([]);
 });
+
+test('a late landmark never lands on another phase', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  // Hold the phase 6 station back, as a slow phone network would.
+  await page.route('**/assets/landmarks/marsh/**', async (route) => { await new Promise((r) => setTimeout(r, 5000)); await route.continue(); });
+  await boot(page, errors);
+  await hooks(page, 'startStage', 'marsh', false, 'marsh');
+  await page.waitForTimeout(300);
+  await hooks(page, 'startStage', 'city', false, 'city');
+  await page.waitForTimeout(8000);
+  const d = await diag(page);
+  expect(d.look).toBe('city');
+  expect(d.field.landmark).toBe('plaza');
+  expect(d.field.landmarkModel, 'the station that arrived late stays out of the city').toBe('block');
+  await hooks(page, 'startStage', 'marsh', false, 'marsh');
+  await page.waitForFunction(() => window.__THREE_GAME_DIAGNOSTICS__?.field?.landmarkModel === 'meshy', null, { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});

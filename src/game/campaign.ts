@@ -86,7 +86,7 @@ export const PHASES: Phase[] = [
     stage: PHASE5,
   },
   {
-    n: 6, id: 'phase-6', name: 'Acid Marsh', act: 3, mode: 'siege', look: 'salt', playable: true,
+    n: 6, id: 'phase-6', name: 'Acid Marsh', act: 3, mode: 'siege', look: 'marsh', playable: true,
     story: [
       'The research team at Acid Marsh is alive, walled in, and they have been watching the swarm for a month.',
       'Their notes say some of the bugs travel under the mud and come up where the wall is weakest. Only a sharp eye sees them below.',

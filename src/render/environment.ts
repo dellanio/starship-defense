@@ -204,6 +204,8 @@ export class Environment {
       const step = Math.floor(noise2(Math.cos(a) * 17 + 2, Math.sin(a) * 17 + 9) * 4) / 4;
       const rim = this.look.backdrop === 'salt' ? 1.5 + smoothstep(0.4, 0.7, broad) * 4.5 + step * 1.5
         : this.look.backdrop === 'canyon' ? 5 + smoothstep(0.25, 0.6, broad) * 11 + step * 7
+        // A campaign biome draws its own horizon on top: the ring stays a low, soft bank.
+        : this.look.backdrop === 'biome' ? 0.8 + smoothstep(0.3, 0.7, broad) * 2.2
         : 3 + smoothstep(0.35, 0.65, broad) * 9 + step * 4;
       position.setY(i, top ? rim : -14);
       colors.set(top ? this.look.sky.far : this.look.sky.horizon, i * 3);
@@ -227,6 +229,7 @@ export class Environment {
     const position = geometry.attributes.position;
     const colors = new Float32Array(position.count * 3);
     const salt = this.look.backdrop === 'salt';
+    const wet = this.look.wet ?? 0;
     const sand = new THREE.Color(this.look.ground.sand), rust = new THREE.Color(this.look.ground.rust), pale = new THREE.Color(this.look.ground.pale), packed = new THREE.Color(this.look.ground.trodden);
     const color = new THREE.Color();
     // Vertices crowd towards the board and spread out into the distance.
@@ -239,7 +242,7 @@ export class Environment {
       color.lerp(pale, smoothstep(0.9, 3.4, h) * noise2(x * 0.5, z * 0.5) * 0.8);
       // Boots and treads have packed the ground inside the position.
       const worn = 1 - smoothstep(-0.2, 2.4, outside(x, z, this.board) + (noise2(x * 0.8, z * 0.8) - 0.5) * 2);
-      color.lerp(packed, worn * 0.85).multiplyScalar(0.9 + noise2(x * 1.7 + 9, z * 1.7 + 3) * 0.22);
+      color.lerp(packed, worn * (wet ? 0.6 : 0.85)).multiplyScalar(0.9 + noise2(x * 1.7 + 9, z * 1.7 + 3) * 0.22);
       color.toArray(colors, i * 3);
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -261,7 +264,14 @@ export class Environment {
           float grain = soft(vSand.xz * 11.0) * 0.55 + soft(vSand.xz * 2.6) * 0.45;
           float ripple = sin((vSand.x + soft(vSand.xz * 0.7) * 2.2) * 6.5 + vSand.z * 2.0);
           diffuseColor.rgb *= 0.8 + grain * 0.42 + ripple * 0.05 * smoothstep(0.05, 0.6, vSand.y);
-          ${salt && !this.lowQuality ? 'diffuseColor.rgb *= 1.0 - cracks(vSand.xz * 0.5) * 0.3;' : ''}`);
+          ${salt && !this.lowQuality ? 'diffuseColor.rgb *= 1.0 - cracks(vSand.xz * 0.5) * 0.3;' : ''}
+          ${wet ? `float wetness = soft(vSand.xz * 0.3) * 0.7 + soft(vSand.xz * 1.3) * 0.3;
+          float puddle = smoothstep(0.615, 0.645, wetness) * ${wet.toFixed(2)};
+          // Dark soaked mud rings the water; the water itself, seen from above, is the pale sky.
+          diffuseColor.rgb *= 1.0 - (smoothstep(0.53, 0.615, wetness) - puddle) * 0.5 * ${wet.toFixed(2)};
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${this.look.sky.horizon.map((c, i) => (c * (i === 0 ? 0.42 : 0.5)).toFixed(3)).join(', ')}), puddle * 0.9);` : ''}`);
+      // Standing water is smooth: it takes the sky where the mud is matte.
+      if (wet) shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n          roughnessFactor = mix(roughnessFactor, 0.16, puddle);');
       if (salt && !this.lowQuality) {
         // Dried salt splits into polygons: the distance between the nearest and second nearest cell point draws the seams.
         shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vSand;', /* glsl */ `varying vec3 vSand;
@@ -277,7 +287,7 @@ export class Environment {
           }`);
       }
     };
-    material.customProgramCacheKey = () => (salt ? 'salt-flats' : 'desert-sand');
+    material.customProgramCacheKey = () => (salt ? 'salt-flats' : wet ? `wet-ground-${wet}` : 'desert-sand');
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     this.group.add(mesh);
@@ -896,7 +906,8 @@ export class Environment {
 
   /** Heat shimmer: faint motes drifting up from the white ground. */
   private createWeather(): void {
-    if (this.look.weather === 'none') return;
+    // The first looks' motes; the campaign looks' weather is a WeatherVolume of their biome.
+    if (this.look.weather !== 'heat' && this.look.weather !== 'dust') return;
     const dust = this.look.weather === 'dust';
     const count = this.lowQuality ? 40 : 90;
     const base = new Float32Array(count * 3);

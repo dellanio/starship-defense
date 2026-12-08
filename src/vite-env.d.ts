@@ -67,5 +67,9 @@ interface Window {
     zoomCamera: (factor: number) => void;
     bodyToScreen: (col: number, row: number) => { x: number; y: number };
     fastForward: (seconds: number) => void;
+    /** Screen positions of up to n bugs on the field (for the readability check of the campaign looks). */
+    enemyScreens: (n: number) => { x: number; y: number }[];
+    /** Puts one bug of a kind at a world point of the siege field. */
+    spawnBugAt: (kind: string, x: number, z: number) => void;
   };
 }

@@ -1111,6 +1111,14 @@ export class Game {
           else sim.spawn(kind as EnemyKind, hpScale);
         }
       },
+      /** Puts one bug of a kind at a world point of the siege field (development builds only): the campaign looks test their reaction to it. */
+      spawnBugAt: (kind: string, x: number, z: number) => {
+        if (!(this.sim instanceof SiegeSim)) throw new Error('spawnBugAt is for the siege field');
+        if (this.sim.phase === 'ready') this.sim.phase = 'running';
+        this.sim.spawn(kind as EnemyKind, 1, { x, z });
+      },
+      /** Screen positions of up to n bugs alive on the field. */
+      enemyScreens: (n: number) => this.sim.enemies.filter((e) => e.alive).slice(0, n).map((e) => this.view.enemyScreenPosition(e.kind, e.x, e.z)),
       /** Starts wave n of the stage on show now, skipping the ones before it (development builds only). */
       jumpToWave: (n: number) => { this.sim.wave = n - 1; this.sim.callWave(); },
       /** Strikes down every bug of the wave under way, on the field and still to come, so it clears at the next step (development builds only). */

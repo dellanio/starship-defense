@@ -6,6 +6,7 @@ import { creditsAvailable, income, pressureShape, threat, threatByKind } from '.
 import { CLEAR_REWARD, SOLDIER } from '../src/sim/siege/config.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { arsenalFor } from '../src/sim/stage.ts';
+import { readability } from './helpers/readability.ts';
 
 /**
  * Plan Task K2.11: phase 6, Acid Marsh (Siege), the first stage of Act III. Seven waves in the sawtooth O P P B P P F, three burrows (north, east and
@@ -13,13 +14,13 @@ import { arsenalFor } from '../src/sim/stage.ts';
  * a crowd in wave 5. The pressure rules (R1, R3) run over every playable phase in balance-rules.spec.ts and the win-rate targets in
  * campaign-balance.spec.ts; this file pins what is particular to the phase.
  */
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Acid Marsh draws'), 'rules are platform independent'));
+test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome' && !info.title.startsWith('Acid Marsh wears'), 'rules are platform independent'));
 
 const share = (kind: string, wave: number) => (threatByKind(PHASE6, 'commander', wave)[kind] ?? 0) / threat(PHASE6, 'commander', wave);
 
-test('phase 6 is Acid Marsh: a playable Siege of Act III after Fungus Grove, with the salt look until its own scenery exists', () => {
+test('phase 6 is Acid Marsh: a playable Siege of Act III after Fungus Grove, in its own marsh look', () => {
   const phase = PHASES[5];
-  expect(phase).toMatchObject({ n: 6, id: 'phase-6', name: 'Acid Marsh', act: 3, mode: 'siege', look: 'salt', playable: true });
+  expect(phase).toMatchObject({ n: 6, id: 'phase-6', name: 'Acid Marsh', act: 3, mode: 'siege', look: 'marsh', playable: true });
   expect(phase.stage).toBe(PHASE6);
   expect(PHASE6.id).toBe('phase-6');
   expect(phase.story.length, 'a briefing of two or three lines').toBeGreaterThanOrEqual(2);
@@ -99,8 +100,8 @@ test('the run starts: the sim takes the stage, builds only its arsenal and keeps
 const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
 const diag = (page: Page) => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!);
 
-test('Acid Marsh draws the siege field with three burrows and the outcrops, in the salt look, inside the siege budgets', async ({ page, isMobile }, info) => {
-  test.setTimeout(90_000);
+test('Acid Marsh wears its own look: the sunken station, the fan meadow, inside the budgets', async ({ page, isMobile }, info) => {
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -108,15 +109,46 @@ test('Acid Marsh draws the siege field with three burrows and the outcrops, in t
   await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
   await hooks(page, 'seed', 7);
   await hooks(page, 'startStage', 'marsh', true);
-  await page.waitForTimeout(6000);
+  await page.waitForFunction(() => window.__THREE_GAME_DIAGNOSTICS__?.field?.landmarkModel === 'meshy', null, { timeout: 30_000 });
+  await page.waitForTimeout(5000);
   const d = await diag(page);
-  expect(d.look).toBe('salt');
+  expect(d.look).toBe('marsh');
   expect(d.mode).toBe('siege');
+  expect(d.field.landmark).toBe('station');
+  expect(d.field.landmarkModel).toBe('meshy');
+  expect(Number(d.field.fans), 'the fan meadow').toBeGreaterThanOrEqual(24);
   expect(d.field.burrows, 'north, east and west').toBe(3);
-  expect(d.field.rocks, 'the free map keeps its outcrops').toBeGreaterThan(0);
   expect(d.enemies, 'a crowd is on the field').toBeGreaterThanOrEqual(100);
-  await page.screenshot({ path: `artifacts/campaign/marsh-swarm-${info.project.name}.png` });
+  // The global caps of the scenery budget (tests/scenery-budget.spec.ts).
   expect(d.renderer.triangles).toBeLessThanOrEqual(isMobile ? 300_000 : 600_000);
   expect(d.renderer.calls).toBeLessThanOrEqual(isMobile ? 160 : 300);
+  expect(d.renderer.textures).toBeLessThanOrEqual(isMobile ? 40 : 60);
+  await hooks(page, 'setPausedForScreenshot', true);
+  await page.waitForTimeout(200);
+  const read = await readability(page);
+  console.log(`MARSH-READ ${info.project.name} ${JSON.stringify(read)} ${JSON.stringify(d.renderer)}`);
+  expect(read.samples, 'enough bugs on screen to judge').toBeGreaterThanOrEqual(10);
+  // Floors from the salt look this phase wore before, on the same crowd (median 12-25, 10th percentile 0.8-5; ledger Task 4): in a crowd the
+  // ring around a bug is mostly other bugs, so the measure is low for any ground.
+  expect(read.median, 'the swarm stands off the ground').toBeGreaterThanOrEqual(9);
+  expect(read.worst10).toBeGreaterThanOrEqual(1);
+  await page.screenshot({ path: `artifacts/campaign/marsh-swarm-${info.project.name}.png` });
   expect(errors).toEqual([]);
+});
+
+test('the fans close as the swarm comes near', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/');
+  await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
+  await hooks(page, 'seed', 7);
+  await hooks(page, 'startStage', 'marsh', false);
+  await page.waitForTimeout(1500);
+  let d = await diag(page);
+  expect(d.look).toBe('marsh');
+  expect(Number(d.field.fansClosed), 'no bug, every fan open').toBe(0);
+  const [x, z] = String(d.field.fanNear).split(',').map(Number);
+  await hooks(page, 'spawnBugAt', PHASE6.waves[0][0].kind, x + 1, z);
+  await page.waitForTimeout(1000);
+  d = await diag(page);
+  expect(Number(d.field.fansClosed), 'the fans beside the bug fold up').toBeGreaterThan(0);
 });
