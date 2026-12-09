@@ -65,6 +65,9 @@ export class PostPipeline {
     this.composer.addPass(this.output);
   }
 
+  /** The buffer the scene is drawn into: shaders compiled ahead of time must target it, not the screen. */
+  get sceneTarget(): THREE.WebGLRenderTarget { return this.composer.readBuffer; }
+
   setSize(width: number, height: number, dpr: number): void {
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(width, height);

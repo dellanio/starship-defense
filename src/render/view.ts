@@ -306,7 +306,23 @@ export class View {
 
   /** Compiles the shaders of what is on show without drawing it (the briefing screen is up meanwhile). */
   warmUp(): void {
-    void this.renderer.compileAsync(this.scene, this.rig.camera).catch(() => undefined);
+    void this.precompile();
+  }
+
+  /**
+   * Compiles every shader of the scene in the background (KHR_parallel_shader_compile) and resolves once they are ready, so the
+   * first frame does not stall on dozens of synchronous compiles. Never rejects: a frame drawn without it compiles as before.
+   */
+  precompile(): Promise<void> {
+    // The scene is only ever drawn into the post buffer (linear, no tone mapping). Compiling against the screen would build a second,
+    // never-used variant of every lit material, doubling the work instead of saving it.
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.post.sceneTarget);
+    try {
+      return this.renderer.compileAsync(this.scene, this.rig.camera).then(() => undefined, () => undefined);
+    } finally {
+      this.renderer.setRenderTarget(previous);
+    }
   }
 
   /** Back to the built-in night desert of free play. */

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { EnemyKind } from '../sim/config.ts';
 import type { ModelPart } from './kit.ts';
+import { loadAtlasMap } from './atlasMap.ts';
 
 /** The kinds with a model of their own in the swarm: every enemy but the Ram (ramModel.ts) and the stand-ins below. */
 export type SwarmKind = Exclude<EnemyKind, 'ram' | StandInKind>;
@@ -190,14 +191,8 @@ export async function loadSwarm(files: Record<string, string>): Promise<BugSet> 
     if (!found) throw new Error(`Bug model file is missing: ${file}`);
     return found;
   };
-  const loader = new THREE.TextureLoader();
-  const texture = async (name: string, colour = false): Promise<THREE.Texture> => {
-    const map = await loader.loadAsync(url(`atlas-${name}.webp`)).catch(() => { throw new Error(`Bug model texture failed to load: ${name}`); });
-    map.flipY = false; // glTF texture coordinates.
-    map.anisotropy = 4;
-    if (colour) map.colorSpace = THREE.SRGBColorSpace;
-    return map;
-  };
+  const texture = (name: string, colour = false): Promise<THREE.Texture> =>
+    loadAtlasMap(url(`atlas-${name}.webp`), colour).catch(() => { throw new Error(`Bug model texture failed to load: ${name}`); });
   const model = async (kind: SwarmKind) => {
     const response = await fetch(url(`${SWARM[kind]}/model.glb`));
     if (!response.ok) throw new Error(`Bug models failed to load: ${response.status}`);

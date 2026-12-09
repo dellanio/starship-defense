@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadAtlasMap } from './atlasMap.ts';
 
 /** The Meshy soldier, cut at the hips: see tools/blender/meshy_soldier.py. */
 
@@ -41,15 +42,9 @@ export async function parseSoldier(buffer: ArrayBuffer): Promise<SoldierParts> {
 export interface SoldierUrls { model: string; color: string; normal: string; orm: string }
 
 export async function loadSoldier(urls: SoldierUrls): Promise<SoldierArt> {
-  const loader = new THREE.TextureLoader();
   // The boot screen reports any failure to load models, hence the shared wording.
-  const texture = async (url: string, colour = false): Promise<THREE.Texture> => {
-    const map = await loader.loadAsync(url).catch(() => { throw new Error('Bug model set failed to load: soldier texture'); });
-    map.flipY = false; // glTF texture coordinates.
-    map.anisotropy = 4;
-    if (colour) map.colorSpace = THREE.SRGBColorSpace;
-    return map;
-  };
+  const texture = (url: string, colour = false): Promise<THREE.Texture> =>
+    loadAtlasMap(url, colour).catch(() => { throw new Error('Bug model set failed to load: soldier texture'); });
   const model = async () => {
     const response = await fetch(urls.model);
     if (!response.ok) throw new Error(`Bug model set failed to load: soldier ${response.status}`);

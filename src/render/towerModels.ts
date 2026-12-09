@@ -5,6 +5,7 @@ import type { TowerKind } from '../sim/config.ts';
 import type { BaseArt } from './baseModel.ts';
 import type { BugSet } from './bugModels.ts';
 import type { SoldierArt } from './soldierModel.ts';
+import { loadAtlasMap } from './atlasMap.ts';
 
 /** The Meshy turrets: see tools/blender/meshy_towers.py. */
 
@@ -76,15 +77,9 @@ export interface TowerUrls { model: string; color: string; normal: string; orm: 
 export interface DivisionUrls extends TowerUrls { kinds: readonly string[] }
 
 async function loadSet(urls: TowerUrls, kinds: readonly string[] | null): Promise<{ skins: Record<string, TowerSkin>; maps: TowerMaps }> {
-  const loader = new THREE.TextureLoader();
   // The boot screen reports any failure to load models, hence the shared wording.
-  const texture = async (url: string, colour = false): Promise<THREE.Texture> => {
-    const map = await loader.loadAsync(url).catch(() => { throw new Error('Bug model set failed to load: turret texture'); });
-    map.flipY = false; // glTF texture coordinates.
-    map.anisotropy = 4;
-    if (colour) map.colorSpace = THREE.SRGBColorSpace;
-    return map;
-  };
+  const texture = (url: string, colour = false): Promise<THREE.Texture> =>
+    loadAtlasMap(url, colour).catch(() => { throw new Error('Bug model set failed to load: turret texture'); });
   const model = async () => {
     const response = await fetch(urls.model);
     if (!response.ok) throw new Error(`Bug model set failed to load: turrets ${response.status}`);

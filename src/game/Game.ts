@@ -166,6 +166,9 @@ export class Game {
 
   start(): void { this.loop.start(); }
 
+  /** Compiles the opening scene's shaders behind the loading screen; call before start(). */
+  prepare(): Promise<void> { return this.view.precompile(); }
+
   /** The menu and the journey play a defended field behind their panels. */
   private get attract(): boolean { return this.screen === 'menu' || this.screen === 'journey'; }
 
@@ -930,56 +933,61 @@ export class Game {
     this.publishDiagnostics();
   }
 
+  /**
+   * The diagnostics are one object whose fields are read live, when something reads them (tests, the inspector, the debug panel),
+   * not a snapshot rebuilt and thrown away every frame: that cost a few per cent of the frame and fed the garbage collector.
+   */
+  private diagnostics: NonNullable<Window['__THREE_GAME_DIAGNOSTICS__']> | null = null;
+
   private publishDiagnostics(): void {
-    const info = this.view.renderer.info;
-    const sorted = [...this.frameTimes].sort((a, b) => a - b);
-    const siege = this.siege;
-    const diagnostics: NonNullable<Window['__THREE_GAME_DIAGNOSTICS__']> = {
-      frame: this.frame,
-      screen: this.screen,
-      mode: this.sim.mode,
-      // Listed only when read: a field full of walls would otherwise allocate every frame.
-      structures: [],
-      soldiers: siege?.squad.soldiers.map((s) => ({ x: s.x, z: s.z, hp: s.hp, stance: s.stance })) ?? [],
-      phase: this.sim.phase,
-      wave: this.sim.wave,
-      lives: this.sim.lives,
-      credits: this.sim.credits,
-      score: this.sim.score,
-      kills: this.sim.kills,
-      enemies: this.sim.enemies.length,
-      towers: this.sim.towers.map((t) => ({ kind: t.kind, level: t.level, col: t.col, row: t.row, mode: t.mode, aim: t.aim ? { x: t.aim.x, z: t.aim.z } : null })),
-      strikeCooldown: this.sim.strikeCooldown,
-      speed: this.speed,
-      simTime: this.sim.time,
-      freeCamera: this.freeCamera,
-      look: this.view.lookId,
-      campaign: this.campaign?.phase.n ?? 0,
-      orders: { offer: this.sim.offer?.map((c) => c.id) ?? null, cards: [...this.sim.cards], prototypes: [...this.sim.prototypes] },
-      stageBuilds: this.view.stageBuilds,
-      fieldPath: this.view.fieldPath,
-      boss: this.view.bossInfo,
-      shakes: this.view.shakes,
-      field: this.view.fieldInfo,
-      camera: { mode: this.view.rig.manual ? 'manual' : 'auto', focus: this.focus.kind, zoom: this.view.rig.zoom, distance: this.view.rig.currentDistance, held: this.heldNow, decisions: this.decisions, elevation: this.view.rig.elevation },
-      quality: this.view.quality,
-      resolutionScale: this.view.resolutionScale,
-      frameMs: { median: (sorted[sorted.length >> 1] ?? 0) * 1000, p95: (sorted[Math.floor(sorted.length * 0.95)] ?? 0) * 1000 },
-      aircraft: this.view.aircraftInfo,
-      renderer: {
-        calls: info.render.calls, triangles: info.render.triangles,
-        geometries: info.memory.geometries, textures: info.memory.textures,
+    this.diagnostics ??= this.createDiagnostics();
+    window.__THREE_GAME_DIAGNOSTICS__ = this.diagnostics;
+  }
+
+  private createDiagnostics(): NonNullable<Window['__THREE_GAME_DIAGNOSTICS__']> {
+    const game = this;
+    const info = () => this.view.renderer.info;
+    const siege = () => this.siege;
+    const live: { [K in keyof NonNullable<Window['__THREE_GAME_DIAGNOSTICS__']>]: () => NonNullable<Window['__THREE_GAME_DIAGNOSTICS__']>[K] } = {
+      frame: () => game.frame,
+      screen: () => game.screen,
+      mode: () => game.sim.mode,
+      structures: () => siege()?.structures.map((s) => ({ kind: s.kind, col: s.col, row: s.row, hp: s.hp, maxHp: s.maxHp })) ?? [],
+      soldiers: () => siege()?.squad.soldiers.map((s) => ({ x: s.x, z: s.z, hp: s.hp, stance: s.stance })) ?? [],
+      phase: () => game.sim.phase,
+      wave: () => game.sim.wave,
+      lives: () => game.sim.lives,
+      credits: () => game.sim.credits,
+      score: () => game.sim.score,
+      kills: () => game.sim.kills,
+      enemies: () => game.sim.enemies.length,
+      towers: () => game.sim.towers.map((t) => ({ kind: t.kind, level: t.level, col: t.col, row: t.row, mode: t.mode, aim: t.aim ? { x: t.aim.x, z: t.aim.z } : null })),
+      strikeCooldown: () => game.sim.strikeCooldown,
+      speed: () => game.speed,
+      simTime: () => game.sim.time,
+      freeCamera: () => game.freeCamera,
+      look: () => game.view.lookId,
+      campaign: () => game.campaign?.phase.n ?? 0,
+      orders: () => ({ offer: game.sim.offer?.map((c) => c.id) ?? null, cards: [...game.sim.cards], prototypes: [...game.sim.prototypes] }),
+      stageBuilds: () => game.view.stageBuilds,
+      fieldPath: () => game.view.fieldPath,
+      boss: () => game.view.bossInfo,
+      shakes: () => game.view.shakes,
+      field: () => game.view.fieldInfo,
+      camera: () => ({ mode: game.view.rig.manual ? 'manual' : 'auto', focus: game.focus.kind, zoom: game.view.rig.zoom, distance: game.view.rig.currentDistance, held: game.heldNow, decisions: game.decisions, elevation: game.view.rig.elevation }),
+      quality: () => game.view.quality,
+      resolutionScale: () => game.view.resolutionScale,
+      frameMs: () => {
+        const sorted = [...game.frameTimes].sort((a, b) => a - b);
+        return { median: (sorted[sorted.length >> 1] ?? 0) * 1000, p95: (sorted[Math.floor(sorted.length * 0.95)] ?? 0) * 1000 };
       },
-      canvas: {
-        clientWidth: this.canvas.clientWidth, clientHeight: this.canvas.clientHeight,
-        width: this.canvas.width, height: this.canvas.height, dpr: this.view.renderer.getPixelRatio(),
-      },
+      aircraft: () => game.view.aircraftInfo,
+      renderer: () => ({ calls: info().render.calls, triangles: info().render.triangles, geometries: info().memory.geometries, textures: info().memory.textures, programs: info().programs?.length ?? 0 }),
+      canvas: () => ({ clientWidth: game.canvas.clientWidth, clientHeight: game.canvas.clientHeight, width: game.canvas.width, height: game.canvas.height, dpr: game.view.renderer.getPixelRatio() }),
     };
-    Object.defineProperty(diagnostics, 'structures', {
-      enumerable: true,
-      get: () => siege?.structures.map((s) => ({ kind: s.kind, col: s.col, row: s.row, hp: s.hp, maxHp: s.maxHp })) ?? [],
-    });
-    window.__THREE_GAME_DIAGNOSTICS__ = diagnostics;
+    const diagnostics = {} as NonNullable<Window['__THREE_GAME_DIAGNOSTICS__']>;
+    for (const [key, read] of Object.entries(live)) Object.defineProperty(diagnostics, key, { enumerable: true, get: read });
+    return diagnostics;
   }
 
   /** Deterministic hooks for visual tests, bot playtests and the canvas inspector. */

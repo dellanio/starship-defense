@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Tower } from '../sim/combat.ts';
 import { createGearMaterial } from './kit.ts';
+import { loadAtlasMap } from './atlasMap.ts';
 
 /** One aircraft cut by tools/blender/aircraft.py: its body and its rotors, each rotor's geometry centred on its own hub. */
 export interface AircraftModel { body: THREE.BufferGeometry; rotors: { geometry: THREE.BufferGeometry; pivot: THREE.Vector3; spin: number }[] }
@@ -11,14 +12,8 @@ export interface AircraftUrls { model: string; color: string; normal: string; or
 
 /** Loads src/assets/aircraft/: the GLB of nodes `<kind>__body` and `<kind>__<rotor>`, the shared atlas and the hubs from index.json. */
 export async function loadAircraft(urls: AircraftUrls, index: AircraftIndex): Promise<AircraftArt> {
-  const loader = new THREE.TextureLoader();
-  const texture = async (url: string, colour = false) => {
-    const map = await loader.loadAsync(url).catch(() => { throw new Error('Bug model set failed to load: aircraft texture'); });
-    map.flipY = false;
-    map.anisotropy = 4;
-    if (colour) map.colorSpace = THREE.SRGBColorSpace;
-    return map;
-  };
+  const texture = (url: string, colour = false) =>
+    loadAtlasMap(url, colour).catch(() => { throw new Error('Bug model set failed to load: aircraft texture'); });
   const [gltf, color, normal, orm] = await Promise.all([
     new GLTFLoader().loadAsync(urls.model).catch(() => { throw new Error('Bug model set failed to load: aircraft'); }),
     texture(urls.color, true), texture(urls.normal), texture(urls.orm),

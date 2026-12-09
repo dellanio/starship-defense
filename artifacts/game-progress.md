@@ -240,3 +240,11 @@ the old arsenal via tests/helpers/legacy-arsenal.ts. Also: the Sentinel shot is 
 popup with what the tower does and its numbers.
 Final review (fresh reviewer): no Critical, one Important fixed test-first (the story guard's `\b`). Minors deferred in the ledger.
 Open: the load flakes that pass alone; the kit bot spreads itself too thin on big arsenals.
+
+## 2026-12-08 - performance pass (report docs/performance-2026-12-08.md)
+Done: shaders compiled ahead of time against the post buffer (boot and briefing; 76 → 50 programs at boot), atlases decoded off the main
+thread (`render/atlasMap.ts`), diagnostics read live instead of rebuilt each frame (adds `renderer.programs`), early exit in the siege bug
+separation (identical state hash). Cold first frame of the production build: desktop ~7.5 s → ~4 s, phone ~5.4 s → ~3.5 s; no freezes in the
+first seconds of play. Guard: tests/shader-warmup.spec.ts.
+Open: GPU fill rate (DPR cap, bloom size, idle muzzle-flash lights) needs a decision on looks; PMREM and sky still compile synchronously at
+boot (~1 s); 19.7 MB load before the first frame.

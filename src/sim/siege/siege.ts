@@ -36,6 +36,8 @@ const QUEEN_REACH = 1.6;
 const toTile = (x: number, z: number, col: number, row: number): number =>
   Math.hypot(Math.max(0, Math.abs(x - tileX(col)) - 0.5), Math.max(0, Math.abs(z - tileZ(row)) - 0.5));
 /** How close a bug must get to bite. */
+/** The widest gap two bugs keep (the largest pair of radii); a pair farther apart than this on either axis never touches. */
+const SEPARATION_REACH = Math.max(0.36, (Math.max(...Object.values(ENEMIES).map((e) => e.radius)) * 2) * 0.95);
 const bite = (kind: EnemyKind): number => 0.14 + ENEMIES[kind].radius * 0.4;
 
 export class SiegeSim extends CombatSim {
@@ -528,25 +530,29 @@ export class SiegeSim extends CombatSim {
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!a.alive) continue;
+      const aWarden = a.kind === 'warden', aRadius = ENEMIES[a.kind].radius;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
-        if (!b.alive || (a.kind === 'warden') !== (b.kind === 'warden')) continue;
-        // Even the smallest keep a gap, or a pack of hatchlings turns into one dark blot.
-        const reach = Math.max(0.36, (ENEMIES[a.kind].radius + ENEMIES[b.kind].radius) * 0.95);
+        if (!b.alive || aWarden !== (b.kind === 'warden')) continue;
         let dx = b.x - a.x, dz = b.z - a.z;
+        // No pair reaches farther than SEPARATION_REACH on either axis: the exact test below would turn them away too, only later.
+        if (dx >= SEPARATION_REACH || dx <= -SEPARATION_REACH || dz >= SEPARATION_REACH || dz <= -SEPARATION_REACH) continue;
+        // Even the smallest keep a gap, or a pack of hatchlings turns into one dark blot.
+        const reach = Math.max(0.36, (aRadius + ENEMIES[b.kind].radius) * 0.95);
         const d2 = dx * dx + dz * dz;
         if (d2 >= reach * reach) continue;
         let d = Math.sqrt(d2);
         if (d < 1e-4) { dx = Math.cos(a.id); dz = Math.sin(a.id); d = 1; }
         const push = Math.min(0.5, dt * 9) * (reach - Math.min(d, reach)) * 0.5;
-        const shove = (e: Enemy, x: number, z: number) => {
-          if (e.kind === 'leviathan') return;
-          if (e.kind === 'warden' || !this.blocked(e.x + x, e.z + z)) { e.x += x; e.z += z; }
-        };
-        shove(a, (-dx / d) * push, (-dz / d) * push);
-        shove(b, (dx / d) * push, (dz / d) * push);
+        this.shove(a, (-dx / d) * push, (-dz / d) * push);
+        this.shove(b, (dx / d) * push, (dz / d) * push);
       }
     }
+  }
+
+  private shove(e: Enemy, x: number, z: number): void {
+    if (e.kind === 'leviathan') return;
+    if (e.kind === 'warden' || !this.blocked(e.x + x, e.z + z)) { e.x += x; e.z += z; }
   }
 
   // ----------------------------------------------------------------- waves

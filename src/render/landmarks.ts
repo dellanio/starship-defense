@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LookId } from './looks.ts';
+import { loadAtlasMap } from './atlasMap.ts';
 
 /**
  * The Meshy landmark of a campaign look, cut by tools/blender/landmarks.py into src/assets/landmarks/<look>/. Only the landmark of the
@@ -25,14 +26,7 @@ async function fetchLandmark(look: LookId): Promise<LandmarkArt | null> {
   if (parts.some((p) => !p)) return null;
   try {
     const [model, color, normal, orm, index] = await Promise.all(parts.map((p) => p!()));
-    const textures = new THREE.TextureLoader();
-    const texture = async (u: string, colour = false) => {
-      const map = await textures.loadAsync(u);
-      map.flipY = false;
-      map.anisotropy = 4;
-      if (colour) map.colorSpace = THREE.SRGBColorSpace;
-      return map;
-    };
+    const texture = loadAtlasMap;
     const [gltf, colorMap, normalMap, ormMap, info] = await Promise.all([
       new GLTFLoader().loadAsync(model), texture(color, true), texture(normal), texture(orm),
       fetch(index).then((r) => r.json() as Promise<LandmarkIndex>),

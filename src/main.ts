@@ -40,7 +40,13 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 const boot = document.querySelector<HTMLElement>('#boot')!;
 
+// A reload or navigation mid-boot aborts the model downloads; that is the player leaving, not a failure to report.
+let leaving = false;
+addEventListener('beforeunload', () => { leaving = true; });
+addEventListener('pagehide', () => { leaving = true; });
+
 function showBootError(error: unknown): void {
+  if (leaving) return;
   console.error(error);
   boot.classList.remove('done');
   boot.classList.add('error');
@@ -62,6 +68,7 @@ art.catch(() => {}); // Reported below, once the loading screen is up.
 requestAnimationFrame(() => setTimeout(async () => {
   try {
     const game = new Game(canvas, ui, await art);
+    await game.prepare();
     game.start();
     requestAnimationFrame(() => boot.classList.add('done'));
     if (import.meta.hot) import.meta.hot.dispose(() => game.dispose());
