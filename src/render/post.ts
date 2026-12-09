@@ -71,8 +71,8 @@ export class PostPipeline {
   setSize(width: number, height: number, dpr: number): void {
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(width, height);
-    // Bloom is low-frequency: half resolution on the low tier saves fill rate.
-    const scale = this.quality === 'high' ? 0.65 : 0.5;
+    // Bloom is low-frequency: a third of the resolution on the low tier saves fill rate.
+    const scale = this.quality === 'high' ? 0.65 : 0.35;
     this.bloom.setSize(width * dpr * scale, height * dpr * scale);
     this.impact.uniforms.uAspect.value = width / height;
   }

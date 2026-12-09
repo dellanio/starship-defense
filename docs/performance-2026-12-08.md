@@ -56,3 +56,20 @@ Guard: `tests/shader-warmup.spec.ts` keeps the boot and phase 7 shader counts un
 ## Suite
 
 Full Playwright run on desktop, phone and landscape: 1124 passed. The 16 campaign-flow failures in that run were the boot screen logging "Failed to fetch" when a test reloads the page mid-load (the downloads are aborted by the reload). `main.ts` now stays quiet while the page is unloading; campaign-flow then passed 58/58 on all three projects.
+
+## Follow-up 2026-12-09: lighter GPU frame on phones
+
+Approved by the user: phones only (the `low` tier: touch screens with a short side under 900 px). Desktop is unchanged.
+
+- Resolution cap 1.5 -> 1.25 device pixels per CSS pixel (`View.resize`).
+- Bloom buffer 0.5 -> 0.35 of the drawing size (`PostPipeline.setSize`).
+
+GPU time of the post chain, iPhone 13 profile, median (ms):
+
+| Stage | Before | After |
+|---|---|---|
+| mine | 7.2 | 4.4 |
+| plateau | 7.1 | 4.8 |
+| nest | 6.8 | 4.8 |
+
+Also measured, not shipped: turning MSAA off saves ~45% but leaves visible stair steps on the pad grid edges. Pinned by `tests/phone-quality.spec.ts`. Phone and landscape suites: 271 passed, and the one rotor-timing flake (aircraft-render) passed 6/6 on rerun.

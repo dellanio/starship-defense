@@ -362,7 +362,8 @@ export class View {
   resize(insets: Insets, force = false): void {
     this.insets = insets;
     const width = Math.max(1, this.canvas.clientWidth), height = Math.max(1, this.canvas.clientHeight);
-    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 1.75 : 1.5) * this.resolutionScale;
+    // Phones are fill-rate bound: 1.25 instead of 1.5 takes a quarter off the GPU frame for detail a phone screen barely shows.
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'high' ? 1.75 : 1.25) * this.resolutionScale;
     if (!force && width === this.width && height === this.height && dpr === this.dpr) return;
     this.width = width; this.height = height; this.dpr = dpr;
     this.renderer.setPixelRatio(dpr);
