@@ -71,6 +71,7 @@ export class SiegeSim extends CombatSim {
     this.arsenal = stage.arsenal;
     this.strikeEnabled = stage.strike;
     this.cardPlan = stage.cards;
+    this.dynamics = stage.dynamics;
     this.provision(stage.economy[difficulty]);
     for (const s of START) this.addStructure(s.kind, s.col, s.row, START_HP[s.kind], 0, null, true);
     this.squad = new Squad(this);
@@ -564,6 +565,8 @@ export class SiegeSim extends CombatSim {
     if (!this.canCallWave) return false;
     const bonus = this.earlyBonus;
     this.credits += bonus;
+    if (Number.isFinite(this.nextWaveIn)) this.earlyCut(Math.ceil(this.nextWaveIn));
+    const mods = this.dynamics ? this.waveMods() : null;
     const groups = this.stage.waves[this.wave];
     this.wave += 1;
     this.phase = 'running';
@@ -571,8 +574,10 @@ export class SiegeSim extends CombatSim {
     this.waveActive = true;
     this.nextWaveIn = Infinity;
     for (const g of groups) {
-      const hpScale = g.hpScale * siegeHpScale(this.wave) * this.swell(g.kind, swellHp);
-      for (let i = 0; i < g.count; i++) this.queue.push({ time: g.delay + i * g.gap, kind: g.kind, side: g.side, hpScale });
+      const hpScale = g.hpScale * siegeHpScale(this.wave) * this.swell(g.kind, swellHp) * (mods ? mods.hp : 1);
+      const count = mods && g.kind !== 'leviathan' ? Math.ceil(g.count * mods.count) : g.count;
+      const gap = mods ? g.gap * mods.gap : g.gap;
+      for (let i = 0; i < count; i++) this.queue.push({ time: g.delay + i * gap, kind: g.kind, side: g.side, hpScale });
     }
     this.queue.sort((a, b) => a.time - b.time);
     this.events.push({ type: 'waveStart', wave: this.wave, bonus, boss: groups.some((x) => x.kind === 'leviathan') });
@@ -590,7 +595,7 @@ export class SiegeSim extends CombatSim {
     // While Field Orders wait, nothing moves: the Strike does not recharge and the combat clock stands.
     if (!this.offer) {
       this.time += dt;
-      this.strikeCooldown = Math.max(0, this.strikeCooldown - dt);
+      this.tickCooldowns(dt);
     }
     this.baseTimer += dt;
     this.fieldAge += dt;

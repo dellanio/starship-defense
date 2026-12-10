@@ -1,3 +1,4 @@
+import { dynamicsFor } from '../../sim/dynamics.ts';
 import type { WaveGroup } from '../../sim/config.ts';
 import { FREE_LANE_STAGE, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -38,6 +39,7 @@ export const PHASE3: LaneStage = {
   amps: [[6, 5], [10, 5]],
   blocked: WALLS,
   waves: WAVES,
+  dynamics: dynamicsFor(3, WAVES.length),
   arsenal: arsenalFor(3),
   strike: true,
   // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are.

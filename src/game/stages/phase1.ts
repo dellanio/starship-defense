@@ -1,3 +1,4 @@
+import { dynamicsFor } from '../../sim/dynamics.ts';
 import type { WaveGroup } from '../../sim/config.ts';
 import { FREE_LANE_STAGE, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -23,8 +24,9 @@ export const PHASE1: LaneStage = {
   ...FREE_LANE_STAGE,
   id: 'phase-1',
   waves: WAVES,
+  dynamics: dynamicsFor(1, WAVES.length),
   arsenal: arsenalFor(1),
   strike: true,
   // Ace faces tougher bugs: only the best play still wins, and narrowly.
-  hp: { ace: 1.77 },
+  hp: { ace: 1.79 },
 };

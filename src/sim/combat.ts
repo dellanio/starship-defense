@@ -1,9 +1,10 @@
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
 import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
+import { ABILITIES, COMBO, MUTATORS, SQUAD, SQUAD_LINK, SQUAD_SIZE, drawMutators, type Dynamics, type MutatorId } from './dynamics.ts';
 import {
   AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
-  type Difficulty, type EnemyKind, type Kit, type TargetMode, type TowerKind, type TowerLevel,
+  type Difficulty, type Division, type EnemyKind, type Kit, type TargetMode, type TowerKind, type TowerLevel,
 } from './config.ts';
 
 /** The rules both modes share: bugs, towers, projectiles and the artillery strike. Maps and movement differ. */
@@ -32,6 +33,8 @@ export interface Enemy {
   camo: boolean;
   /** Lane stages with more than one trail: the road it walks (LaneMap.routes; absent: the main trail). */
   route?: number;
+  /** Campaign combos: seconds left chilled by a Cryo (a linked Tesla hits it twice as hard). Absent outside the campaign. */
+  chill?: number;
 }
 
 /** Statuses carry the id of the tower that applied them (0: none) so kills are credited. */
@@ -192,6 +195,16 @@ export type SimEvent =
   | { type: 'bossPhase'; x: number; z: number }
   | { type: 'boss'; op: 'warn' | 'charge' | 'impact' | 'stun' | 'recover' | 'rage' | 'base'; x: number; z: number }
   | { type: 'offer'; cards: OfferCard[] }
+  /** A campaign combo went off on a bug: Thermal Shock carries the Cryo that chilled it and the Tesla that struck. */
+  | { type: 'combo'; combo: 'thermal' | 'flashpoint'; x: number; y: number; z: number; from?: { x: number; z: number }; to?: { x: number; z: number }; radius?: number }
+  /** A Tesla and a Cryo now stand side by side. */
+  | { type: 'link'; a: Tower; b: Tower }
+  /** A division's squad bonus turned on or off; `towers` are the division's towers standing. */
+  | { type: 'squad'; div: Division; on: boolean; towers: readonly Tower[] }
+  | { type: 'supply'; x: number; z: number; radius: number }
+  | { type: 'emp' }
+  | { type: 'mutators'; options: MutatorId[] }
+  | { type: 'mutator'; id: MutatorId }
   | { type: 'card'; card: OfferCard }
   | { type: 'end'; victory: boolean };
 
@@ -256,18 +269,207 @@ export abstract class CombatSim {
   private salvage = 0;
   /** A stream of its own for the card draw, so the offers never move the streams of the bugs or the towers. */
   private readonly cardRng: () => number;
+  /** Campaign dynamics (src/sim/dynamics.ts); unset in free play, where none of it runs. */
+  dynamics: Dynamics | undefined;
+  supplyCooldown = 0;
+  empCooldown = 0;
+  /** Supply Drops still in effect: towers within the radius fire faster until `time` runs out. */
+  supplies: { x: number; z: number; time: number }[] = [];
+  /** The two risks on offer in the break before a marked wave, and the one taken for the next wave. */
+  mutatorOffer: MutatorId[] | null = null;
+  mutator: MutatorId | null = null;
+  private readonly mutatorRng: () => number;
+  /** Divisions whose squad is on, and the Tesla-Cryo pairs standing, as last worked out. */
+  private squadOn: Division[] = [];
+  /** Towers standing in a squad formation (they take its bonus). */
+  private squadIds = new Set<number>();
+  private links = new Set<string>();
 
   constructor(difficulty: Difficulty, seed: number) {
     this.difficulty = difficulty;
     this.rng = createSeededRandom(seed);
     this.mechRng = createSeededRandom((seed ^ 0x9e3779b9) >>> 0);
     this.cardRng = createSeededRandom((seed ^ 0x85ebca6b) >>> 0);
+    this.mutatorRng = createSeededRandom((seed ^ 0xc2b2ae35) >>> 0);
+  }
+
+  // ----------------------------------------------------------------- campaign dynamics
+
+  get abilitiesEnabled(): boolean { return !!this.dynamics?.abilities; }
+
+  /** Divisions with a squad formation standing (three towers side by side), lowest first. */
+  squads(): Division[] { return this.squadOn; }
+
+  /** Whether this tower stands in a squad formation. */
+  inSquad(t: Tower): boolean { return this.squadIds.has(t.id); }
+
+  /** Whether a Cryo stands next to this tower (Thermal Shock). */
+  linkedCryo(t: Tower): boolean {
+    return this.towers.some((c) => c.kind === 'cryo' && c.id !== t.id && Math.hypot(c.x - t.x, c.z - t.z) <= COMBO.link);
+  }
+
+  /** The Cryo beside a tower, for the wire drawn between them. */
+  private cryoBeside(t: Tower): Tower | undefined {
+    return this.towers.find((c) => c.kind === 'cryo' && Math.hypot(c.x - t.x, c.z - t.z) <= COMBO.link);
+  }
+
+  /** A Tesla's hit on a chilled bug with a Cryo beside it is doubled; the first such hit of a discharge shows the wire. */
+  thermal(t: Tower, e: Enemy, damage: number, show: boolean): number {
+    if (!this.dynamics?.combos || !((e.chill ?? 0) > 0)) return damage;
+    const cryo = this.cryoBeside(t);
+    if (!cryo) return damage;
+    if (show) this.events.push({ type: 'combo', combo: 'thermal', x: e.x, y: ENEMIES[e.kind].hover, z: e.z, from: { x: cryo.x, z: cryo.z }, to: { x: t.x, z: t.z } });
+    return damage * COMBO.thermalMult;
+  }
+
+  /** Flashpoint: fire on a coated bug uses up the coat, burns twice as long and bursts on everything around it. Says whether it went off. */
+  flashpoint(e: Enemy, t: Tower, dps: number, time: number): boolean {
+    if (!this.dynamics?.combos || !e.alive || !e.coat) return false;
+    e.coat = null;
+    this.applyBurn(e, dps, time * COMBO.flashBurn, t.id);
+    const damage = COMBO.flashDamage + COMBO.flashPerLevel * t.level;
+    const x = e.x, z = e.z;
+    this.events.push({ type: 'combo', combo: 'flashpoint', x, y: ENEMIES[e.kind].hover, z, radius: COMBO.flashRadius });
+    for (const o of this.enemies) {
+      if (o.alive && !o.underground && Math.hypot(o.x - x, o.z - z) <= COMBO.flashRadius + ENEMIES[o.kind].radius * 0.5) this.damage(o, damage, t, true);
+    }
+    return true;
+  }
+
+  /** Works out the squads and the Tesla-Cryo links again, and announces what changed (rings and wires on the field). */
+  private refreshDynamics(): void {
+    const d = this.dynamics;
+    if (!d) return;
+    if (d.squads) {
+      // A tower with two or more of its division beside it is in formation, and so are those beside it.
+      const ids = new Set<number>();
+      for (const t of this.towers) {
+        const div = TOWERS[t.kind].div;
+        const mates = this.towers.filter((o) => o.id !== t.id && TOWERS[o.kind].div === div && Math.hypot(o.x - t.x, o.z - t.z) <= SQUAD_LINK);
+        if (mates.length + 1 >= SQUAD_SIZE) { ids.add(t.id); for (const m of mates) ids.add(m.id); }
+      }
+      const on: Division[] = [];
+      for (const div of [1, 2, 3, 4] as Division[]) if (this.towers.some((t) => ids.has(t.id) && TOWERS[t.kind].div === div)) on.push(div);
+      for (const div of [1, 2, 3, 4] as Division[]) {
+        const formed = this.towers.filter((t) => ids.has(t.id) && TOWERS[t.kind].div === div);
+        const grew = formed.some((t) => !this.squadIds.has(t.id));
+        if (grew || this.squadOn.includes(div) !== on.includes(div)) this.events.push({ type: 'squad', div, on: on.includes(div), towers: formed });
+      }
+      this.squadOn = on;
+      this.squadIds = ids;
+    }
+    if (d.combos) {
+      const now = new Set<string>();
+      for (const t of this.towers) {
+        if (t.kind !== 'tesla') continue;
+        for (const c of this.towers) {
+          if (c.kind !== 'cryo' || Math.hypot(c.x - t.x, c.z - t.z) > COMBO.link) continue;
+          const key = `${t.id}:${c.id}`;
+          now.add(key);
+          if (!this.links.has(key)) this.events.push({ type: 'link', a: c, b: t });
+        }
+      }
+      this.links = now;
+    }
+  }
+
+  /** How fast the abilities recharge: faster with a support squad. */
+  private get rechargeRate(): number {
+    return this.squadOn.includes(4) ? 1 + (SQUAD[4].recharge ?? 0) : 1;
+  }
+
+  /** The Strike's (and the abilities') recharge and the Supply Drops running out, on the combat clock. */
+  protected tickCooldowns(dt: number): void {
+    const step = this.squadOn.length ? dt * this.rechargeRate : dt;
+    this.strikeCooldown = Math.max(0, this.strikeCooldown - step);
+    if (!this.dynamics?.abilities) return;
+    this.supplyCooldown = Math.max(0, this.supplyCooldown - step);
+    this.empCooldown = Math.max(0, this.empCooldown - step);
+    if (this.supplies.length) {
+      for (const s of this.supplies) s.time -= dt;
+      this.supplies = this.supplies.filter((s) => s.time > 0);
+    }
+  }
+
+  /** An early call during a break: every cooldown loses half the seconds skipped. */
+  protected earlyCut(seconds: number): void {
+    if (!this.dynamics?.earlyCall || seconds <= 0) return;
+    const cut = seconds * ABILITIES.earlyCut;
+    this.strikeCooldown = Math.max(0, this.strikeCooldown - cut);
+    this.supplyCooldown = Math.max(0, this.supplyCooldown - cut);
+    this.empCooldown = Math.max(0, this.empCooldown - cut);
+  }
+
+  /** Supply Drop: the towers within its radius fire faster for a while. */
+  supply(x: number, z: number): boolean {
+    if (!this.dynamics?.abilities || this.phase !== 'running' || this.supplyCooldown > 0) return false;
+    this.supplyCooldown = ABILITIES.supply.cooldown;
+    this.supplies.push({ x, z, time: ABILITIES.supply.time });
+    this.events.push({ type: 'supply', x, z, radius: ABILITIES.supply.radius });
+    return true;
+  }
+
+  /** EMP: every bug on the field is stunned; a boss shrugs the stun off and is only slowed. */
+  emp(): boolean {
+    if (!this.dynamics?.abilities || this.phase !== 'running' || this.empCooldown > 0) return false;
+    this.empCooldown = ABILITIES.emp.cooldown;
+    for (const e of this.enemies) {
+      if (!e.alive || e.underground) continue;
+      if (!this.applyStun(e, ABILITIES.emp.stun)) {
+        e.slow = Math.max(e.slow, ABILITIES.emp.bossSlow);
+        e.slowTime = Math.max(e.slowTime, ABILITIES.emp.stun);
+      }
+    }
+    this.events.push({ type: 'emp' });
+    return true;
+  }
+
+  /** Opens the mutator offer when the next wave is a marked one. */
+  protected openMutators(): void {
+    if (!this.dynamics?.mutators?.includes(this.wave + 1) || this.over) return;
+    this.mutatorOffer = drawMutators(this.mutatorRng);
+    this.events.push({ type: 'mutators', options: this.mutatorOffer });
+  }
+
+  /** Takes a risk for the next wave: its credits are paid now. */
+  takeMutator(index: number): boolean {
+    const id = this.mutatorOffer?.[index];
+    if (!id) return false;
+    this.mutatorOffer = null;
+    this.mutator = id;
+    this.credits += MUTATORS[id].reward;
+    this.events.push({ type: 'mutator', id });
+    return true;
+  }
+
+  /** What the wave being called is changed by (the mutator taken, if any); the offer and the mutator are used up. */
+  protected waveMods(): { hp: number; count: number; gap: number } {
+    const m = this.mutator ? MUTATORS[this.mutator] : null;
+    this.mutatorOffer = null;
+    this.mutator = null;
+    return { hp: m?.hp ?? 1, count: m?.count ?? 1, gap: m?.gap ?? 1 };
+  }
+
+  /** The tower's numbers with its squad and any Supply Drop over it. */
+  private dynamic(tower: Tower, level: TowerLevel): TowerLevel {
+    let rate = 1, damage = 1, range = 1;
+    if (this.squadIds.has(tower.id)) {
+      const div = TOWERS[tower.kind].div;
+      {
+        const sq = SQUAD[div];
+        rate += sq.rate ?? 0; damage += sq.damage ?? 0; range += sq.range ?? 0;
+      }
+    }
+    for (const s of this.supplies) if (Math.hypot(tower.x - s.x, tower.z - s.z) <= ABILITIES.supply.radius) { rate *= ABILITIES.supply.rate; break; }
+    if (rate === 1 && damage === 1 && range === 1) return level;
+    return { ...level, rate: level.rate * rate, damage: level.damage * damage, range: level.range * range };
   }
 
   // ----------------------------------------------------------------- field orders
 
   /** Opens an offer if a marked wave has been cleared since the last one (called by each mode after its clear, unless the run is over). */
   protected maybeOffer(): void {
+    this.openMutators();
     const marked = this.cardPlan?.after[this.offersMade];
     if (marked === undefined || this.wave < marked || this.over) return;
     this.offer = drawOffer({
@@ -422,7 +624,8 @@ export abstract class CombatSim {
     const base = TOWERS[tower.kind].levels[level];
     const own = tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
     const aided = this.auras.length === 0 ? own : this.buffed(tower, own);
-    return this.cards.length === 0 ? aided : this.ordered(tower.kind, aided);
+    const ordered = this.cards.length === 0 ? aided : this.ordered(tower.kind, aided);
+    return this.dynamics ? this.dynamic(tower, ordered) : ordered;
   }
 
   /** The tower's numbers with the Field Orders taken this phase, applied after the amp and the auras. */
@@ -453,6 +656,7 @@ export abstract class CombatSim {
   /** Forgets who the auras reach: called at the start of each step and whenever a tower is placed, upgraded, sold or destroyed. */
   protected towersChanged(): void {
     this.reach.clear();
+    if (this.dynamics) this.refreshDynamics();
   }
 
   private reached(aura: Aura, source: Tower): number[] {
@@ -631,6 +835,7 @@ export abstract class CombatSim {
       if (e.shieldDelay <= 0) e.shield = Math.min(e.maxShield, e.shield + e.maxShield * 0.12 * dt);
     }
     if (e.burn || e.coat || e.stun > 0 || e.reveal > 0) this.tickStatuses(e, dt);
+    if (e.chill) e.chill = Math.max(0, e.chill - dt);
   }
 
   /** How much of its speed a bug keeps while slowed; the Queen shrugs off half, and a stunned bug keeps none. */
@@ -717,6 +922,7 @@ export abstract class CombatSim {
         if (!e.alive || Math.hypot(e.x - t.x, e.z - t.z) > s.range + ENEMIES[e.kind].radius * 0.5) continue;
         e.slow = Math.max(e.slow, s.slow ?? 0);
         e.slowTime = 1.4;
+        if (this.dynamics?.combos) e.chill = COMBO.chill;
         this.damage(e, s.damage, t, false);
       }
     } else if (t.kind === 'arc') {

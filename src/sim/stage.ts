@@ -1,4 +1,5 @@
 import type { Side } from './combat.ts';
+import type { Dynamics } from './dynamics.ts';
 import { CATALOG_ORDER, DIFFICULTY, TOWER_ORDER, WAVES, type Difficulty, type TowerKind, type WaveGroup } from './config.ts';
 import { SIEGE_DIFFICULTY, SIEGE_WAVES, SWELL, type SiegeGroup } from './siege/config.ts';
 import { AMPS, ROCKS, SIDES } from './siege/map.ts';
@@ -29,6 +30,8 @@ export interface StageRules {
    * Prototype Clearance card may lend (the next phase's new towers). Free play and phases 1-3 leave it unset and never offer.
    */
   cards?: { after: readonly number[]; prototypes?: readonly TowerKind[] };
+  /** Campaign dynamics (src/sim/dynamics.ts: combos, squads, abilities, mutators). Free play leaves it unset. */
+  dynamics?: Dynamics;
 }
 
 /**

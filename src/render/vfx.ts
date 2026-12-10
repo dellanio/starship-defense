@@ -868,6 +868,56 @@ export class Vfx {
         this.feedback.hitStop(0.07);
         break;
       }
+      // Campaign dynamics: what the combos, squads and orbital abilities look like on the field.
+      case 'combo': {
+        if (event.combo === 'thermal' && event.from && event.to) {
+          // Thermal Shock: a wire from the Cryo to the Tesla that used its chill, and a burst of frost on the bug.
+          this.wire(event.from.x, 0.75, event.from.z, event.to.x, 0.55, event.to.z, 1);
+          this.flare(event.x, event.y, event.z, C.cryo, 0.55, 0.12, 2.2);
+          this.burst(event.x, event.y, event.z, C.frost, 10, 2.6, 0.35, 0.05, 2, 6, 0.4);
+        } else {
+          // Flashpoint: the coat catches in a short fire blast.
+          const r = event.radius ?? 1.2;
+          this.flare(event.x, 0.4, event.z, C.hot, r * 1.4, 0.14, 2);
+          this.burst(event.x, 0.2, event.z, C.hot, 18, 3.6, 0.45, 0.07, 2.2, 8, 0.5);
+          this.decals.add('wave', event.x, event.z, 0.15, r * 1.1, 0.35, C.hot, 0.9);
+          this.decals.add('scorch', event.x, event.z, r * 0.5, r * 0.55, 2.2, C.hot, 0.4, 0.05);
+          this.light(event.x, 0.8, event.z, C.hot, 8, 0.25);
+        }
+        break;
+      }
+      case 'link': {
+        // A Tesla and a Cryo side by side: a wire between them and a ring on each pad.
+        const { a, b } = event;
+        this.wire(a.x, 0.75, a.z, b.x, 0.55, b.z, 1);
+        this.decals.add('wave', a.x, a.z, 0.2, 0.9, 0.5, C.cryo, 1.2);
+        this.decals.add('wave', b.x, b.z, 0.2, 0.9, 0.5, C.tesla, 1.2);
+        break;
+      }
+      case 'squad':
+        // A squad comes online: a gold ring on every tower of the division.
+        if (event.on) for (const t of event.towers) {
+          this.decals.add('wave', t.x, t.z, 0.2, 1.1, 0.6, C.gold, 1.4);
+          this.burst(t.x, 0.9, t.z, C.gold, 8, 1.6, 0.6, 0.05);
+        }
+        break;
+      case 'supply': {
+        // A supply crate dropped from orbit: a reticle on the ground, a gold flash and sparks over the area it covers.
+        this.decals.add('reticle', event.x, event.z, event.radius * 1.1, event.radius, 0.7, C.gold, 1, 0.08);
+        this.decals.add('wave', event.x, event.z, 0.2, event.radius * 1.15, 0.6, C.gold, 1.1);
+        this.flare(event.x, 0.6, event.z, C.gold, 1.2, 0.18, 2);
+        this.burst(event.x, 1.2, event.z, C.gold, 24, 3, 0.7, 0.06, 2, 6, 0.4);
+        this.light(event.x, 1.4, event.z, C.gold, 10, 0.4);
+        break;
+      }
+      case 'emp':
+        // EMP: one wide ring across the field, a pale flash and a jolt.
+        this.decals.add('wave', 0, 0, 0.5, 11, 0.8, C.tesla, 1.2, 0.2);
+        this.v.set(0, 0.5, 0);
+        this.feedback.shockwave(this.v, 0.7);
+        this.feedback.flash(C.tesla, 0.2);
+        this.feedback.shake(0.18);
+        break;
       case 'bossPhase':
         this.decals.add('wave', event.x, event.z, 0.3, 2.8, 0.7, C.enemy, 1.8);
         this.burst(event.x, 0.8, event.z, C.enemy, 36, 5, 0.7, 0.09);

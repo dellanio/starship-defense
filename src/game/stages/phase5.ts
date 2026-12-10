@@ -1,3 +1,4 @@
+import { dynamicsFor } from '../../sim/dynamics.ts';
 import type { WaveGroup } from '../../sim/config.ts';
 import { FREE_LANE_STAGE, prototypeCandidates, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -46,6 +47,7 @@ export const PHASE5: LaneStage = {
   amps: [[7, 2], [10, 5]],
   blocked: BLOCKED,
   waves: WAVES,
+  dynamics: dynamicsFor(5, WAVES.length),
   arsenal: arsenalFor(5),
   strike: true,
   economy: {

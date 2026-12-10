@@ -485,6 +485,35 @@ export class AudioEngine {
       case 'bossPhase':
         this.tone({ type: 'sawtooth', from: 140, to: 44, duration: 0.9, gain: 0.3, filter: 800 });
         break;
+      // Campaign dynamics.
+      case 'combo':
+        if (event.combo === 'thermal' && this.gate('thermal', 0.25)) {
+          // Ice cracking under the arc.
+          this.noise({ duration: 0.12, gain: 0.14, from: 7000 * jitter, to: 2600, type: 'highpass', attack: 0.001 });
+          this.tone({ type: 'square', from: 900 * jitter, to: 300, duration: 0.09, gain: 0.05, attack: 0.001, filter: 3000 });
+        } else if (event.combo === 'flashpoint' && this.gate('flashpoint', 0.2)) {
+          this.noise({ duration: 0.4, gain: 0.26, from: 1600 * jitter, to: 120, type: 'lowpass', attack: 0.004 });
+          this.tone({ from: 90 * jitter, to: 34, duration: 0.3, gain: 0.22, attack: 0.002 });
+        }
+        break;
+      case 'link':
+        this.tone({ type: 'sine', from: 520, to: 780, duration: 0.18, gain: 0.07, attack: 0.01 });
+        break;
+      case 'squad':
+        if (event.on) this.chime([62, 69, 74], 0.08, 0.1, 0.5);
+        break;
+      case 'supply':
+        // Retro-rockets, then the crate landing.
+        this.noise({ duration: 0.6, gain: 0.12, from: 1200, to: 3200, type: 'bandpass', attack: 0.2 });
+        this.tone({ from: 120, to: 50, duration: 0.25, gain: 0.25, attack: 0.002, delay: 0.55 });
+        break;
+      case 'emp':
+        this.tone({ type: 'sawtooth', from: 60, to: 1400, duration: 0.35, gain: 0.1, filter: 2400, attack: 0.01 });
+        this.noise({ duration: 0.8, gain: 0.18, from: 4000, to: 200, type: 'lowpass', attack: 0.004, delay: 0.3 });
+        break;
+      case 'mutator':
+        this.tone({ type: 'sawtooth', from: 110, to: 82, duration: 0.5, gain: 0.12, filter: 700 });
+        break;
       case 'end':
         if (event.victory) this.chime([62, 66, 69, 74, 78, 81], 0.14, 0.13, 0.8);
         else [57, 53, 50, 45].forEach((n, i) => this.tone({ type: 'sawtooth', from: midi(n), duration: 0.9, gain: 0.14, delay: i * 0.28, filter: 900 }));

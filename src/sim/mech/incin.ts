@@ -31,7 +31,8 @@ export const incin: TowerMechanic = {
       if (d > s.range + ENEMIES[e.kind].radius * 0.5) continue;
       if (d > 0.05 && spread(Math.atan2(dz, dx), aim) > half) continue;
       sim.damage(e, s.damage, t, false, s.armorPierce ?? 0);
-      if (s.dot && e.alive) sim.applyBurn(e, s.dot, s.dotTime ?? 3, t.id);
+      // Flashpoint (campaign combos): a Polymer coat catches, burns twice as long and bursts on the bugs around.
+      if (s.dot && e.alive && !(e.coat && sim.dynamics?.combos && sim.flashpoint(e, t, s.dot, s.dotTime ?? 3))) sim.applyBurn(e, s.dot, s.dotTime ?? 3, t.id);
     }
   },
 };

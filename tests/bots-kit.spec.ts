@@ -238,8 +238,9 @@ test('siege: the defence plan replays exactly as before, and the kit plan builds
   // Recorded before the kit plan existed (commander expert, seed 1): the free siege and phase 2.
   expect(playSiege('commander', 'defence', 1, { skill: 'expert' })).toMatchObject({ won: true, wave: 10, lives: 104, maxLives: 160, towers: 20, walls: 33, kills: 1524, peak: 156, soldiers: 4 });
   // Phases 2 and 4 with the arsenals they had when these runs were recorded (before the open arsenal).
-  const PHASE2 = { ...PHASE2_OPEN, arsenal: ['pulse'] as TowerKind[] };
-  const PHASE4 = { ...PHASE4_OPEN, arsenal: ['pulse', 'flak', 'polymer', 'cryo', 'nova'] as TowerKind[] };
+  // Without the campaign dynamics (plan 2026-12-10-dinamica), which came after the recording too.
+  const PHASE2 = { ...PHASE2_OPEN, arsenal: ['pulse'] as TowerKind[], dynamics: undefined };
+  const PHASE4 = { ...PHASE4_OPEN, arsenal: ['pulse', 'flak', 'polymer', 'cryo', 'nova'] as TowerKind[], dynamics: undefined };
   expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 })).toMatchObject({ won: true, wave: 6, lives: 102, maxLives: 160, towers: 17, walls: 37, kills: 250, peak: 44, soldiers: 0 });
   // The role-aware plan reads the arsenal of phase 4 and builds each of its roles; the economy tower is never part of a siege plan's mix.
   const kit = playSiege('commander', 'kit', 1, { skill: 'expert', stage: PHASE4 });

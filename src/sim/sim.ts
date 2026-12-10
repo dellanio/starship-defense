@@ -29,6 +29,7 @@ export class Sim extends CombatSim {
     this.arsenal = stage.arsenal;
     this.strikeEnabled = stage.strike;
     this.cardPlan = stage.cards;
+    this.dynamics = stage.dynamics;
     this.provision(stage.economy[difficulty]);
   }
 
@@ -99,6 +100,8 @@ export class Sim extends CombatSim {
     // Calling on while a wave is still being fought pays its clear now (the two clears would merge): the bonus, and what the towers pay.
     const merged = this.waveActive;
     const bonus = this.earlyBonus;
+    if (Number.isFinite(this.nextWaveIn)) this.earlyCut(Math.ceil(this.nextWaveIn));
+    const mods = this.dynamics ? this.waveMods() : null;
     this.credits += merged ? bonus - this.income : bonus;
     if (merged) this.collectIncome(true);
     const groups = this.stage.waves[this.wave];
@@ -108,9 +111,11 @@ export class Sim extends CombatSim {
     this.waveActive = true;
     this.nextWaveIn = Infinity;
     for (const group of groups) {
-      for (let i = 0; i < group.count; i++) {
-        this.queue.push({ time: group.delay + i * group.gap, kind: group.kind, hpScale: group.hpScale * waveHpScale(this.wave, this.difficulty), route: group.path ?? 0 });
-      }
+      // A mutator taken for this wave: more bugs (never the boss), tighter gaps, thicker hides.
+      const count = mods && group.kind !== 'ram' && group.kind !== 'leviathan' ? Math.ceil(group.count * mods.count) : group.count;
+      const gap = mods ? group.gap * mods.gap : group.gap;
+      const hp = group.hpScale * waveHpScale(this.wave, this.difficulty) * (mods ? mods.hp : 1);
+      for (let i = 0; i < count; i++) this.queue.push({ time: group.delay + i * gap, kind: group.kind, hpScale: hp, route: group.path ?? 0 });
     }
     this.queue.sort((a, b) => a.time - b.time);
     this.events.push({ type: 'waveStart', wave: this.wave, bonus, boss: groups.some((x) => x.kind === 'leviathan' || x.kind === 'ram'), bossKind: groups.some((x) => x.kind === 'ram') ? 'ram' : groups.some((x) => x.kind === 'leviathan') ? 'leviathan' : undefined });
@@ -142,7 +147,7 @@ export class Sim extends CombatSim {
     // While Field Orders wait, nothing moves: the Strike does not recharge and the combat clock stands.
     if (!this.offer) {
       this.time += dt;
-      this.strikeCooldown = Math.max(0, this.strikeCooldown - dt);
+      this.tickCooldowns(dt);
     }
 
     while (this.queue.length && this.queue[0].time <= this.waveTime) {

@@ -7,6 +7,7 @@ import { ICONS } from './icons.ts';
 import { towerIcon } from './towerIcons.ts';
 import { offerMarkup, ordersMarkup } from './cards.ts';
 import { stackMods } from '../sim/cards.ts';
+import { ABILITIES, MUTATORS, SQUAD } from '../sim/dynamics.ts';
 import { ACTS, PHASES, isOpen, type CampaignProgress, type Medal, type Phase } from '../game/campaign.ts';
 
 export type Screen = 'menu' | 'journey' | 'briefing' | 'closing' | 'playing' | 'paused' | 'settings' | 'help' | 'victory' | 'defeat';
@@ -36,6 +37,7 @@ export type UiAction =
   | { type: 'build'; kind: BuildKind } | { type: 'division'; div: Division } | { type: 'upgrade' } | { type: 'sell' } | { type: 'target' } | { type: 'deselect' }
   | { type: 'repair' } | { type: 'repairAll' } | { type: 'hire' }
   | { type: 'card'; index: number }
+  | { type: 'supply' } | { type: 'emp' } | { type: 'mutator'; index: number }
   | { type: 'wave' } | { type: 'strike' } | { type: 'speed' } | { type: 'mute' } | { type: 'confirm' } | { type: 'cancel' }
   | { type: 'campaign' } | { type: 'phase'; n: number } | { type: 'deploy' } | { type: 'journey' } | { type: 'next' } | { type: 'continue' }
   | { type: 'alert'; x: number; z: number } | { type: 'follow' } | { type: 'freecam' } | { type: 'freeze' } | { type: 'recenter' }
@@ -54,6 +56,8 @@ export interface HudState {
   /** The mode chosen in the menu. */
   menuMode: 'lane' | 'siege';
   striking: boolean;
+  /** Aiming the Supply Drop (campaign abilities). */
+  supplying: boolean;
   speed: number;
   held: boolean;
   pendingTile: boolean;
@@ -145,6 +149,18 @@ const SHELL = `
     <i>${ICONS.strike}</i><b>Strike</b><small data-t="strikeSub">Q</small><em aria-hidden="true"></em>
   </button>
 </div>
+<div id="orbital" class="hud" hidden>
+  <button id="supply" class="orb" data-act="supply" aria-label="Supply drop: towers under it fire faster">
+    <i>${ICONS.up}</i><b>Supply</b><small data-t="supplySub">G</small><em aria-hidden="true"></em>
+  </button>
+  <button id="emp" class="orb" data-act="emp" aria-label="EMP pulse: stuns every bug on the field">
+    <i>${ICONS.wave}</i><b>EMP</b><small data-t="empSub">V</small><em aria-hidden="true"></em>
+  </button>
+</div>
+<section id="mutators" class="hud" hidden aria-label="Risk for credits">
+  <header><b>Risk for credits</b><small>Next wave · call it to skip</small></header>
+  <div data-el="mutatorList"></div>
+</section>
 <div id="confirm" class="hud" hidden>
   <button class="yes" data-act="confirm">${ICONS.check}<span data-t="confirmLabel">Deploy</span></button>
   <button class="no" data-act="cancel" aria-label="Cancel">${ICONS.close}</button>
@@ -249,7 +265,7 @@ const SHELL = `
     <ul class="roster">${TOWER_ORDER.map((k) => `<li style="--accent:${color(k)}"><i>${ICONS[k]}</i><b>${TOWERS[k].name}</b><span>${TOWERS[k].role}</span></li>`).join('')}</ul>
     <p><b>Ammo dumps</b> add 30% damage. <b>Strike</b> drops an artillery salvo on an area. Calling a wave early pays a bonus.</p>
     <p><b>Siege:</b> bugs come from the marked sides. They walk round short detours and chew through everything else. Drag with the <b>Wall</b> to draw a run; repair between waves with <b>E</b> or Repair all. <b>Soldiers</b> act on their own: they sortie through quiet gates and shoot from the walls. With the wall in hand, move the view with the right button or two fingers.</p>
-    <p class="keys desktop-only">1–6 build · 7 soldier · E repair · U upgrade · X sell · T targeting · Q strike · Space next wave · F speed · P pause · C free camera · wheel zoom · drag pan</p>
+    <p class="keys desktop-only">1–6 build · 7 soldier · E repair · U upgrade · X sell · T targeting · Q strike · G supply drop · V EMP · Space next wave · F speed · P pause · C free camera · wheel zoom · drag pan</p>
     <p class="keys touch-only">Tap a tower, tap a pad, then Deploy. Tap a built tower to upgrade it. Pinch to zoom, drag to pan. The camera button lets you look around.</p>
     <button class="primary" data-act="back"><span>Got it</span></button>
   </div>
@@ -347,6 +363,8 @@ export class Ui {
       const index = Number(button.dataset.index);
       if (this.touchMode) this.orderPick = index;
       else this.dispatch({ type: 'card', index });
+    } else if (button.dataset.act === 'mutator') {
+      this.dispatch({ type: 'mutator', index: Number(button.dataset.index) });
     } else if (button.dataset.act === 'takeCard') {
       if (this.orderPick !== null) this.dispatch({ type: 'card', index: this.orderPick });
     } else if (button.dataset.act === 'build') {
@@ -460,6 +478,37 @@ export class Ui {
     this.el('#freecam').hidden = !on;
   }
 
+  /** The campaign's Supply Drop and EMP buttons, and the risk offer before a marked wave. */
+  private updateOrbital(s: HudState): void {
+    const { sim } = s;
+    const orbital = this.el('#orbital');
+    orbital.hidden = !sim.abilitiesEnabled || s.screen !== 'playing';
+    if (!orbital.hidden) {
+      const set = (id: 'supply' | 'emp', cooldown: number, full: number, key: string, on: boolean) => {
+        const b = this.el<HTMLButtonElement>(`#${id}`);
+        b.disabled = cooldown > 0 || sim.phase !== 'running';
+        b.classList.toggle('ready', !b.disabled);
+        b.classList.toggle('on', on);
+        this.text(`${id}Sub`, cooldown > 0 ? `${Math.ceil(cooldown)}s` : sim.phase !== 'running' ? 'Standby' : s.touch ? 'Ready' : key);
+        b.style.setProperty('--charge', String(Math.round((1 - cooldown / full) * 100) / 100));
+      };
+      set('supply', sim.supplyCooldown, ABILITIES.supply.cooldown, 'G', s.supplying);
+      set('emp', sim.empCooldown, ABILITIES.emp.cooldown, 'V', false);
+    }
+    const panel = this.el('#mutators');
+    const offer = s.screen === 'playing' ? sim.mutatorOffer : null;
+    const taken = s.screen === 'playing' && sim.mutator && !sim.mutatorOffer ? sim.mutator : null;
+    panel.hidden = !offer && !taken;
+    const key = offer ? offer.join(',') : taken ? `taken:${taken}` : '';
+    if (panel.dataset.key !== key) {
+      panel.dataset.key = key;
+      panel.classList.toggle('taken', !!taken);
+      this.html('mutatorList', offer
+        ? offer.map((id, i) => `<button class="mutator" data-act="mutator" data-index="${i}"><b>${MUTATORS[id].name}</b><span>${MUTATORS[id].risk}</span><em>+${MUTATORS[id].reward}</em></button>`).join('')
+        : taken ? `<p class="mutator-taken"><b>${MUTATORS[taken].name}</b><span>${MUTATORS[taken].risk}</span></p>` : '');
+    }
+  }
+
   banner(title: string, subtitle = '', tone: 'info' | 'danger' | 'good' = 'info'): void {
     const el = this.el('#banner');
     el.className = '';
@@ -529,6 +578,7 @@ export class Ui {
     const { sim } = s;
     if (s.screen !== 'playing') return '';
     const siege = sim.mode === 'siege';
+    if (s.supplying) return s.touch ? 'Tap near your towers to drop supplies' : 'Click near your towers to drop supplies · Esc cancels';
     if (s.striking) return s.touch ? `Tap the ${siege ? 'swarm' : 'lane'} to call the artillery strike` : `Click the ${siege ? 'swarm' : 'lane'} to strike · Esc cancels`;
     if (s.build && (s.pendingTile || s.pendingRow)) return 'Tap Deploy to confirm';
     if (s.build === 'wall') return s.touch ? 'Drag to draw a wall · two fingers move the view' : 'Drag to draw a wall · right drag moves the view';
@@ -622,6 +672,7 @@ export class Ui {
     strike.classList.toggle('ready', !strike.disabled);
     this.text('strikeSub', cooling ? `${Math.ceil(sim.strikeCooldown)}s` : sim.phase !== 'running' ? 'Standby' : s.touch ? 'Ready' : 'Q');
     strike.style.setProperty('--charge', String(Math.round((1 - sim.strikeCooldown / sim.strikeRecharge) * 100) / 100));
+    this.updateOrbital(s);
 
     const inspector = this.el('#inspector');
     const tower = s.selected;
@@ -814,6 +865,10 @@ export class Ui {
     // Acid (the Polymer's goo, the Overclock's flask): the armor it eats off the bugs it coats, while the coat lasts.
     if (now.corrode || next?.corrode) stats += row('Acid', now.corrode ?? 0, next?.corrode, (v) => (v ? `-${v}` : 'none'));
     if (now.reveal || next?.reveal) stats += row('Mark', now.reveal ?? 0, next?.reveal, (v) => (v ? `${v} s` : 'none'));
+    // Campaign dynamics: the squad this tower is part of, and the combo it is linked into.
+    if (sim.inSquad(tower)) stats += `<div class="dyn"><dt>Squad</dt><dd>${SQUAD[TOWERS[tower.kind].div].label.split(': ')[1]}</dd></div>`;
+    if (sim.dynamics?.combos && tower.kind === 'tesla' && sim.linkedCryo(tower)) stats += `<div class="dyn"><dt>Combo</dt><dd>Thermal Shock ×2</dd></div>`;
+    if (sim.dynamics?.combos && tower.kind === 'incin') stats += `<div class="dyn"><dt>Combo</dt><dd>Lights Polymer coats</dd></div>`;
     const standing = siegeOf(sim)?.structureAt(tower.col, tower.row);
     if (standing) stats += `<div><dt>Health</dt><dd>${Math.ceil(standing.hp)} / ${standing.maxHp}</dd></div>`;
     this.html('inStats', stats);

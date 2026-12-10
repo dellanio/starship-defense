@@ -624,3 +624,50 @@ body.ordering #topbar [data-act="pause"] { position: relative; z-index: 31; }
 .tower-tip dd { margin: 0; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
 .tower-tip footer { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
 .tower-tip footer span { padding: 1px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--good); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* Campaign abilities (Supply Drop, EMP): a column on the right edge above the console, charged like the Strike. */
+#orbital { position: absolute; right: calc(12px + var(--safe-r)); bottom: calc(var(--console-h, 110px) + 10px); display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+.orb { --charge: 1; position: relative; width: 72px; height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel); }
+.orb i { width: 30px; height: 30px; display: grid; place-items: center; font-size: 18px; color: var(--amber); }
+.orb b { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; }
+.orb small { font-size: 10px; color: var(--muted); line-height: 1; }
+.orb em { position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 36px; border-radius: 50%; background: conic-gradient(var(--amber) calc(var(--charge) * 360deg), rgba(0, 0, 0, 0.6) 0); mask: radial-gradient(circle, transparent 0 14px, #000 15px); pointer-events: none; }
+.orb.ready { background: linear-gradient(180deg, rgba(92, 104, 40, 0.96), rgba(46, 54, 20, 0.97)); box-shadow: inset 0 0 0 2px var(--amber); }
+.orb.on { box-shadow: inset 0 0 0 3px #fff2d0, inset 0 0 24px rgba(255, 196, 87, 0.7); }
+.orb:disabled i { opacity: 0.45; }
+
+/* The risk offer before a marked wave: two plates under the top bar; once one is taken, a single line says what the next wave brings. */
+#mutators { position: absolute; top: calc(70px + var(--safe-t)); left: 50%; translate: -50% 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; background: var(--panel); clip-path: var(--notch); box-shadow: var(--bevel), inset 0 -3px 0 var(--danger, #c8553d); pointer-events: auto; max-width: calc(100vw - 24px); }
+#mutators header { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+#mutators header b { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--amber); }
+#mutators header small { font-size: 11px; color: var(--muted); }
+#mutators [data-el='mutatorList'] { display: flex; gap: 6px; }
+.mutator { display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'name reward' 'risk reward'; align-items: center; column-gap: 12px; min-width: 170px; min-height: 48px; padding: 6px 10px; text-align: left; background: var(--plate, rgba(40, 46, 26, 0.95)); clip-path: var(--notch); }
+.mutator b { grid-area: name; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
+.mutator span { grid-area: risk; font-size: 11px; color: var(--muted); }
+.mutator em { grid-area: reward; font-style: normal; font-weight: 700; font-size: 15px; color: var(--amber); }
+.mutator:hover { box-shadow: inset 0 0 0 2px var(--amber); }
+#mutators.taken header small { display: none; }
+.mutator-taken { display: flex; gap: 10px; align-items: baseline; margin: 0; font-size: 12px; }
+.mutator-taken b { text-transform: uppercase; letter-spacing: 0.08em; }
+.mutator-taken span { color: var(--muted); }
+#inStats .dyn dd { color: var(--amber); }
+
+@media (max-width: 900px) {
+  #orbital { right: calc(8px + var(--safe-r)); }
+  .orb { width: 60px; height: 56px; }
+  .orb em { width: 30px; height: 30px; left: calc(50% - 15px); top: 4px; mask: radial-gradient(circle, transparent 0 11px, #000 12px); }
+  .orb i { width: 24px; height: 24px; font-size: 15px; }
+  #mutators [data-el='mutatorList'] { flex-direction: column; }
+  .mutator { min-width: 220px; }
+}
+/* Landscape phones: the console is a column on the right, so the abilities stand just left of it, at the bottom. */
+@media (max-height: 500px) {
+  #orbital { bottom: calc(6px + var(--safe-b)); right: calc(150px + var(--safe-r)); flex-direction: row; }
+  body.tabbed #orbital { right: calc(198px + var(--safe-r)); }
+  .orb { width: 52px; height: 48px; }
+  .orb b { display: none; }
+  #mutators { top: calc(48px + var(--safe-t)); padding: 5px 8px 7px; }
+  #mutators [data-el='mutatorList'] { flex-direction: row; }
+  .mutator { min-width: 150px; min-height: 40px; }
+}

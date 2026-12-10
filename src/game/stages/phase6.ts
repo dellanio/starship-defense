@@ -1,3 +1,4 @@
+import { dynamicsFor } from '../../sim/dynamics.ts';
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
 import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -34,6 +35,7 @@ export const PHASE6: SiegeStage = {
   id: 'phase-6',
   burrows: ['N', 'E', 'W'],
   waves: WAVES,
+  dynamics: dynamicsFor(6, WAVES.length),
   swell: [1, 1, 1, 1, 1, 1, 1],
   soldiers: true,
   arsenal: arsenalFor(6),

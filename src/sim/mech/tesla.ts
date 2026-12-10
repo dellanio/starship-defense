@@ -43,13 +43,17 @@ export const tesla: TowerMechanic = {
     const points: { x: number; y: number; z: number }[] = [];
     const total = s.chain ?? 1;
     let damage = s.damage;
+    let shown = false;
     for (let at: Enemy | null = first; at && struck.length < total; at = hop(sim, at, struck)) {
       struck.push(at);
       const y = ENEMIES[at.kind].hover;
       const shielded = at.shield > 0;
       points.push({ x: at.x, y, z: at.z });
       sim.events.push({ type: 'hit', x: at.x, y, z: at.z, kind: t.kind, shield: shielded });
-      sim.damage(at, shielded ? damage * SHIELD_MULT : damage, t, false, s.armorPierce ?? 0);
+      // Thermal Shock (campaign combos): a chilled bug with a Cryo beside this Tesla takes the hit twice over.
+      const hit = sim.dynamics?.combos ? sim.thermal(t, at, damage, !shown) : damage;
+      if (hit !== damage) shown = true;
+      sim.damage(at, shielded ? hit * SHIELD_MULT : hit, t, false, s.armorPierce ?? 0);
       damage *= HOP_FALLOFF;
     }
 
