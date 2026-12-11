@@ -79,6 +79,8 @@ export class Game {
   private striking = false;
   /** Aiming the Supply Drop (campaign abilities): the pointer works as it does for the Strike. */
   private supplying = false;
+  /** The next tap on the field sends the Commander there. */
+  private commanding = false;
   private speed = 1;
   private accumulator = 0;
   private seed = 1;
@@ -176,6 +178,8 @@ export class Game {
   private get attract(): boolean { return this.screen === 'menu' || this.screen === 'journey'; }
 
   private get siege(): SiegeSim | null { return this.sim instanceof SiegeSim ? this.sim : null; }
+  /** The lane run's Commander, when this phase fields one. */
+  private get hero(): Sim | null { return this.sim instanceof Sim && this.sim.commander ? this.sim : null; }
 
   /** A defended field that plays itself behind the main menu, in the mode chosen there. */
   private createAttractSim(): CombatSim {
@@ -306,6 +310,7 @@ export class Game {
     this.earned.credits = 0;
     this.striking = false;
     this.supplying = false;
+    this.commanding = false;
     this.strikeAim = null;
     this.accumulator = 0;
     this.speed = 1;
@@ -318,13 +323,14 @@ export class Game {
   }
 
   private cancelTools(): boolean {
-    const had = this.build !== null || this.striking || this.supplying || this.selectedId !== null || this.pendingTile !== null || this.pickedId !== null;
+    const had = this.build !== null || this.striking || this.supplying || this.commanding || this.selectedId !== null || this.pendingTile !== null || this.pickedId !== null;
     this.pickedId = null;
     this.row = this.rowStart = this.pendingRow = null;
     this.beforeStroke = null;
     this.build = null;
     this.striking = false;
     this.supplying = false;
+    this.commanding = false;
     this.strikeAim = null;
     this.selectedId = null;
     this.pendingTile = null;
@@ -413,7 +419,7 @@ export class Game {
 
   /** The player is aiming, building or looking at something: the camera stays exactly where it is. */
   private cameraHeld(): boolean {
-    if (this.striking || this.supplying || this.selectedId !== null || this.pickedId !== null || this.row || this.pendingRow || (this.pendingTile && this.build !== null)) return true;
+    if (this.striking || this.supplying || this.commanding || this.selectedId !== null || this.pickedId !== null || this.row || this.pendingRow || (this.pendingTile && this.build !== null)) return true;
     if (this.input.pressed) return true;
     return this.clock - this.lastMouseMove < (this.build !== null ? 3 : 1);
   }
@@ -495,7 +501,7 @@ export class Game {
     if (this.screen !== 'playing' || this.freeCamera) return;
     this.touch = false;
     this.lastMouseMove = this.clock;
-    if (this.striking || this.supplying) {
+    if (this.striking || this.supplying || this.commanding) {
       const p = this.view.rig.pick(x, y, this.scratch);
       this.strikeAim = p ? { x: p.x, z: p.z } : null;
     } else {
@@ -510,7 +516,7 @@ export class Game {
    */
   private aimSelected(x: number, y: number): boolean {
     const tower = this.selected;
-    if (!tower || !AIMED.includes(tower.kind) || this.build || this.striking || this.supplying) return false;
+    if (!tower || !AIMED.includes(tower.kind) || this.build || this.striking || this.supplying || this.commanding) return false;
     const tile = this.bodyTile(x, y) ?? this.pickTile(x, y);
     const p = tile ? this.view.rig.pick(x, y, this.scratch) : null;
     if (!p) return false;
@@ -538,6 +544,12 @@ export class Game {
     if (this.supplying) {
       const p = this.view.rig.pick(x, y, this.scratch);
       if (p && this.sim.supply(p.x, p.z)) { this.supplying = false; this.strikeAim = null; this.audio.ui('select'); }
+      return;
+    }
+    if (this.commanding) {
+      const p = this.view.rig.pick(x, y, this.scratch);
+      if (p && this.hero?.commandTo(p.x, p.z)) { this.commanding = false; this.strikeAim = null; this.audio.ui('select'); }
+      else this.audio.ui('deny');
       return;
     }
     const tile = this.bodyTile(x, y) ?? this.pickTile(x, y);
@@ -605,6 +617,7 @@ export class Game {
     if (kind !== 'wall' && this.sim.atLimit(kind)) { this.audio.ui('deny'); return; }
     this.striking = false;
     this.supplying = false;
+    this.commanding = false;
     this.strikeAim = null;
     this.selectedId = null;
     this.pickedId = null;
@@ -691,6 +704,15 @@ export class Game {
         const next = !this.supplying;
         this.cancelTools();
         this.supplying = next;
+        this.audio.ui('select');
+        break;
+      }
+      case 'command': {
+        if (this.screen !== 'playing' || !this.hero) break;
+        if (this.hero.over || this.hero.commander!.stance === 'down') { this.audio.ui('deny'); break; }
+        const next = !this.commanding;
+        this.cancelTools();
+        this.commanding = next;
         this.audio.ui('select');
         break;
       }
@@ -804,6 +826,7 @@ export class Game {
     else if (code === 'KeyQ') this.dispatch({ type: 'strike' });
     else if (code === 'KeyG') this.dispatch({ type: 'supply' });
     else if (code === 'KeyV') this.dispatch({ type: 'emp' });
+    else if (code === 'KeyH') this.dispatch({ type: 'command' });
     else if (code === 'KeyF') this.dispatch({ type: 'speed' });
     else if (code === 'KeyC') this.dispatch({ type: 'freecam' });
     else if (code === 'Space' || code === 'KeyN') { event.preventDefault(); this.dispatch({ type: 'wave' }); }
@@ -948,13 +971,13 @@ export class Game {
       tile: playing ? tile : null,
       build: playing ? this.build : null,
       selected: playing ? this.selected : null,
-      strike: playing && (this.striking || this.supplying) ? this.strikeAim : null,
+      strike: playing && (this.striking || this.supplying || this.commanding) ? this.strikeAim : null,
       row: playing ? run : null,
       picked: playing ? this.picked : null,
     }, this.frameDt);
     const settings = this.save.settings;
     this.ui.update({
-      sim: this.sim, screen: this.screen, build: this.build, division: this.activeDivision(), selected: this.selected, striking: this.striking, supplying: this.supplying,
+      sim: this.sim, screen: this.screen, build: this.build, division: this.activeDivision(), selected: this.selected, striking: this.striking, supplying: this.supplying, commanding: this.commanding,
       speed: this.speed, held: this.held, pendingTile: !!this.pendingTile && !!this.build, touch: this.touch,
       picked: this.picked, pendingRow: this.build === 'wall' ? this.pendingRow : null,
       best: this.save.best[bestKey(settings.mode, settings.arsenal, settings.difficulty)] ?? 0,
@@ -986,6 +1009,7 @@ export class Game {
       mode: () => game.sim.mode,
       structures: () => siege()?.structures.map((s) => ({ kind: s.kind, col: s.col, row: s.row, hp: s.hp, maxHp: s.maxHp })) ?? [],
       soldiers: () => siege()?.squad.soldiers.map((s) => ({ x: s.x, z: s.z, hp: s.hp, stance: s.stance })) ?? [],
+      commander: () => { const c = game.sim instanceof Sim ? game.sim.commander : null; return c ? { x: c.x, z: c.z, hp: c.hp, stance: c.stance, goal: c.goal } : null; },
       phase: () => game.sim.phase,
       wave: () => game.sim.wave,
       lives: () => game.sim.lives,

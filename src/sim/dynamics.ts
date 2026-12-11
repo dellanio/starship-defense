@@ -16,6 +16,8 @@ export interface Dynamics {
   abilities?: boolean;
   /** Wave numbers whose break offers two risks for credits. */
   mutators?: readonly number[];
+  /** The Commander, one hero on foot the player moves (lane mode only; the siege has its hired soldiers). */
+  commander?: boolean;
 }
 
 export const COMBO = {
@@ -49,6 +51,21 @@ export const ABILITIES = {
   emp: { cooldown: 60, stun: 2.5, bossSlow: 0.5 },
 } as const;
 
+/** The Commander's numbers (src/sim/commander.ts). Distances in tiles, times in seconds. */
+export const COMMANDER = {
+  hp: 160, speed: 2.2,
+  /** He watches the nearest bug within `range` (he does not shoot: any damage at his post near the base tipped the balance targets). */
+  range: 2.6,
+  /** Health a second each ground bug within reach takes, per point of its leak. */
+  bite: 8,
+  /** How much room he takes when a bug reaches for him. */
+  girth: 0.25,
+  /** Healing a second once `regenDelay` seconds have passed without a bite; down for `respawn` seconds at zero. */
+  regen: 8, regenDelay: 4, respawn: 15,
+  /** Towers within `rally` tiles of him fire this much faster. */
+  rally: 1.6, rallyRate: 0.2,
+} as const;
+
 export type MutatorId = 'armored' | 'swarm' | 'rush';
 export interface Mutator { name: string; risk: string; reward: number; hp?: number; count?: number; gap?: number }
 export const MUTATORS: Record<MutatorId, Mutator> = {
@@ -65,7 +82,7 @@ export function drawMutators(rng: () => number): MutatorId[] {
   return [MUTATOR_ORDER[first], MUTATOR_ORDER[second]];
 }
 
-/** What a campaign phase unlocks: combos, squads and the early call from 1, abilities from 2, mutators on two mid waves from 3. */
+/** What a campaign phase unlocks: combos, squads and the early call from 1, abilities from 2, mutators on two mid waves and the Commander from 3. */
 export function dynamicsFor(phase: number, waves: number): Dynamics {
   const out: Dynamics = { combos: true, squads: true, earlyCall: true };
   if (phase >= 2) out.abilities = true;
@@ -73,6 +90,7 @@ export function dynamicsFor(phase: number, waves: number): Dynamics {
     const a = Math.max(2, Math.round(waves * 0.4));
     const b = Math.min(waves - 1, Math.max(a + 1, Math.round(waves * 0.7)));
     out.mutators = [a, b];
+    out.commander = true;
   }
   return out;
 }

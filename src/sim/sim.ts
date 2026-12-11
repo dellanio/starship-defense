@@ -1,5 +1,7 @@
 import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, WAVE_BREAK, waveHpScale, type Difficulty, type EnemyKind, type TowerKind } from './config.ts';
 import { CombatSim, RAM, type Enemy, type MineSpot, type SimEvent, type Tower, type WavePreview } from './combat.ts';
+import { CommanderUnit, type Commander } from './commander.ts';
+import { COMMANDER } from './dynamics.ts';
 import { laneMapFor, type LaneMap, type Route } from './laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 
@@ -20,6 +22,8 @@ export class Sim extends CombatSim {
   readonly map: LaneMap;
   /** Where the route turns, for the Ram's charges. */
   private readonly corners: { distance: number; x: number; z: number }[];
+  /** The Commander, in the lane campaign phases that field him (`dynamics.commander`); null otherwise. */
+  private readonly hero: CommanderUnit | null;
 
   constructor(difficulty: Difficulty = 'commander', seed = 1, stage: LaneStage = FREE_LANE_STAGE) {
     super(difficulty, seed);
@@ -31,6 +35,17 @@ export class Sim extends CombatSim {
     this.cardPlan = stage.cards;
     this.dynamics = stage.dynamics;
     this.provision(stage.economy[difficulty]);
+    this.hero = stage.dynamics?.commander ? new CommanderUnit(this, this.nextId++) : null;
+  }
+
+  get commander(): Commander | null { return this.hero?.unit ?? null; }
+
+  /** Sends the Commander to a spot of the field; false without one, while he is down or once the run is over. */
+  commandTo(x: number, z: number): boolean { return !this.over && !!this.hero?.order(x, z); }
+
+  rallied(tower: Tower): boolean {
+    const c = this.hero?.unit;
+    return !!c && c.stance !== 'down' && Math.hypot(tower.x - c.x, tower.z - c.z) <= COMMANDER.rally;
   }
 
   get totalWaves(): number { return this.stage.waves.length; }
@@ -141,6 +156,8 @@ export class Sim extends CombatSim {
     this.towersChanged();
     if (this.phase === 'ready') {
       for (const t of this.towers) t.age += dt;
+      // He can take up his position before the first wave.
+      this.hero?.step(dt);
       return;
     }
     this.waveTime += dt;
@@ -157,6 +174,8 @@ export class Sim extends CombatSim {
 
     this.stepEnemies(dt);
     if (this.over) return;
+    // While Field Orders wait he stands still too.
+    if (this.hero && !this.offer) this.hero.step(dt);
     this.stepTowers(dt);
     this.stepProjectiles(dt);
     this.stepStrikes(dt);
@@ -169,6 +188,7 @@ export class Sim extends CombatSim {
       this.credits += bonus;
       this.score += bonus * 4;
       const income = this.collectIncome();
+      this.hero?.rest();
       this.events.push({ type: 'waveClear', wave: this.wave, bonus, ...(income > 0 ? { income } : {}) });
       // The last wave's income is paid like any other, but the score leaves it out (income is never scored).
       if (this.wave >= this.stage.waves.length) this.finish(true, income);

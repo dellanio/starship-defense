@@ -654,7 +654,8 @@ body.ordering #topbar [data-act="pause"] { position: relative; z-index: 31; }
 #inStats .dyn dd { color: var(--amber); }
 
 @media (max-width: 900px) {
-  #orbital { right: calc(8px + var(--safe-r)); }
+  /* Above the hint line, which runs the full width of a narrow screen. */
+  #orbital { right: calc(8px + var(--safe-r)); bottom: calc(var(--console-h, 110px) + 44px); }
   .orb { width: 60px; height: 56px; }
   .orb em { width: 30px; height: 30px; left: calc(50% - 15px); top: 4px; mask: radial-gradient(circle, transparent 0 11px, #000 12px); }
   .orb i { width: 24px; height: 24px; font-size: 15px; }
@@ -667,6 +668,8 @@ body.ordering #topbar [data-act="pause"] { position: relative; z-index: 31; }
   body.tabbed #orbital { right: calc(198px + var(--safe-r)); }
   .orb { width: 52px; height: 48px; }
   .orb b { display: none; }
+  /* With the Commander's button the row is three wide and would cover the hint: the hint rises above it. */
+  body:has(#orbital:not([hidden]) #command:not([hidden])) #hint { bottom: calc(60px + var(--safe-b)); }
   #mutators { top: calc(48px + var(--safe-t)); padding: 5px 8px 7px; }
   #mutators [data-el='mutatorList'] { flex-direction: row; }
   .mutator { min-width: 150px; min-height: 40px; }

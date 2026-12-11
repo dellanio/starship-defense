@@ -5,6 +5,9 @@ import type { CombatSim, SimEvent, Tower } from '../sim/combat.ts';
 import { WALL } from '../sim/siege/config.ts';
 import * as siegeMap from '../sim/siege/map.ts';
 import type { SiegeSim } from '../sim/siege/siege.ts';
+import type { Sim } from '../sim/sim.ts';
+import type { Commander } from '../sim/commander.ts';
+import { COMMANDER } from '../sim/dynamics.ts';
 import { LANE_BOARD, LANE_CAMPAIGN_BOARD, SIEGE_BOARD } from './board.ts';
 import { SoldierView } from './soldiers.ts';
 import { Structures } from './structures.ts';
@@ -44,6 +47,8 @@ export class View {
   private readonly environment: Environment;
   /** Built the first time the siege mode is shown. */
   private siege: { environment: Environment; structures: Structures; soldiers: SoldierView } | null = null;
+  /** The Commander of the lane campaign phases, built the first time one takes the field; with the marker of where he was sent. */
+  private hero: { view: SoldierView; goal: THREE.Mesh } | null = null;
   private mode: 'lane' | 'siege' = 'lane';
   private look: Look = LOOKS.aurora;
   /** The lane board in use: the campaign sees it lower than free play does. */
@@ -539,8 +544,9 @@ export class View {
     if (ram) { this.boss.phase = ram.boss!.phase; this.boss.charges = ram.boss!.charges; this.boss.strip = field.bossStripLit; }
     if (siegeSim) {
       this.siege!.structures.update(siegeSim, this.time, danger);
-      this.siege!.soldiers.update(siegeSim, this.time, this.rig.camera.position, this.quality === 'high' ? 9 : 6);
+      this.siege!.soldiers.update(siegeSim.squad.soldiers, this.time, this.rig.camera.position, this.quality === 'high' ? 9 : 6);
     }
+    this.updateHero(sim.mode === 'lane' ? (sim as Sim).commander : null);
     this.units.update(sim, this.time, extraTower, this.rig.camera.position);
     this.airframes.update(sim.towers, dt);
     this.mineField.update(sim.mines, dt);
@@ -569,9 +575,33 @@ export class View {
     return this.rig.project(x, ENEMIES[kind].hover, z);
   }
 
+  /** Draws the Commander, if this run has one, and a ring where he is walking to. */
+  private updateHero(c: Commander | null): void {
+    if (!c) { if (this.hero) this.hero.view.group.visible = this.hero.goal.visible = false; return; }
+    if (!this.hero) {
+      const view = new SoldierView(this.art.soldier.parts, this.art.soldier.maps, this.quality === 'high',
+        { max: 1, respawn: COMMANDER.respawn, size: 1.75, ring: { inner: 0.34, outer: 0.44, color: 0xffd36b }, name: 'commander' });
+      const goal = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.28, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.8, depthWrite: false }));
+      goal.name = 'commander-goal';
+      goal.renderOrder = 6;
+      this.scene.add(view.group, goal);
+      this.hero = { view, goal };
+    }
+    this.hero.view.group.visible = true;
+    this.hero.view.update([c], this.time, this.rig.camera.position, this.quality === 'high' ? 9 : 6);
+    const goal = this.hero.goal;
+    goal.visible = !!c.goal;
+    if (c.goal) {
+      goal.position.set(c.goal.x, 0.03, c.goal.z);
+      goal.scale.setScalar(1 + Math.sin(this.time * 6) * 0.12);
+    }
+  }
+
   reset(): void {
     this.vfx.clear();
     this.siege?.soldiers.reset();
+    this.hero?.view.reset();
     this.post.clear();
     this.danger = 0;
     this.bittenAt = -Infinity;
@@ -586,6 +616,7 @@ export class View {
     this.units.setBarsVisible(!on);
     this.siege?.structures.setBarsVisible(!on);
     this.siege?.soldiers.setBarsVisible(!on);
+    this.hero?.view.setBarsVisible(!on);
   }
 
   setReducedMotion(on: boolean): void {
@@ -599,6 +630,7 @@ export class View {
     this.stage?.environment.dispose();
     this.siege?.structures.dispose();
     this.siege?.soldiers.dispose();
+    if (this.hero) { this.hero.view.dispose(); this.hero.goal.geometry.dispose(); (this.hero.goal.material as THREE.Material).dispose(); }
     this.rowGhost.geometry.dispose();
     (this.rowGhost.material as THREE.Material).dispose();
     this.units.dispose();

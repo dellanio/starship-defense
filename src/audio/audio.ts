@@ -502,6 +502,13 @@ export class AudioEngine {
       case 'squad':
         if (event.on) this.chime([62, 69, 74], 0.08, 0.1, 0.5);
         break;
+      case 'command':
+        // A radio click and a short acknowledgement.
+        if (this.gate('command', 0.15)) {
+          this.noise({ duration: 0.03, gain: 0.06, from: 3000, to: 1500, type: 'bandpass', attack: 0.001 });
+          this.chime([72, 79], 0.05, 0.05, 0.1);
+        }
+        break;
       case 'supply':
         // Retro-rockets, then the crate landing.
         this.noise({ duration: 0.6, gain: 0.12, from: 1200, to: 3200, type: 'bandpass', attack: 0.2 });

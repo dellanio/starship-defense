@@ -91,12 +91,6 @@ export class SiegeSim extends CombatSim {
 
   hireSoldier(): Soldier | null { return this.stage.soldiers ? this.squad.hire() : null; }
 
-  /** A soldier's rifle going off. */
-  rifle(id: number, from: { x: number; y: number; z: number }, target: Enemy, damage: number): void {
-    this.shoot(from, target, damage);
-    this.events.push({ type: 'rifle', id, ...from, yaw: Math.atan2(target.x - from.x, target.z - from.z) });
-  }
-
   get totalWaves(): number { return this.stage.waves.length; }
   /** The break after the wave just played: the standard one, plus whatever the stage adds for it. */
   get breakLength(): number { return SIEGE_BREAK + (this.stage.breaks?.[this.wave - 1] ?? 0); }

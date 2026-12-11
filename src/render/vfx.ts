@@ -901,6 +901,10 @@ export class Vfx {
           this.burst(t.x, 0.9, t.z, C.gold, 8, 1.6, 0.6, 0.05);
         }
         break;
+      case 'command':
+        // The Commander's order: a small gold wave where he is headed (the view keeps a ring there until he arrives).
+        this.decals.add('wave', event.x, event.z, 0.1, 0.55, 0.45, C.gold, 0.8);
+        break;
       case 'supply': {
         // A supply crate dropped from orbit: a reticle on the ground, a gold flash and sparks over the area it covers.
         this.decals.add('reticle', event.x, event.z, event.radius * 1.1, event.radius, 0.7, C.gold, 1, 0.08);

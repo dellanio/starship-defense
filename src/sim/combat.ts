@@ -1,7 +1,7 @@
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
 import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
-import { ABILITIES, COMBO, MUTATORS, SQUAD, SQUAD_LINK, SQUAD_SIZE, drawMutators, type Dynamics, type MutatorId } from './dynamics.ts';
+import { ABILITIES, COMBO, COMMANDER, MUTATORS, SQUAD, SQUAD_LINK, SQUAD_SIZE, drawMutators, type Dynamics, type MutatorId } from './dynamics.ts';
 import {
   AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type Division, type EnemyKind, type Kit, type TargetMode, type TowerKind, type TowerLevel,
@@ -190,6 +190,8 @@ export type SimEvent =
   | { type: 'wall'; op: 'place' | 'sell' | 'repair' | 'hit' | 'down'; x: number; z: number }
   | { type: 'soldier'; op: 'hire' | 'down' | 'return' | 'fall'; x: number; z: number }
   | { type: 'rifle'; id: number; x: number; y: number; z: number; yaw: number }
+  /** The Commander was sent to this spot. */
+  | { type: 'command'; x: number; z: number }
   | { type: 'strikeMark'; x: number; z: number }
   | { type: 'strikeImpact'; x: number; z: number; radius: number }
   | { type: 'bossPhase'; x: number; z: number }
@@ -450,7 +452,10 @@ export abstract class CombatSim {
     return { hp: m?.hp ?? 1, count: m?.count ?? 1, gap: m?.gap ?? 1 };
   }
 
-  /** The tower's numbers with its squad and any Supply Drop over it. */
+  /** Whether the Commander stands close enough to rally this tower; only the lane mode has one. */
+  rallied(_tower: Tower): boolean { return false; }
+
+  /** The tower's numbers with its squad, any Supply Drop over it and the Commander's rally. */
   private dynamic(tower: Tower, level: TowerLevel): TowerLevel {
     let rate = 1, damage = 1, range = 1;
     if (this.squadIds.has(tower.id)) {
@@ -461,6 +466,7 @@ export abstract class CombatSim {
       }
     }
     for (const s of this.supplies) if (Math.hypot(tower.x - s.x, tower.z - s.z) <= ABILITIES.supply.radius) { rate *= ABILITIES.supply.rate; break; }
+    if (this.rallied(tower)) rate *= 1 + COMMANDER.rallyRate;
     if (rate === 1 && damage === 1 && range === 1) return level;
     return { ...level, rate: level.rate * rate, damage: level.damage * damage, range: level.range * range };
   }
@@ -947,6 +953,12 @@ export abstract class CombatSim {
       target: target.id, t: 0, duration: Math.max(0.06, Math.hypot(target.x - x, target.z - z) / SPEED.pulse), damage,
       splash: 0, owner: 0, level: 0, struck: [], bounces: 0,
     });
+  }
+
+  /** A rifle on foot going off (a soldier's or the Commander's). */
+  rifle(id: number, from: { x: number; y: number; z: number }, target: Enemy, damage: number): void {
+    this.shoot(from, target, damage);
+    this.events.push({ type: 'rifle', id, ...from, yaw: Math.atan2(target.x - from.x, target.z - from.z) });
   }
 
   /** `pierce` (0 to 1) is the share of armor the hit ignores; 0 is the ordinary rule. */

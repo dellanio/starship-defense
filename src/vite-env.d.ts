@@ -16,6 +16,7 @@ interface Window {
     enemies: number;
     towers: { kind: string; level: number; col: number; row: number; mode: string; aim: { x: number; z: number } | null }[];
     soldiers: { x: number; z: number; hp: number; stance: string }[];
+    commander: { x: number; z: number; hp: number; stance: string; goal: { x: number; z: number } | null } | null;
     strikeCooldown: number;
     speed: number;
     simTime: number;
