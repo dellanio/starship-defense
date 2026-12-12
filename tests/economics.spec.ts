@@ -57,10 +57,11 @@ test('the pressure shape is the index with the own Commander hardening of the st
 
 test('the siege fit is flat and threat is hit points hardened by armor', () => {
   const p2 = PHASES[1].stage;
-  // Phase 2 (Siege): an opener inside the 0.40-0.65 band, then flat at about 1.
+  // Phase 2 (Siege): an opener inside the 0.40-0.65 band, then flat at about 0.85: the pump outside the wall takes guns from the base,
+  // so the swarm itself is lighter than a plain siege's.
   expect(pressureIndex(p2, 'commander', 1)).toBeGreaterThanOrEqual(0.4);
   expect(pressureIndex(p2, 'commander', 1)).toBeLessThanOrEqual(0.65);
-  for (let w = 2; w <= p2.waves.length; w++) expect(Math.abs(pressureIndex(p2, 'commander', w) - 1.03), `phase 2 wave ${w}`).toBeLessThanOrEqual(0.1);
+  for (let w = 2; w <= p2.waves.length; w++) expect(Math.abs(pressureIndex(p2, 'commander', w) - 0.85), `phase 2 wave ${w}`).toBeLessThanOrEqual(0.1);
   // Eight Scouts at 1.15 x Commander 1.2 x the phase's own 1.7 x 42 hp, no armor, no shield, wave scale 1: worked by hand.
   expect(threat(PHASES[0].stage, 'commander', 1)).toBeCloseTo(8 * 1.15 * 1.2 * 42 * 1.7, 6);
   // The advisor's 85,818 for free-play wave 15 is hit points plus shields only; armor weighting (1 + 0.06 x armor) adds about a fifth.

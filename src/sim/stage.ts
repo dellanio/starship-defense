@@ -125,6 +125,31 @@ export interface SiegeStage extends StageRules {
   swell: readonly number[];
   /** Whether the run has soldiers: one comes with the base and more can be hired. */
   soldiers: boolean;
+  /** Ground rules of the redesigned sieges (docs/superpowers/specs/2026-12-11-fases-desafio-design.md); free play sets none. */
+  ground?: SiegeGround;
+}
+
+export interface SiegeGround {
+  /** Acid pools: nothing is built there and nothing walks through, except the Burrower, which crosses under them. */
+  acid?: [number, number][];
+  /** Mud: a bug on the ground walks TERRAIN.mudSlow slower there. */
+  mud?: [number, number][];
+  /** Rails, pits, rubble: ground that takes no structure but is walked like any other. */
+  barren?: [number, number][];
+  /**
+   * Holes the swarm digs during the run. When a wave of `waves` is called a hole opens on one of `spots` (drawn once per run, so it can be shown a
+   * wave ahead): what stands on it and beside it is lost, nothing is built there again, and from then on part of every wave comes out of it.
+   */
+  holes?: { spots: [number, number][]; waves: number[] };
+  /** Rock that stands tall (the city's buildings): a gun does not see past it unless it fires in an arc. Every tile here is also in `rocks`. */
+  tall?: [number, number][];
+  /** A second thing to defend, outside the wall: the bugs nearer to it than to the base go for it, and the run is lost when it falls. */
+  outpost?: { tile: [number, number]; hp: number; name: string };
+  /**
+   * Survivors to bring in. When a wave of `waves` is called a transport sets out along one of `routes` (in turn; tiles, the last one in the yard).
+   * Bugs that come near turn on it. Each one that arrives pays `pay`; the run is lost when `lose` of them have been destroyed.
+   */
+  escort?: { waves: number[]; routes: [number, number][][]; hp: number; pay: number; lose: number };
 }
 
 export const FREE_SIEGE_STAGE: SiegeStage = {

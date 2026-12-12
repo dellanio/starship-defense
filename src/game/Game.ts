@@ -876,6 +876,11 @@ export class Game {
         if (event.wave < this.sim.totalWaves) { this.ui.banner('Wave cleared', event.income ? `+${event.bonus} credits · +${event.income} mined` : `+${event.bonus} credits`, 'good'); this.ui.pulse('credits'); }
         break;
       case 'bossPhase': this.ui.banner('Brood released', '', 'danger'); break;
+      case 'escort':
+        if (event.op === 'out') this.ui.banner('Survivors on the road', 'Keep the swarm off the transport', 'info');
+        else if (event.op === 'saved') { this.ui.banner('Survivors are in', `+${event.pay} credits`, 'good'); this.ui.pulse('credits'); }
+        else this.ui.banner('Transport lost', this.siege && this.siege.lost < (this.siege.stage.ground?.escort?.lose ?? 2) ? 'One more and the mission fails' : '', 'danger');
+        break;
       case 'squad': if (event.on) this.ui.banner(SQUAD[event.div].label.split(':')[0] + ' online', SQUAD[event.div].label.split(': ')[1], 'good'); break;
       case 'mutator': this.ui.banner(`${MUTATORS[event.id].name} wave`, `${MUTATORS[event.id].risk} · +${MUTATORS[event.id].reward} credits`, 'danger'); this.ui.pulse('credits'); break;
       case 'emp': this.ui.banner('EMP pulse', 'The swarm is down for a moment', 'good'); break;
@@ -1030,6 +1035,8 @@ export class Game {
       boss: () => game.view.bossInfo,
       shakes: () => game.view.shakes,
       field: () => game.view.fieldInfo,
+      siegeFx: () => game.view.siegeFxInfo,
+      siegeGround: () => (game.siege ? { outpost: game.siege.outpost ? { hp: game.siege.outpost.hp, maxHp: game.siege.outpost.maxHp } : null, holes: game.siege.holes.length, holeNext: game.siege.holeNext, convoy: game.siege.convoy ? { x: game.siege.convoy.x, z: game.siege.convoy.z, hp: game.siege.convoy.hp } : null, saved: game.siege.saved, lost: game.siege.lost } : null),
       camera: () => ({ mode: game.view.rig.manual ? 'manual' : 'auto', focus: game.focus.kind, zoom: game.view.rig.zoom, distance: game.view.rig.currentDistance, held: game.heldNow, decisions: game.decisions, elevation: game.view.rig.elevation }),
       quality: () => game.view.quality,
       resolutionScale: () => game.view.resolutionScale,

@@ -190,6 +190,7 @@ export type SimEvent =
   | { type: 'upgrade'; tower: Tower; value: number }
   | { type: 'sell'; tower: Tower; value: number }
   | { type: 'wall'; op: 'place' | 'sell' | 'repair' | 'hit' | 'down'; x: number; z: number }
+  | { type: 'escort'; op: 'out' | 'saved' | 'lost'; x: number; z: number; pay?: number }
   | { type: 'soldier'; op: 'hire' | 'down' | 'return' | 'fall'; x: number; z: number }
   | { type: 'rifle'; id: number; x: number; y: number; z: number; yaw: number }
   /** The Commander was sent to this spot. */

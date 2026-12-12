@@ -33,6 +33,8 @@ interface Window {
     /** How many stage fields have been built so far. */
     stageBuilds: number;
     /** A campaign look adds landmarkModel ('block' | 'meshy') and its biome's own counts. */
+    siegeFx: { holes: number; warning: boolean; convoy: boolean; trail: number } | null;
+    siegeGround: { outpost: { hp: number; maxHp: number } | null; holes: number; holeNext: { col: number; row: number } | null; convoy: { x: number; z: number; hp: number } | null; saved: number; lost: number } | null;
     field: { burrows: number; rocks: number; landmark: string; landmarkModel?: 'block' | 'meshy'; landmarkArt?: string; [extra: string]: number | string | undefined };
     camera: { mode: 'auto' | 'manual'; focus: 'base' | 'invasion' | 'queen' | 'side'; zoom: number; distance: number; held: boolean; decisions: number; elevation: number };
     quality: string;

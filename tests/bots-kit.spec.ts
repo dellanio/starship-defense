@@ -241,7 +241,8 @@ test('siege: the defence plan replays exactly as before, and the kit plan builds
   // Without the campaign dynamics (plan 2026-12-10-dinamica), which came after the recording too.
   const PHASE2 = { ...PHASE2_OPEN, arsenal: ['pulse'] as TowerKind[], dynamics: undefined };
   const PHASE4 = { ...PHASE4_OPEN, arsenal: ['pulse', 'flak', 'polymer', 'cryo', 'nova'] as TowerKind[], dynamics: undefined };
-  expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 })).toMatchObject({ won: true, wave: 6, lives: 102, maxLives: 160, towers: 17, walls: 37, kills: 250, peak: 44, soldiers: 0 });
+  // Phase 2 was recorded again on 2026-12-12, when the pump outside the wall came in: with the Sentinel alone the bot no longer holds it.
+  expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 })).toMatchObject({ won: false, wave: 6, lives: 0, maxLives: 160, towers: 17, walls: 37, kills: 237, peak: 50, soldiers: 0 });
   // The role-aware plan reads the arsenal of phase 4 and builds each of its roles; the economy tower is never part of a siege plan's mix.
   const kit = playSiege('commander', 'kit', 1, { skill: 'expert', stage: PHASE4 });
   expect(Object.keys(kit.built ?? {}).sort()).toEqual(['cryo', 'flak', 'nova', 'polymer', 'pulse']);

@@ -10,6 +10,7 @@ import {
 } from './map.ts';
 import { siegeMapFor, type SiegeMap } from './siegeMap.ts';
 import { FREE_SIEGE_STAGE, type SiegeStage } from '../stage.ts';
+import { ARCING, TERRAIN } from '../dynamics.ts';
 import { flowField, passCost, type FlowField } from './nav.ts';
 import { decide } from './orders.ts';
 import { Squad, type Soldier } from './soldiers.ts';
@@ -27,7 +28,13 @@ export interface Structure {
   hitAt: number;
 }
 
-interface Spawn { time: number; kind: EnemyKind; side: Side; hpScale: number }
+export interface Convoy {
+  x: number; z: number; dx: number; dz: number; hp: number; maxHp: number;
+  /** The route it drives and the index of the tile it is heading for. */
+  route: Tile[]; leg: number; hitAt: number;
+}
+
+interface Spawn { time: number; kind: EnemyKind; side: Side; hpScale: number; hole?: number }
 
 const FIELD_REFRESH = 0.5;
 const QUEEN_REACH = 1.6;
@@ -49,8 +56,21 @@ export class SiegeSim extends CombatSim {
   revision = 0;
   private readonly grid: (Structure | undefined)[] = new Array(COLS * ROWS);
   private field!: FlowField;
+  /** The Burrowers' own routes where there is acid: they cross under it. */
+  private deep: FlowField | null = null;
+  /** The holes the swarm has dug so far, and the ones it will: `plan[i]` opens when wave `stage.ground.holes.waves[i]` is called. */
+  holes: Tile[] = [];
+  private readonly plan: Tile[] = [];
+  /** The second thing to defend (the pump of the Salt Flats), null where the stage has none. */
+  outpost: { col: number; row: number; x: number; z: number; hp: number; maxHp: number; hitAt: number } | null = null;
+  /** The survivors' transport on the field, null between runs. */
+  convoy: Convoy | null = null;
+  /** Transports brought in and lost so far. */
+  saved = 0;
+  lost = 0;
   private fieldStale = true;
   private fieldAge = 0;
+  private queenSeen: { key: string; path: Tile[] } | null = null;
   private queue: Spawn[] = [];
   private waveTime = 0;
   private waveActive = false;
@@ -74,6 +94,17 @@ export class SiegeSim extends CombatSim {
     this.dynamics = stage.dynamics;
     this.provision(stage.economy[difficulty]);
     for (const s of START) this.addStructure(s.kind, s.col, s.row, START_HP[s.kind], 0, null, true);
+    const post = stage.ground?.outpost;
+    if (post) this.outpost = { col: post.tile[0], row: post.tile[1], x: tileX(post.tile[0]), z: tileZ(post.tile[1]), hp: post.hp, maxHp: post.hp, hitAt: -1 };
+    const dig = stage.ground?.holes;
+    if (dig) {
+      // Drawn now, without repeats, so the next hole can be shown a wave before it opens.
+      const spots = [...dig.spots];
+      for (let i = 0; i < dig.waves.length && spots.length; i++) {
+        const [col, row] = spots.splice(Math.floor(this.rng() * spots.length), 1)[0];
+        this.plan.push({ col, row });
+      }
+    }
     this.squad = new Squad(this);
     if (stage.soldiers) for (let i = 0; i < SOLDIER.free; i++) this.squad.hire(true);
   }
@@ -84,6 +115,117 @@ export class SiegeSim extends CombatSim {
     if (!base?.repairWalls) return;
     for (const s of this.structures) if (s.kind !== 'tower' && s.hp < s.maxHp) s.hp = s.maxHp;
     this.changed();
+  }
+
+  /** Where the hole of the next wave will open, null when that wave digs none. */
+  get holeNext(): Tile | null {
+    const at = this.stage.ground?.holes?.waves.indexOf(this.wave + 1) ?? -1;
+    return at >= 0 && !this.over ? this.plan[at] ?? null : null;
+  }
+
+  /** The route of the transport that sets out with the next wave, null when that wave brings none. */
+  get escortNext(): Tile[] | null {
+    const plan = this.stage.ground?.escort, at = plan?.waves.indexOf(this.wave + 1) ?? -1;
+    return plan && at >= 0 && !this.over ? plan.routes[at % plan.routes.length].map(([col, row]) => ({ col, row })) : null;
+  }
+
+  /** The way the Queen will take when the next wave brings her: from her burrow to the building. Null on any other wave, and in free play. */
+  get queenPath(): Tile[] | null {
+    // Free play keeps its field as it was: only the redesigned sieges show it.
+    const queen = !this.stage.ground || this.over || this.waveActive ? undefined : this.stage.waves[this.wave]?.find((g) => g.kind === 'leviathan');
+    const from = queen && this.map.burrows[queen.side];
+    if (!from) return null;
+    const key = `${this.wave}:${this.revision}`;
+    if (this.queenSeen?.key === key) return this.queenSeen.path;
+    // A look at the field must not move the sim's own clock: a run on screen and one without a screen refresh the field on the same ticks.
+    if (this.fieldStale) { const age = this.fieldAge; this.buildField(); this.fieldAge = age; this.fieldStale = true; }
+    const path: Tile[] = [];
+    for (let i = index(from.col, from.row), guard = 0; i >= 0 && guard < COLS + ROWS; guard++) {
+      const col = i % COLS, row = (i - col) / COLS;
+      path.push({ col, row });
+      if (isBase(col, row)) break;
+      i = this.field.next[i];
+    }
+    this.queenSeen = { key, path };
+    return path;
+  }
+
+  private onOutpost(col: number, row: number): boolean { return !!this.outpost && this.outpost.col === col && this.outpost.row === row; }
+
+  /** Guns do not see past the city's buildings; the ones that fire in an arc do. */
+  override sight(t: Tower, e: Enemy): boolean {
+    return !this.map.walled || ARCING.includes(t.kind) || this.map.sees(t.x, t.z, e.x, e.z);
+  }
+
+  private hurtOutpost(e: Enemy, dt: number): void {
+    const post = this.outpost!;
+    this.face(e, post.x, post.z);
+    this.gnaw(e, dt);
+    post.hp -= SIEGE_ENEMIES[e.kind].base * this.swell(e.kind, swellBite) * this.pace(e) * dt;
+    if (this.time - post.hitAt >= 0.6) { post.hitAt = this.time; this.events.push({ type: 'wall', op: 'hit', x: post.x, z: post.z }); }
+    if (post.hp <= 0) { post.hp = 0; this.events.push({ type: 'wall', op: 'down', x: post.x, z: post.z }); this.finish(false); }
+  }
+
+  /** A bug near the transport turns on it; returns whether it did. */
+  private hunt(e: Enemy, dt: number): boolean {
+    const c = this.convoy;
+    if (!c || e.underground) return false;
+    const d = Math.hypot(c.x - e.x, c.z - e.z);
+    if (d > TERRAIN.escortLure) return false;
+    if (d > bite(e.kind) + 0.45) { this.walk(e, c.x, c.z, dt); return true; }
+    this.face(e, c.x, c.z);
+    this.gnaw(e, dt);
+    c.hp -= SIEGE_ENEMIES[e.kind].structure * this.swell(e.kind, swellBite) * this.pace(e) * dt;
+    if (this.time - c.hitAt >= 0.6) { c.hitAt = this.time; this.events.push({ type: 'wall', op: 'hit', x: c.x, z: c.z }); }
+    if (c.hp <= 0) {
+      this.convoy = null;
+      this.lost += 1;
+      this.events.push({ type: 'escort', op: 'lost', x: c.x, z: c.z });
+      if (this.lost >= this.stage.ground!.escort!.lose) this.finish(false);
+    }
+    return true;
+  }
+
+  private drive(dt: number): void {
+    const c = this.convoy;
+    if (!c) return;
+    let step = TERRAIN.escortSpeed * dt;
+    while (step > 0 && c.leg < c.route.length) {
+      const tx = tileX(c.route[c.leg].col), tz = tileZ(c.route[c.leg].row), d = Math.hypot(tx - c.x, tz - c.z);
+      if (d > 1e-4) { c.dx = (tx - c.x) / d; c.dz = (tz - c.z) / d; }
+      const go = Math.min(step, d);
+      c.x += c.dx * go; c.z += c.dz * go;
+      step -= go;
+      if (d - go < 1e-4) c.leg += 1; else break;
+    }
+    if (c.leg >= c.route.length) {
+      const pay = this.stage.ground!.escort!.pay;
+      this.convoy = null;
+      this.saved += 1;
+      this.credits += pay;
+      this.events.push({ type: 'escort', op: 'saved', x: c.x, z: c.z, pay });
+    }
+  }
+
+  /** On a hole or beside it: nothing stands there. */
+  private holed(col: number, row: number): boolean {
+    return this.holes.some((h) => Math.max(Math.abs(h.col - col), Math.abs(h.row - row)) <= 1);
+  }
+
+  private dig(hole: Tile): void {
+    this.holes.push(hole);
+    for (const s of [...this.structures]) {
+      if (Math.max(Math.abs(s.col - hole.col), Math.abs(s.row - hole.row)) > 1) continue;
+      this.removeStructure(s);
+      this.events.push({ type: 'wall', op: 'down', x: s.x, z: s.z });
+      this.squad.wallGone(s.col, s.row);
+    }
+    this.changed();
+  }
+
+  /** On mud a bug on the ground steps slower; what flies or digs does not. Only the step: its bite is as hard as anywhere. */
+  private mud(e: Enemy): number {
+    return this.map.mudList.length && e.kind !== 'warden' && !e.underground && this.map.isMud(colAt(e.x), rowAt(e.z)) ? 1 - TERRAIN.mudSlow : 1;
   }
 
   /** A fresh id, for what the squad adds to the field. */
@@ -139,7 +281,7 @@ export class SiegeSim extends CombatSim {
 
   /** Free ground, or a piece of the starting wall to be replaced; never on wreckage or next to a bug. */
   canBuild(col: number, row: number): boolean {
-    if (this.over || !this.map.buildable(col, row)) return false;
+    if (this.over || !this.map.buildable(col, row) || this.holed(col, row) || this.onOutpost(col, row)) return false;
     const there = this.structureAt(col, row);
     if (there && !there.starting) return false;
     if (this.rubble.some((r) => r.col === col && r.row === row) || this.squad.occupies(col, row)) return false;
@@ -291,7 +433,14 @@ export class SiegeSim extends CombatSim {
       if (this.map.isRock(col, row)) { cost[i] = Infinity; solid[i] = 1; }
       else if (s) { cost[i] = passCost(s.hp); solid[i] = 1; }
     }
-    this.field = flowField(COLS, cost, solid, BASE_TILES.map((t) => index(t.col, t.row)));
+    const goals = BASE_TILES.map((t) => index(t.col, t.row));
+    if (this.outpost) goals.push(index(this.outpost.col, this.outpost.row));
+    if (this.map.acidList.length) {
+      // The Burrowers' field first, with the pools as open ground; then the pools close for everything else.
+      this.deep = flowField(COLS, cost, solid, goals);
+      for (const t of this.map.acidList) { const i = index(t.col, t.row); cost[i] = Infinity; solid[i] = 1; }
+    }
+    this.field = flowField(COLS, cost, solid, goals);
     this.fieldStale = false;
     this.fieldAge = 0;
   }
@@ -336,9 +485,9 @@ export class SiegeSim extends CombatSim {
   }
 
   /** Whether ground bugs cannot stand at this point. */
-  private blocked(x: number, z: number): boolean {
+  private blocked(x: number, z: number, wades = false): boolean {
     const col = colAt(x), row = rowAt(z);
-    return !inside(col, row) || this.map.isRock(col, row) || isBase(col, row) || !!this.grid[index(col, row)];
+    return !inside(col, row) || this.map.isRock(col, row) || isBase(col, row) || !!this.grid[index(col, row)] || (!wades && this.map.isAcid(col, row)) || this.onOutpost(col, row);
   }
 
   // ----------------------------------------------------------------- bugs
@@ -365,6 +514,11 @@ export class SiegeSim extends CombatSim {
   }
 
   private emerge(s: Spawn): void {
+    if (s.hole !== undefined) {
+      const h = this.holes[s.hole];
+      this.spawn(s.kind, s.hpScale, { x: tileX(h.col) + (this.rng() - 0.5) * 0.8, z: tileZ(h.row) + (this.rng() - 0.5) * 0.8 });
+      return;
+    }
     const burrow = this.map.burrows[s.side] ?? Object.values(this.map.burrows)[0]!;
     const across = s.side === 'N' || s.side === 'S';
     const spread = s.kind === 'leviathan' ? 0 : (this.rng() - 0.5) * 2.2;
@@ -383,7 +537,9 @@ export class SiegeSim extends CombatSim {
 
   protected progress(e: Enemy): number {
     if (e.kind === 'warden') return -Math.hypot(e.x, e.z);
-    const d = this.distanceAt(Math.max(0, Math.min(COLS - 1, colAt(e.x))), Math.max(0, Math.min(ROWS - 1, rowAt(e.z))));
+    const col = Math.max(0, Math.min(COLS - 1, colAt(e.x))), row = Math.max(0, Math.min(ROWS - 1, rowAt(e.z)));
+    // A Burrower under the acid is on its own field: on the common one that tile has no distance, and it would rank last.
+    const d = e.kind === 'burrower' && this.deep ? (this.distanceAt(col, row), this.deep.dist[index(col, row)]) : this.distanceAt(col, row);
     return Number.isFinite(d) ? -d : -1000;
   }
 
@@ -440,11 +596,11 @@ export class SiegeSim extends CombatSim {
   /** Walks towards a point without ever entering solid ground. */
   private walk(e: Enemy, x: number, z: number, dt: number): void {
     this.face(e, x, z);
-    const step = ENEMIES[e.kind].speed * this.pace(e) * dt;
-    const nx = e.x + e.dx * step, nz = e.z + e.dz * step;
-    if (!this.blocked(nx, nz)) { e.x = nx; e.z = nz; }
-    else if (!this.blocked(nx, e.z)) e.x = nx;
-    else if (!this.blocked(e.x, nz)) e.z = nz;
+    const step = ENEMIES[e.kind].speed * this.pace(e) * this.mud(e) * dt;
+    const nx = e.x + e.dx * step, nz = e.z + e.dz * step, wades = e.kind === 'burrower';
+    if (!this.blocked(nx, nz, wades)) { e.x = nx; e.z = nz; }
+    else if (!this.blocked(nx, e.z, wades)) e.x = nx;
+    else if (!this.blocked(e.x, nz, wades)) e.z = nz;
     else {
       // Wedged on a corner: back towards the middle of its own tile.
       const cx = tileX(colAt(e.x)), cz = tileZ(rowAt(e.z)), d = Math.hypot(cx - e.x, cz - e.z) || 1;
@@ -494,18 +650,21 @@ export class SiegeSim extends CombatSim {
       this.squad.hurt(man, SIEGE_ENEMIES[e.kind].structure * this.swell(e.kind, swellBite) * this.pace(e) * dt);
       return;
     }
+    if (this.convoy && this.hunt(e, dt)) return;
     // Touching the building counts, whichever tile the route was aiming for.
     if (this.atBase(e)) { this.attackBase(e, dt); return; }
+    if (this.outpost && toTile(e.x, e.z, this.outpost.col, this.outpost.row) <= bite(e.kind)) { this.hurtOutpost(e, dt); return; }
     if (this.fieldStale) this.buildField();
     const col = Math.max(0, Math.min(COLS - 1, colAt(e.x))), row = Math.max(0, Math.min(ROWS - 1, rowAt(e.z)));
-    const next = this.field.next[index(col, row)];
+    const next = (e.kind === 'burrower' && this.deep ? this.deep : this.field).next[index(col, row)];
     if (next < 0) { this.walk(e, 0, 0, dt); return; }
     const nc = next % COLS, nr = (next - nc) / COLS;
     const target = this.grid[next];
-    const base = isBase(nc, nr);
+    const base = isBase(nc, nr) || this.onOutpost(nc, nr);
     if (target || base) {
       if (toTile(e.x, e.z, nc, nr) <= bite(e.kind)) {
         if (target) this.attackStructure(e, target, dt);
+        else if (this.onOutpost(nc, nr)) this.hurtOutpost(e, dt);
         else this.attackBase(e, dt);
         return;
       }
@@ -547,7 +706,7 @@ export class SiegeSim extends CombatSim {
 
   private shove(e: Enemy, x: number, z: number): void {
     if (e.kind === 'leviathan') return;
-    if (e.kind === 'warden' || !this.blocked(e.x + x, e.z + z)) { e.x += x; e.z += z; }
+    if (e.kind === 'warden' || !this.blocked(e.x + x, e.z + z, e.kind === 'burrower')) { e.x += x; e.z += z; }
   }
 
   // ----------------------------------------------------------------- waves
@@ -567,11 +726,24 @@ export class SiegeSim extends CombatSim {
     this.waveTime = 0;
     this.waveActive = true;
     this.nextWaveIn = Infinity;
+    const escort = this.stage.ground?.escort, run = escort?.waves.indexOf(this.wave) ?? -1;
+    if (escort && run >= 0) {
+      const route = escort.routes[run % escort.routes.length].map(([col, row]) => ({ col, row }));
+      this.convoy = { x: tileX(route[0].col), z: tileZ(route[0].row), dx: 0, dz: 1, hp: escort.hp, maxHp: escort.hp, route, leg: 1, hitAt: -1 };
+      this.events.push({ type: 'escort', op: 'out', x: this.convoy.x, z: this.convoy.z });
+    }
+    const opens = this.stage.ground?.holes?.waves.indexOf(this.wave) ?? -1;
+    if (opens >= 0 && this.plan[opens]) this.dig(this.plan[opens]);
+    let born = 0;
     for (const g of groups) {
       const hpScale = g.hpScale * siegeHpScale(this.wave) * this.swell(g.kind, swellHp) * (mods ? mods.hp : 1);
       const count = mods && g.kind !== 'leviathan' ? Math.ceil(g.count * mods.count) : g.count;
       const gap = mods ? g.gap * mods.gap : g.gap;
-      for (let i = 0; i < count; i++) this.queue.push({ time: g.delay + i * gap, kind: g.kind, side: g.side, hpScale });
+      for (let i = 0; i < count; i++) {
+        // With holes open, one bug in every few comes out of one of them, the holes taking turns; the Queen and the Flyers keep to their burrow.
+        const viaHole = this.holes.length > 0 && g.kind !== 'leviathan' && g.kind !== 'warden' && born++ % TERRAIN.holeShare === TERRAIN.holeShare - 1;
+        this.queue.push({ time: g.delay + i * gap, kind: g.kind, side: g.side, hpScale, ...(viaHole ? { hole: Math.floor(born / TERRAIN.holeShare) % this.holes.length } : {}) });
+      }
     }
     this.queue.sort((a, b) => a.time - b.time);
     this.events.push({ type: 'waveStart', wave: this.wave, bonus, boss: groups.some((x) => x.kind === 'leviathan') });
@@ -615,6 +787,8 @@ export class SiegeSim extends CombatSim {
       if (this.over) return;
     }
     this.separate(dt);
+    this.drive(dt);
+    if (this.over) return;
     if (this.waveActive) decide(this, dt);
     this.squad.step(dt);
     this.stepTowers(dt);
@@ -623,7 +797,7 @@ export class SiegeSim extends CombatSim {
     this.stepZones(dt);
     this.enemies = this.enemies.filter((e) => e.alive);
 
-    if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {
+    if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0 && !this.convoy) {
       this.waveActive = false;
       this.baseDamage = 0;
       const bonus = this.clearPay(this.stage.bonus?.[this.wave - 1] ?? CLEAR_REWARD.base + this.wave * CLEAR_REWARD.perWave);

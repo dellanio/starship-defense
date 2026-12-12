@@ -780,11 +780,13 @@ export class Environment {
     const rocks = new Builder();
     this.info.rocks = this.siegeMap.rockList.length;
     for (const t of this.siegeMap.rockList) {
+      if (this.siegeMap.isTall(t.col, t.row)) continue;
       const x = siege.tileX(t.col), z = siege.tileZ(t.row);
       this.boulder(rocks, x, 0.22, z, 0.42);
       this.boulder(rocks, x + (this.rng() - 0.5) * 0.4, 0.1, z + (this.rng() - 0.5) * 0.4, 0.22, this.rockDark);
     }
     this.part(rocks.build(), this.matte);
+    this.createSiegeGround();
     for (const t of this.siegeMap.ampList) {
       const b = new Builder();
       b.torus(0.4, 0.026, WARNING, [0, 0.02, 0], undefined, 1.25, PI * 2, 6);
@@ -802,6 +804,70 @@ export class Environment {
     for (const [side, t] of Object.entries(this.siegeMap.burrows) as [keyof typeof yaw, siege.Tile][]) {
       const x = siege.tileX(t.col), z = siege.tileZ(t.row);
       this.createBurrow(x + (side === 'W' ? -0.75 : side === 'E' ? 0.75 : 0), z + (side === 'N' ? -0.75 : side === 'S' ? 0.75 : 0), yaw[side]);
+    }
+  }
+
+  /** The ground rules of the redesigned sieges: acid, mud, rails and pits, the city's blocks and the pump. */
+  private createSiegeGround(): void {
+    const map = this.siegeMap, m = new THREE.Matrix4();
+    const sheet = (tiles: siege.Tile[], material: THREE.MeshStandardMaterial, y: number, size = 1.02) => {
+      const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size).rotateX(-PI / 2), material, tiles.length);
+      tiles.forEach((t, i) => mesh.setMatrixAt(i, m.makeTranslation(siege.tileX(t.col), y, siege.tileZ(t.row))));
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 1;
+      this.group.add(mesh);
+    };
+    this.info.acid = map.acidList.length;
+    this.info.mud = map.mudList.length;
+    this.info.barren = map.barrenList.length;
+    this.info.buildings = map.tallList.length;
+    // Acid: a dull yellow-green sheet with a wet shine, no light of its own.
+    if (map.acidList.length) sheet(map.acidList, new THREE.MeshStandardMaterial({ color: 0x5d6a22, roughness: 0.1, metalness: 0.25, transparent: true, opacity: 0.8, depthWrite: false }), 0.05);
+    if (map.mudList.length) sheet(map.mudList, new THREE.MeshStandardMaterial({ color: 0x33261b, roughness: 0.55, metalness: 0.05, transparent: true, opacity: 0.9, depthWrite: false }), 0.045);
+    if (map.barrenList.length) {
+      // Ballast with two rails and sleepers along the run of the line; a lone tile is a pit with a plank rim.
+      sheet(map.barrenList, new THREE.MeshStandardMaterial({ color: 0x24221f, roughness: 1, metalness: 0 }), 0.04, 1);
+      const line = new Builder(), pit = new Builder();
+      for (const z of [-0.2, 0.2]) line.box([1, 0.035, 0.035], 0x6b6258, [0, 0.07, z], [0, 0, 0], 0);
+      for (let i = -2; i <= 2; i++) line.box([0.09, 0.03, 0.62], 0x3a2c1e, [i * 0.22, 0.045, 0], [0, 0, 0], 0);
+      pit.cyl(0.36, 0.3, 0.05, 8, 0x0c0b0a, [0, 0.045, 0]);
+      for (let i = 0; i < 4; i++) pit.box([0.66, 0.05, 0.08], 0x4a3a28, [Math.cos((i * PI) / 2) * 0.4, 0.06, Math.sin((i * PI) / 2) * 0.4], [0, (i * PI) / 2 + PI / 2, 0], 0);
+      const linePart = line.build(), pitPart = pit.build();
+      const is = (c: number, r: number) => map.isBarren(c, r);
+      this.part(this.bake(map.barrenList.map((t) => {
+        const across = is(t.col - 1, t.row) || is(t.col + 1, t.row), along = is(t.col, t.row - 1) || is(t.col, t.row + 1);
+        return { part: across || along ? linePart : pitPart, matrix: new THREE.Matrix4().makeRotationY(across ? 0 : PI / 2).setPosition(siege.tileX(t.col), 0, siege.tileZ(t.row)) };
+      })), this.matte, false);
+      for (const p of [linePart, pitPart]) { p.hull?.dispose(); p.glow?.dispose(); }
+    }
+    if (map.tallList.length) {
+      // What is left of a city block: a concrete shell of uneven height, dark window rows, a broken top.
+      const blocks = map.tallList.map((t) => {
+        const b = new Builder(), h = 0.95 + this.rng() * 0.75;
+        b.box([0.96, h, 0.96], 0x5b5a52, [0, h / 2, 0], [0, 0, 0], 0.01);
+        for (let y = 0.3; y < h - 0.15; y += 0.3) { b.box([0.98, 0.09, 0.7], 0x1c1d1a, [0, y, 0], [0, 0, 0], 0); b.box([0.7, 0.09, 0.98], 0x1c1d1a, [0, y, 0], [0, 0, 0], 0); }
+        b.box([0.5, 0.22, 0.44], 0x4a4942, [(this.rng() - 0.5) * 0.4, h + 0.09, (this.rng() - 0.5) * 0.4], [0, this.rng(), 0.12], 0.01);
+        b.box([0.3, 0.1, 0.6], 0x3c3b36, [(this.rng() - 0.5) * 0.5, h + 0.04, (this.rng() - 0.5) * 0.3], [0.1, this.rng() * 2, 0], 0.01);
+        return { part: b.build(), matrix: new THREE.Matrix4().makeTranslation(siege.tileX(t.col), 0, siege.tileZ(t.row)) };
+      });
+      this.part(this.bake(blocks), this.matte, true);
+      for (const { part } of blocks) { part.hull?.dispose(); part.glow?.dispose(); }
+    }
+    if (map.outpost) {
+      // The pump: a tank on a concrete pad, a beam pump beside it and a pipe run towards the base.
+      const b = new Builder();
+      b.box([0.92, 0.06, 0.92], 0x6a685f, [0, 0.03, 0], [0, 0, 0], 0.01);
+      b.cyl(0.26, 0.26, 0.5, 12, OLIVE, [-0.14, 0.31, -0.1]);
+      b.cyl(0.27, 0.27, 0.04, 12, BRASS, [-0.14, 0.5, -0.1]);
+      b.cyl(0.1, 0.26, 0.1, 12, 0x3d4230, [-0.14, 0.61, -0.1]);
+      b.box([0.07, 0.5, 0.07], 0x2c2e26, [0.26, 0.31, 0.18], [0, 0, 0], 0.005);
+      b.box([0.5, 0.06, 0.07], 0x3d4230, [0.2, 0.56, 0.18], [0, 0, 0.18], 0.005);
+      b.box([0.1, 0.16, 0.1], 0x2c2e26, [0.42, 0.5, 0.18], [0, 0, 0], 0.01);
+      b.cyl(0.035, 0.035, 0.6, 6, 0x6b6258, [0.2, 0.1, -0.3], [0, 0, PI / 2]);
+      b.torus(0.47, 0.022, WARNING, [0, 0.07, 0], undefined, 0, PI * 2, 4);
+      const pump = this.part(b.build(), this.materials.hull, true);
+      pump.position.set(siege.tileX(map.outpost.col), 0, siege.tileZ(map.outpost.row));
+      this.info.outpost = `${map.outpost.col},${map.outpost.row}`;
     }
   }
 

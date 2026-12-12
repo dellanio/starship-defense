@@ -1,4 +1,5 @@
 import { dynamicsFor } from '../../sim/dynamics.ts';
+import { siegeLayout } from './siegeLayout.ts';
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
 import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -30,10 +31,39 @@ const WAVES = [
   [g('N', 'strider', 14, 0.6, 0, S[6]), g('E', 'burrower', 8, 1.1, 2, S[6]), g('W', 'bulwark', 4, 2, 5, S[6]), g('N', 'mite', 36, 0.18, 7, S[6]), g('W', 'skitter', 22, 0.3, 9, S[6]), g('E', 'burrower', 6, 1.2, 12, S[6])],
 ];
 
+/**
+ * Islands in the acid: the pools take no structure and nothing walks through them but the Burrower, which crosses under. Firm ground leads from
+ * each burrow to the wall through a strip of mud, where a bug on the ground loses a third of its pace. The south is a lake.
+ */
+const GROUND = siegeLayout([
+  '~~~~~~~~....O....~~~~~~~~',
+  '~~~~~~~...........~~~~~~~',
+  '~~~~~....mmmmmmm....~~~~~',
+  '~~~.....~~.....~~.....~~~',
+  '~~.....WWWWWWWWWWW.....~~',
+  '......~W~.......~W~......',
+  '...~~~~W.A.....A.W~~~~...',
+  '..m~~~.W..~...~..W.~~~m..',
+  '..m....W...BBB...W....m..',
+  'O.m....W...BBB...W....m.O',
+  '..m....W...BBB...W....m..',
+  '..m~~~.W..~...~..W.~~~m..',
+  '...~~~~W.A.....A.W~~~~...',
+  '......~W~.......~W~......',
+  '~~.....WWWWWWWWWWW.....~~',
+  '~~~...~~~~~~~~~~~~~...~~~',
+  '~~~~~.~~~~~~~~~~~~~.~~~~~',
+  '~~~~~~~~~~~~~~~~~~~~~~~~~',
+  '~~~~~~~~~~~~~~~~~~~~~~~~~',
+], ['N', 'E', 'W']);
+
 export const PHASE6: SiegeStage = {
   ...FREE_SIEGE_STAGE,
   id: 'phase-6',
   burrows: ['N', 'E', 'W'],
+  rocks: GROUND.rocks,
+  amps: GROUND.amps,
+  ground: GROUND.ground,
   waves: WAVES,
   dynamics: dynamicsFor(6, WAVES.length),
   swell: [1, 1, 1, 1, 1, 1, 1],
@@ -43,7 +73,7 @@ export const PHASE6: SiegeStage = {
   // Measured with the siege bots (tests/campaign-balance.spec.ts): the squad, the Optical and the Mortar make the law's k underrate this arsenal, so
   // every difficulty is harder than the index alone (the phase 5 precedent). Ace is the hardest on credits, not on health: 420 to start, 100 under
   // Commander, is where its expert and casual players part (at 480 both win).
-  hp: { cadet: 1.1, commander: 2.3, ace: 1.9 },
+  hp: { cadet: 1.1, commander: 2.1, ace: 1.75 },
   economy: {
     cadet: { credits: 600, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 520, lives: SIEGE_DIFFICULTY.commander.lives },

@@ -614,9 +614,28 @@ export class Ui {
       return `${spec.name}: ${spec.role}`;
     }
     if (siege) {
-      if (sim.towers.length === 0) return s.touch ? 'Pick a tower, then tap inside the wall' : 'Pick a tower (1–5) and click inside the wall · 6 draws wall';
+      const field = sim as SiegeSim, ground = field.stage.ground;
+      if (sim.towers.length === 0 && sim.wave === 0) {
+        // The first thing a redesigned siege says: how to build, and the rule of its ground.
+        const rule = ground?.outpost ? 'the pump outside the wall must stand too'
+          : ground?.escort ? 'survivors will drive in: keep the swarm off their truck'
+          : ground?.acid?.length ? 'nothing is built on acid, and only Burrowers cross it'
+          : ground?.holes ? (ground.barren?.length ? 'rails and pits take no tower, and new shafts will open' : 'the nest will break through inside the wall') : '';
+        if (rule) return `${s.touch ? 'Pick a tower, then tap inside the wall' : 'Pick a tower, then click inside the wall'} · ${rule}`;
+        return s.touch ? 'Pick a tower, then tap inside the wall' : 'Pick a tower (1–5) and click inside the wall · 6 draws wall';
+      }
+      // What is happening now comes before what the next wave brings, and the next wave is only announced in the lull before it.
+      if (field.convoy) return `Survivors on the road: transport at ${Math.max(1, Math.round((field.convoy.hp / field.convoy.maxHp) * 100))}%`;
+      if (!field.fighting) {
+        if (field.holeNext) return 'The ground opens at the ring next wave: what stands there is lost';
+        if (field.escortNext) return 'Survivors drive in next wave along the dotted street';
+        if (field.queenPath) return 'The Queen comes next wave: the dots are her way in, and walls will not hold her';
+      }
       if (sim.wave === 0) return 'Arrows show where the swarm will come from';
-      return sim.wave >= 3 && sim.wave < 5 && sim.strikeCooldown === 0 && sim.enemies.length > 15 ? 'Artillery strike is ready' : '';
+      if (sim.wave >= 3 && sim.wave < 5 && sim.strikeCooldown === 0 && sim.enemies.length > 15) return 'Artillery strike is ready';
+      if (field.outpost && field.outpost.hp < field.outpost.maxHp) return `${ground!.outpost!.name} at ${Math.max(1, Math.round((field.outpost.hp / field.outpost.maxHp) * 100))}%`;
+      if (ground?.escort && field.saved + field.lost > 0) return `Survivors: ${field.saved} in, ${field.lost} lost`;
+      return '';
     }
     const lane = siege ? null : (sim as Sim);
     if (sim.towers.length === 0 && marked(sim) || sim.towers.length === 0 && lane?.map.vents.length) {
@@ -946,6 +965,8 @@ export class Ui {
     const preview = sim.preview(Math.max(0, sim.wave - 1));
     const has = (k: EnemyKind) => preview.some((g) => g.kind === k);
     const tip = won ? (stars < 3 ? `Keep base integrity above ${s.campaign ? 80 : 90}% for three marks.` : 'Flawless defense.')
+      : sim.mode === 'siege' && (sim as SiegeSim).outpost?.hp === 0 ? 'The pump fell. Put guns and a wall round it before the south burrow wakes.'
+      : sim.mode === 'siege' && (sim as SiegeSim).stage.ground?.escort && (sim as SiegeSim).lost >= (sim as SiegeSim).stage.ground!.escort!.lose ? 'Two transports were lost. Put guns along the dotted street before the wave starts.'
       : sim.mode === 'siege' ? 'Tip: Put towers on the marked sides and rebuild the gates first.'
       : has('warden') ? 'Tip: Ricochet slugs deal double damage to shields.'
       : has('bulwark') ? 'Tip: Piercer slugs ignore armor.'

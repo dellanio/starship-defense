@@ -34,10 +34,14 @@ const WAVES = [
   ],
 ];
 
+/** The nest opens from inside: on waves 4 and 7 a hole breaks the yard on one of these four spots, marked a wave ahead. */
+export const PHASE10_HOLES: [number, number][] = [[9, 7], [15, 7], [9, 11], [15, 11]];
+
 export const PHASE10: SiegeStage = {
   ...FREE_SIEGE_STAGE,
   id: 'phase-10',
   burrows: ['N', 'E', 'S', 'W'],
+  ground: { holes: { spots: PHASE10_HOLES, waves: [4, 7] } },
   waves: WAVES,
   dynamics: dynamicsFor(10, WAVES.length),
   swell: [1, 1, 1, 1, 1, 1, 1, 1],
@@ -46,7 +50,7 @@ export const PHASE10: SiegeStage = {
   strike: true,
   // Measured with the siege bots (tests/campaign-balance.spec.ts, ledger K3.6). As in phase 8 the expert's results jump with small changes, and Ace's
   // expert and casual part only on a narrow band: Ace starts on the Commander's 700 (the notes' 650 split neither) and is the hardest on health.
-  hp: { cadet: 0.85, commander: 1, ace: 1.05 },
+  hp: { cadet: 0.7, commander: 0.92, ace: 1.05 },
   economy: {
     cadet: { credits: 800, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 700, lives: SIEGE_DIFFICULTY.commander.lives },

@@ -53,8 +53,8 @@ export const PHASES: Phase[] = [
     n: 2, id: 'phase-2', name: 'Salt Flats', act: 1, mode: 'siege', look: 'salt', playable: true,
     story: [
       'The pump at the Salt Flats is the only water for a hundred miles.',
-      'The crew is pinned inside the wall, and the swarm comes from the north and the south.',
-      'The Tesla, the Vulcan and the Incinerator came in with the water crew. Close the gaps and make them walk the long way round.',
+      'The crew is pinned inside the wall, and the pump stands outside it, by the south-west corner. If the pump falls, the Flats are lost.',
+      'The swarm comes from the north and the south, and the south goes for the pump. The Tesla, the Vulcan and the Incinerator came in with the water crew.',
     ],
     stage: PHASE2,
   },
@@ -71,7 +71,7 @@ export const PHASES: Phase[] = [
     n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'mine', playable: true,
     story: [
       'Mine Seven stopped sending ore counts nine days ago. The last line in the log reads: the floor opened from below.',
-      'The crew is inside the wall, and the swarm is coming up two shafts, one east and one west.',
+      'The swarm is coming up two shafts, east and west, and it is still digging: twice more the floor will open, and a ring marks the spot one wave ahead. Rails and pits take no tower.',
       'The last transport brought the Furnace, the Engineer, the Minelayer and the Gunship: the whole arsenal is yours now. The heavy ones are armored.',
     ],
     stage: PHASE4,
@@ -90,7 +90,7 @@ export const PHASES: Phase[] = [
     story: [
       'The research team at Acid Marsh is alive, walled in, and they have been watching the swarm for a month.',
       'Their notes say some of the bugs travel under the mud and come up where the wall is weakest. Only a sharp eye sees them below.',
-      'A squad of soldiers came in with the research team. Hold the three burrows.',
+      'Nothing is built on the acid and nothing walks through it, but the ones below cross under. A squad of soldiers came in with the team. Hold the three burrows.',
     ],
     stage: PHASE6,
   },
@@ -108,7 +108,7 @@ export const PHASES: Phase[] = [
     story: [
       'The call went out, and the city answered: there are survivors in the ruins, and a transport is coming down for them.',
       'The swarm comes out of every street at once now. Some of it you will not see until it is on the wall.',
-      'Hold the square until the last of them is aboard.',
+      'Four transports will drive in along the streets, each marked a wave ahead. The swarm turns on them, and the blocks hide it from your guns. Lose two and it is over.',
     ],
     stage: PHASE8,
   },
@@ -125,7 +125,7 @@ export const PHASES: Phase[] = [
     n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'nest', playable: true,
     story: [
       'This is where everything comes from. The base is dug in over the nest itself, and every burrow opens at once.',
-      'Every gun the line still has is dug in here. You will need all of it.',
+      'Twice the nest will break through inside your wall. A ring marks the spot one wave ahead: what stands there is lost.',
       'Hold until the Queen comes up. When she falls, the swarm has nowhere left to come from.',
     ],
     stage: PHASE10,

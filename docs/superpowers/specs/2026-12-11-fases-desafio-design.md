@@ -1,7 +1,7 @@
 # Fases com desafio: redesenho das 10 fases da campanha (design)
 
-Data: 2026-12-11. Estado: **aprovado** em 2026-12-11. Etapas 1 e 2 (as cinco fases de trilha) implementadas em 2026-12-12; etapas 3 e 4
-pendentes. O que mudou na implementação está em "Decisões de implementação", no fim.
+Data: 2026-12-11. Estado: **aprovado** em 2026-12-11. Etapas 1 e 2 (as cinco fases de trilha) e etapa 3 (os cinco cercos) implementadas em
+2026-12-12; etapa 4 pendente. O que mudou na implementação está em "Decisões de implementação", no fim.
 
 ## Intenção
 
@@ -153,3 +153,36 @@ Pontos em que a implementação se afastou do texto acima. Onde houver conflito,
 - **Números finais de posições:** fase 1, 21 lajes, 2 morros, 3 amplificadores; fase 3, 22, 3 e 2; fase 5, 25, 2 e 2; fase 7, 19, 2 e 2;
   fase 9 mantém a faixa junto à estrada, cerca de 24 posições.
 - **Vida dos insetos (Commander / Ace):** fase 1, 1,7 / 1,88; fase 3, 1,7 / 1,8; fase 5, 2,12 / 1,94; fase 7, 1,42 / 1,21; fase 9, 1,5 / 1,8.
+
+### Etapa 3: os cinco cercos (2026-12-12)
+
+- **Formato dos dados:** `SiegeStage.ground` (opcional; o cerco livre não tem) com `acid`, `mud`, `barren`, `tall`, `holes`, `outpost` e
+  `escort`. Os mapas são desenhados em texto em `src/game/stages/siegeLayout.ts`, que recusa um desenho que mova a muralha, o prédio ou
+  uma toca.
+- **Fase 2, a bomba:** fica fora do canto sudoeste da muralha (casa 6,15), não 6 casas ao sul: ali ela ficaria a 3 casas da toca sul. Tem
+  60 de vida e não é consertada. Os insetos vão para o alvo mais barato de alcançar, então a toca sul ataca a bomba e a norte ataca a
+  base; murar a bomba desvia parte deles para a base.
+- **Fase 4, trilhos e poços:** trilhos e fossos tiram cerca de um quarto do chão (110 casas), não metade, mas ficam nos melhores lugares:
+  as quatro casas atrás dos portões e as faixas ao norte e ao sul. Dois de três pontos (norte, sul, nordeste) abrem nas ondas 3 e 6. O
+  ponto é sorteado no início da partida e marcado por um anel uma onda antes. O que estiver no ponto ou ao lado dele é perdido, nada mais
+  é construído ali, e dali em diante um inseto em cada três de toda onda sai do poço.
+- **Fase 6, ácido e lama:** o ácido cobre 190 casas (40%). Não aceita construção e nada anda por ele, exceto o Burrower, que cruza por
+  baixo. A lama (17 casas, diante de cada toca) tira 30% do passo de quem anda. O sul do mapa é um lago.
+- **Fase 8, escolta e prédios:** os prédios (78 casas) bloqueiam passagem, construção e visada; quem atira em arco enxerga por cima. Nas
+  ondas 2, 3, 5 e 6 um transporte entra por um canto e segue uma rua até dentro da muralha; a rua aparece pontilhada uma onda antes.
+  Insetos a até 3,2 casas largam o caminho e atacam o transporte. Cada um salvo paga 70 créditos; o segundo perdido encerra a fase. A
+  onda só termina quando o transporte chega ou cai.
+- **Fase 10, buracos internos:** dois de quatro pontos junto ao prédio abrem nas ondas 4 e 7, com as mesmas regras dos poços da fase 4.
+  O caminho da Rainha aparece pontilhado na onda anterior à dela (só nos cercos redesenhados, não no cerco livre).
+- **Vida dos insetos (Cadet / Commander / Ace):** fase 2, 0,45 / 0,7 / 1,0; fase 4, 0,6 / 1,2 / 1,25; fase 6, 1,1 / 2,1 / 1,75;
+  fase 8, 0,4 / 1,12 / 1,3; fase 10, 0,7 / 0,92 / 1,05. Créditos e vidas não mudaram.
+- **Jogador simulado dos cercos (`scripts/siege-bot.ts`):** passou a trocar um ponto bloqueado pela casa livre ao lado, a pôr dois canhões
+  junto à bomba, a contar os poços como origem de insetos, a vender o que está sobre o poço marcado (só o experiente) e a reagir quando a
+  base é mordida fora do alcance das torres (canhão mais barato ao lado, ou detector se o inseto está oculto, vendendo a torre mais
+  distante se faltar crédito). As três últimas reações só valem nas fases com `ground`; no cerco livre o bot joga como antes.
+- **Não feito nesta etapa:** os soldados não enxergam diferente por causa dos prédios; o transporte atravessa a muralha mesmo que o
+  portão tenha sido trocado por muro.
+- **Ajustes da revisão independente:** a lama atrasa só o passo dos insetos (a mordida fica igual); os Burrowers medem o avanço pelo
+  caminho deles, que ignora o ácido; os avisos da próxima onda (poço, transporte, rota da Rainha) aparecem só no intervalo, e o estado do
+  transporte vem primeiro durante a onda; consultar a rota da Rainha não mexe no relógio da simulação. O teste de pressão da fase 4 foi
+  regravado: o índice subiu um quinto com o casco 1,2 do Commander, e o respiro passou a ser medido contra as ondas vizinhas.

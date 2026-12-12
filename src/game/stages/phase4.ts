@@ -1,4 +1,5 @@
 import { dynamicsFor } from '../../sim/dynamics.ts';
+import { siegeLayout } from './siegeLayout.ts';
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
 import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -28,10 +29,40 @@ const WAVES = [
   [g('E', 'strider', 14, 0.6, 2, 0.79), g('W', 'mite', 36, 0.18, 4, 0.79), g('E', 'bulwark', 4, 1.8, 6, 0.79), g('W', 'skitter', 22, 0.3, 9, 0.79), g('W', 'bulwark', 2, 2.4, 14, 1.1)],
 ];
 
+/**
+ * The mine yard: rails run to the four gates and round two loading sheds, pits lie between them, and none of it takes a structure. Twice in the
+ * run (waves 3 and 6) a new shaft opens on one of three spots, north, south or north-east, marked a wave ahead.
+ */
+const GROUND = siegeLayout([
+  '..xxxxxx.........xxxxxx..',
+  '..x....x.........x....x..',
+  '..x.RR.xxxxxxxxxxx.RR.x..',
+  '..x.R..x.........x..R.x..',
+  '..xxxxxWWWWWWWWWWWxxxxx..',
+  '.......W....x....W.......',
+  '..R....W.A..x..A.W....R..',
+  '.......W..x.x.x..W.......',
+  '.......W...BBB...W.......',
+  'O..xxxxWxxxBBBxxxWxxxx..O',
+  '.......W...BBB...W.......',
+  '.......W..x.x.x..W.......',
+  '..R....W.A..x..A.W....R..',
+  '.......W....x....W.......',
+  '..xxxxxWWWWWWWWWWWxxxxx..',
+  '..x.R..x.........x..R.x..',
+  '..x.RR.xxxxxxxxxxx.RR.x..',
+  '..x....x.........x....x..',
+  '..xxxxxx.........xxxxxx..',
+], ['E', 'W']);
+export const PHASE4_SHAFTS: [number, number][] = [[12, 1], [12, 17], [21, 5]];
+
 export const PHASE4: SiegeStage = {
   ...FREE_SIEGE_STAGE,
   id: 'phase-4',
   burrows: ['E', 'W'],
+  rocks: GROUND.rocks,
+  amps: GROUND.amps,
+  ground: { ...GROUND.ground, holes: { spots: PHASE4_SHAFTS, waves: [3, 6] } },
   waves: WAVES,
   dynamics: dynamicsFor(4, WAVES.length),
   swell: [1, 1, 1, 1, 1, 1, 1],
@@ -39,7 +70,7 @@ export const PHASE4: SiegeStage = {
   arsenal: arsenalFor(4),
   strike: true,
   // Cadet forgives; Ace asks for good play: the same waves with softer or tougher bugs.
-  hp: { cadet: 0.7, commander: 1, ace: 1.55 },
+  hp: { cadet: 0.6, commander: 1.2, ace: 1.25 },
   economy: {
     cadet: { credits: 560, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 480, lives: SIEGE_DIFFICULTY.commander.lives },

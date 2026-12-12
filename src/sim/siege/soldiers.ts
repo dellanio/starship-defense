@@ -319,7 +319,7 @@ export class Squad {
 
   /** Open ground, or one of the gates he may use. */
   private passable(col: number, row: number, gates: readonly Side[]): boolean {
-    if (!inside(col, row) || this.field.map.isRock(col, row) || isBase(col, row)) return false;
+    if (!inside(col, row) || this.field.map.isRock(col, row) || this.field.map.isAcid(col, row) || isBase(col, row)) return false;
     const there = this.field.structureAt(col, row);
     return !there || (there.kind === 'gate' && gates.includes(sideOfGate(there)));
   }

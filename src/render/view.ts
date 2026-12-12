@@ -11,6 +11,7 @@ import { ARCING, COMMANDER, TERRAIN } from '../sim/dynamics.ts';
 import { LANE_BOARD, LANE_CAMPAIGN_BOARD, SIEGE_BOARD } from './board.ts';
 import { SoldierView } from './soldiers.ts';
 import { Structures } from './structures.ts';
+import { SiegeFx } from './siegeFx.ts';
 import { createSeededRandom } from '../utils/random.ts';
 import type { Art } from './towerModels.ts';
 import { TacticalCamera, type Insets } from './camera.ts';
@@ -46,7 +47,7 @@ export class View {
   private readonly materials: Materials;
   private readonly environment: Environment;
   /** Built the first time the siege mode is shown. */
-  private siege: { environment: Environment; structures: Structures; soldiers: SoldierView } | null = null;
+  private siege: { environment: Environment; structures: Structures; soldiers: SoldierView; fx: SiegeFx } | null = null;
   /** The Commander of the lane campaign phases, built the first time one takes the field; with the marker of where he was sent. */
   private hero: { view: SoldierView; goal: THREE.Mesh } | null = null;
   private mode: 'lane' | 'siege' = 'lane';
@@ -207,13 +208,14 @@ export class View {
       const structures = new Structures(this.materials, this.art.base);
       // Moving shadows only where the shadow map is redrawn every frame.
       const soldiers = new SoldierView(this.art.soldier.parts, this.art.soldier.maps, this.quality === 'high');
-      this.scene.add(environment.group, structures.group, soldiers.group);
-      this.siege = { environment, structures, soldiers };
+      const fx = new SiegeFx(this.materials);
+      this.scene.add(environment.group, structures.group, soldiers.group, fx.group);
+      this.siege = { environment, structures, soldiers, fx };
     }
     this.mode = mode;
     const siege = mode === 'siege';
     this.environment.group.visible = !siege && !this.stage;
-    if (this.siege) { this.siege.environment.group.visible = siege && !this.stage; this.siege.structures.group.visible = siege; this.siege.soldiers.group.visible = siege; }
+    if (this.siege) { this.siege.environment.group.visible = siege && !this.stage; this.siege.structures.group.visible = siege; this.siege.soldiers.group.visible = siege; this.siege.fx.group.visible = siege; }
     if (this.stage) this.stage.environment.group.visible = this.stage.layout === mode;
     this.vfx.setPortal(siege ? null : (this.stage?.environment ?? this.environment).portalPosition);
     const cam = this.sun.shadow.camera;
@@ -289,6 +291,9 @@ export class View {
   get fieldPath(): number {
     return (this.stage?.environment ?? (this.mode === 'siege' && this.siege ? this.siege.environment : this.environment)).drawnPath;
   }
+
+  /** What the redesigned sieges have on the field right now: holes, the next hole's mark, the transport and its street. */
+  get siegeFxInfo(): { holes: number; warning: boolean; convoy: boolean; trail: number } | null { return this.mode === 'siege' && this.siege ? this.siege.fx.info : null; }
 
   /** What the field on show holds: burrows, rock outcrops and the landmark. */
   get fieldInfo(): { burrows: number; rocks: number; landmark: string } {
@@ -603,6 +608,7 @@ export class View {
     if (ram) { this.boss.phase = ram.boss!.phase; this.boss.charges = ram.boss!.charges; this.boss.strip = field.bossStripLit; }
     if (siegeSim) {
       this.siege!.structures.update(siegeSim, this.time, danger);
+      this.siege!.fx.update(siegeSim, this.time);
       this.siege!.soldiers.update(siegeSim.squad.soldiers, this.time, this.rig.camera.position, this.quality === 'high' ? 9 : 6);
     }
     this.updateHero(sim.mode === 'lane' ? (sim as Sim).commander : null);
@@ -675,6 +681,7 @@ export class View {
     if (on) this.rig.startFreeLook(); else this.rig.endFreeLook();
     this.units.setBarsVisible(!on);
     this.siege?.structures.setBarsVisible(!on);
+    this.siege?.fx.setBarsVisible(!on);
     this.siege?.soldiers.setBarsVisible(!on);
     this.hero?.view.setBarsVisible(!on);
   }
@@ -689,6 +696,7 @@ export class View {
     this.siege?.environment.dispose();
     this.stage?.environment.dispose();
     this.siege?.structures.dispose();
+    this.siege?.fx.dispose();
     this.siege?.soldiers.dispose();
     if (this.hero) { this.hero.view.dispose(); this.hero.goal.geometry.dispose(); (this.hero.goal.material as THREE.Material).dispose(); }
     this.rowGhost.geometry.dispose();

@@ -1,4 +1,5 @@
 import { dynamicsFor } from '../../sim/dynamics.ts';
+import { siegeLayout } from './siegeLayout.ts';
 import { SIEGE_DIFFICULTY, scaleWaves, siegeGroup as g } from '../../sim/siege/config.ts';
 import { FREE_SIEGE_STAGE, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -18,11 +19,36 @@ export const PHASE2_MAKE_UP = [
 ];
 export const PHASE2_SWELL = [0.835, 1, 0.9, 1.25, 1.4, 1.5];
 
+/** The pump stands outside the south-west corner of the wall: the south burrow's bugs reach it before they reach the base. */
+const GROUND = siegeLayout([
+  '............O............',
+  '.........................',
+  '.........................',
+  '.........................',
+  '.......WWWWWWWWWWW.......',
+  '.......W.........W.......',
+  '.......W.A.....A.W.......',
+  '.......W.........W.......',
+  '.......W...BBB...W.......',
+  '.......W...BBB...W.......',
+  '.......W...BBB...W.......',
+  '.......W.........W.......',
+  '.......W.A.....A.W.......',
+  '.......W.........W.......',
+  '.......WWWWWWWWWWW.......',
+  '.........................',
+  '.........................',
+  '.........................',
+  '............O............',
+], ['N', 'S']);
+export const PHASE2_PUMP: [number, number] = [6, 15];
+
 export const PHASE2: SiegeStage = {
   ...FREE_SIEGE_STAGE,
   id: 'phase-2',
   burrows: ['N', 'S'],
   rocks: [],
+  ground: { ...GROUND.ground, outpost: { tile: PHASE2_PUMP, hp: 60, name: 'Water pump' } },
   waves: scaleWaves(PHASE2_MAKE_UP, PHASE2_SWELL),
   dynamics: dynamicsFor(2, PHASE2_MAKE_UP.length),
   swell: PHASE2_SWELL,
@@ -30,7 +56,7 @@ export const PHASE2: SiegeStage = {
   arsenal: arsenalFor(2),
   strike: true,
   // Cadet forgives, Ace asks for good play: the same waves, tougher or softer bugs.
-  hp: { cadet: 0.54, commander: 0.85, ace: 1.65 },
+  hp: { cadet: 0.45, commander: 0.7, ace: 1 },
   economy: {
     cadet: { credits: SIEGE_DIFFICULTY.cadet.credits, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: SIEGE_DIFFICULTY.commander.credits, lives: SIEGE_DIFFICULTY.commander.lives },

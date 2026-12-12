@@ -1,4 +1,5 @@
 import { dynamicsFor } from '../../sim/dynamics.ts';
+import { siegeLayout } from './siegeLayout.ts';
 import { SIEGE_DIFFICULTY, siegeGroup as g } from '../../sim/siege/config.ts';
 import { FREE_SIEGE_STAGE, prototypeCandidates, type SiegeStage, arsenalFor } from '../../sim/stage.ts';
 
@@ -38,10 +39,46 @@ const WAVES = [
   ],
 ];
 
+/**
+ * The city: what is left of its blocks makes streets round the base, and a gun does not see past a building unless it fires in an arc. On four
+ * waves a transport of survivors drives in from a corner of the map along one of four streets; bugs that come near turn on it.
+ */
+const GROUND = siegeLayout([
+  '....TTT.....O...TTT......',
+  '....TTT.........TTT......',
+  '.........................',
+  'TT..TT..TT.....TT..T..TTT',
+  'TT..TT.WWWWWWWWWWW.T..TTT',
+  '.......W.........W.......',
+  '....TT.W.A.....A.W.T.....',
+  '....TT.W.........W.T.....',
+  '.......W...BBB...W.......',
+  'O......W...BBB...W......O',
+  '.......W...BBB...W.......',
+  '....TT.W.........W.T.....',
+  '....TT.W.A.....A.W.T.....',
+  '.......W.........W.......',
+  'TTT.TT.WWWWWWWWWWW.TT..TT',
+  'TTT.TT..TT.....TT..TT..TT',
+  '.........................',
+  '......TTT.........TTT....',
+  '......TTT...O.....TTT....',
+], ['N', 'E', 'S', 'W']);
+/** North-west corner to the north gate, south-east to the south gate, north-east to the east gate, south-west to the west gate. */
+export const PHASE8_STREETS: [number, number][][] = [
+  [[2, 0], [2, 2], [12, 2], [12, 6]],
+  [[22, 18], [22, 16], [12, 16], [12, 12]],
+  [[21, 0], [21, 9], [15, 9]],
+  [[3, 18], [3, 9], [9, 9]],
+];
+
 export const PHASE8: SiegeStage = {
   ...FREE_SIEGE_STAGE,
   id: 'phase-8',
   burrows: ['N', 'E', 'S', 'W'],
+  rocks: GROUND.rocks,
+  amps: GROUND.amps,
+  ground: { ...GROUND.ground, escort: { waves: [2, 3, 5, 6], routes: PHASE8_STREETS, hp: 320, pay: 70, lose: 2 } },
   waves: WAVES,
   dynamics: dynamicsFor(8, WAVES.length),
   swell: [1, 1, 1, 1, 1, 1, 1, 1],
@@ -50,7 +87,7 @@ export const PHASE8: SiegeStage = {
   strike: true,
   // Measured with the siege bots (tests/campaign-balance.spec.ts, ledger K2.13). The expert bot's results jump with small changes here, and Ace's
   // expert and casual players part only on 600-640 credits: Ace starts on 620 (the notes' 560 split neither), and is the hardest on health and lives.
-  hp: { cadet: 0.7, commander: 1, ace: 1.03 },
+  hp: { cadet: 0.4, commander: 1.12, ace: 1.3 },
   economy: {
     cadet: { credits: 700, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 640, lives: SIEGE_DIFFICULTY.commander.lives },
