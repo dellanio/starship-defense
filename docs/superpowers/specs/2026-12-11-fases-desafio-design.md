@@ -1,0 +1,133 @@
+# Fases com desafio: redesenho das 10 fases da campanha (design)
+
+Data: 2026-12-11. Estado: **proposto**, aguardando aprovação. Nada deste documento foi implementado.
+
+## Intenção
+
+O usuário jogou a campanha e não gostou: "as fases mal possuem um desafio interessante para vencer", "o desenho do cenário está fraco
+e sem desafios para eu montar as torres". O jogo tem muito conteúdo (20 torres, cartas, combos, comandante, mutadores), mas as fases
+não pedem nenhuma decisão difícil. Este projeto para de adicionar sistemas e refaz o desenho das fases, para que **onde** e **o que**
+construir seja o centro do jogo.
+
+## O que foi medido (2026-12-11)
+
+| Fase (trilha) | Casas livres para torre | Bloqueadas | Caminho |
+|---|---|---|---|
+| 1 Aurora Road | 151 | 9 | 35 |
+| 3 Echo Canyon | 123 | 38 | 35 |
+| 5 Fungus Grove | 130 | 14 | 52 |
+| 7 Ice Plateau | 121 | 33 | 42 |
+| 9 Ash Fields | 24 | 145 | 27 |
+
+- O tabuleiro de trilha tem 18 x 11 = 198 casas. Em quatro das cinco fases, mais de 60% delas aceitam torre.
+- Só existem quatro tipos de casa: caminho, livre, bloqueada, amplificador (2 ou 3 por mapa).
+- As fases 1 e 3 têm o mesmo comprimento de caminho (33,3) e quase o mesmo desenho. Só a fase 7 tem segunda entrada.
+- O cerco (25 x 19) é campo aberto com 16 rochas; as fases de cerco mudam só as tocas ativas, as ondas e os créditos.
+- Alvo de balanceamento atual: jogador experiente vence 90% ou mais no Commander. Ou seja, a fase foi calibrada para não apertar.
+
+## Metas
+
+1. **Posição importa.** Em cada fase, o mesmo conjunto de torres colocado em posições ruins perde. Medida: um bot que compra o
+   mesmo que o experiente, mas escolhe as posições ao acaso, vence pelo menos 40 pontos percentuais a menos que o experiente.
+2. **Cada fase tem um problema próprio**, que se explica em uma frase e muda como se constrói (tabela abaixo).
+3. **O terreno tem regras** que o jogador lê no cenário antes de construir, sem abrir ajuda.
+4. **O Commander exige um plano; o Ace exige domínio.** Novos alvos de vitória na seção "Dificuldade".
+5. **Motivo para repetir:** cada fase tem dois desafios opcionais além de vencer.
+
+## Não-metas
+
+- Não cria torres, inimigos comuns, cartas nem sistemas de progressão novos. (Extrator atacável, árvore de pesquisa e Sabotador
+  ficam para depois deste projeto.)
+- Não muda a partida livre (Classic e Catalog), a chave de save `aegis-line:v1`, nem `tests/lane-regression.spec.ts` e sua fixture.
+- Não troca os dez visuais; o terreno novo é desenhado dentro do visual de cada fase.
+- Não muda as histórias das fases, salvo uma linha onde o problema novo precisa ser anunciado.
+
+## Anti-metas (seria fracasso mesmo funcionando)
+
+- Dificuldade por números: fase difícil só porque os insetos têm mais vida.
+- Fase-quebra-cabeça com uma única solução. Cada fase deve aceitar pelo menos duas montagens vencedoras diferentes.
+- Regra de terreno que o jogador só descobre perdendo: toda regra aparece no chão e na dica antes da primeira onda.
+- Posição de construção que não se distingue do chão no celular.
+
+## Caminhos considerados
+
+- **A. Redesenhar as fases (escolhido).** Poucas posições, terreno com regras, um problema por fase, dificuldade mais alta.
+  Custo: maior, mexe em mapa, bots e testes de balanceamento de todas as fases.
+- **B. Só apertar os números.** Menos créditos, insetos mais fortes. Barato, mas não resolve a queixa: as fases continuariam
+  iguais entre si e sem decisão de posição.
+- **C. Mais sistemas** (pesquisa, Sabotador, Extrator atacável). Foi o que fizemos até aqui; aumenta conteúdo sem criar desafio.
+
+## Regras novas de terreno
+
+Valem só em fases que as declaram; a partida livre não declara nenhuma. Cada regra entra em uma fase e se repete nas seguintes.
+
+| Regra | O que faz | Como se vê | Entra na fase |
+|---|---|---|---|
+| **Posição marcada** | Torre só em casa marcada. 20 a 30 por mapa de trilha. | Laje de concreto com borda; o resto é chão natural. | 1 |
+| **Terreno alto** | Torre ali ganha +20% de alcance. 2 a 4 por mapa. | Plataforma elevada com rampa. | 1 |
+| **Parede de visada** | Bloqueia tiro direto. Tiro em arco (Artillery, Mortar), aeronaves (Drone, Gunship), minas e auras ignoram. | Paredão ou ruína mais alto que as torres. | 3 |
+| **Trecho coberto** | Insetos ali não podem ser alvejados por nada, exceto minas. 2 a 4 casas de caminho. | Túnel, galpão ou arco de rocha sobre a estrada. | 5 |
+| **Piso especial** | Gelo: insetos 30% mais rápidos e lentidão não pega. Lama: 30% mais lentos. | Faixa de cor e brilho diferente na estrada. | 6 e 7 |
+
+Regra de desenho: toda posição marcada tem um preço. Exemplos: cobre duas curvas, mas não é terreno alto; é terreno alto, mas só vê
+um trecho curto; fica ao lado do amplificador, mas atrás de uma parede.
+
+## As dez fases
+
+| # | Fase | Modo | O problema da fase | O que muda no mapa |
+|---|---|---|---|---|
+| 1 | Aurora Road | Trilha | **Duas curvas, um morro.** Aprender que posição custa. | 26 posições, 2 de terreno alto. O morro vê as duas curvas mas fica longe do amplificador. |
+| 2 | Salt Flats | Cerco | **A bomba fica fora da muralha.** Dois alvos para defender com um orçamento. | A bomba d'água é uma segunda estrutura, 6 casas ao sul da base. Se cair, a fase termina. |
+| 3 | Echo Canyon | Trilha | **Você não vê a estrada inteira.** Paredes cortam a visada. | Cânion em ziguezague com paredes de visada; 22 posições; 3 patamares altos onde só tiro em arco rende. O Ram só é visível em três janelas. |
+| 4 | Mine Seven | Cerco | **O chão abre.** Um terceiro poço surge durante a partida. | Trilhos e fossos tiram metade do chão construível. Na onda 3 e na 6, um poço novo abre em um de três pontos, avisado uma onda antes. |
+| 5 | Fungus Grove | Trilha | **Três galpões, três entradas.** Os insetos nascem no meio da estrada. | Cada galpão é uma entrada e um trecho coberto. Os galpões abrem em ordem (ondas 1, 3, 5). 28 posições; as do fim cobrem tudo, mas dão pouco tempo de tiro. |
+| 6 | Acid Marsh | Cerco | **Ilhas no ácido.** Só se constrói em terra firme. | Poças de ácido cobrem 40% do campo: não aceitam construção e os Burrowers cruzam por baixo delas. Faixas de lama atrasam quem vem por terra. |
+| 7 | Ice Plateau | Trilha | **Duas estradas e um atalho pelo ar.** | Estrada norte tem gelo (rápida, sem lentidão); a sul é longa. Flyers voam em linha reta sobre o penhasco. 24 posições; só 5 alcançam as duas estradas. |
+| 8 | Fallen City | Cerco | **Escolte os sobreviventes.** | Prédios formam ruas e bloqueiam visada. Em quatro ondas, um grupo de sobreviventes cruza de uma borda até a praça. Cada grupo salvo paga créditos; perder dois encerra a fase. |
+| 9 | Ash Fields | Trilha | **Cada posição conta, e algumas queimam.** | Mantém as 24 posições. Três respiradouros de lava: a cada duas ondas um deles desliga as posições vizinhas por uma onda, avisado antes. |
+| 10 | Mother Nest | Cerco | **O ninho abre por dentro.** | As quatro tocas, mais dois buracos que abrem dentro do perímetro nas ondas 4 e 7. A Rainha derruba muros; o caminho dela é mostrado uma onda antes. |
+
+Decisões minhas nesta tabela (corrija o que quiser): o número de posições por fase, os números de cada regra (+20%, 30%) e as ondas
+em que cada evento acontece são pontos de partida, a acertar com medição e com o seu teste de jogo.
+
+## Dificuldade
+
+| Dificuldade | Experiente (hoje) | Experiente (novo) | Casual (hoje) | Casual (novo) |
+|---|---|---|---|---|
+| Cadet | sem alvo | 95% ou mais | 90% ou mais | 80% ou mais |
+| Commander | 90% ou mais | 65 a 85% | 30 a 80% | 10 a 40% |
+| Ace | 60 a 95% | 30 a 60% | até 20% | até 5% |
+
+- Parado (sem construir) continua perdendo em todas.
+- Novo teste por fase: posições ao acaso vencem pelo menos 40 pontos a menos que o experiente (meta 1).
+- O Cadet continua sendo o modo para ver a história sem aperto.
+
+## Desafios por fase
+
+Cada fase ganha dois desafios opcionais, mostrados no briefing e marcados na jornada quando cumpridos. Um é comum (vencer sem
+perder vida no Commander ou acima). O outro é próprio da fase. Exemplos: fase 3, vencer sem Artillery nem Mortar; fase 5, vencer
+com no máximo 12 torres; fase 8, salvar os quatro grupos. As medalhas atuais (por vida restante) continuam.
+
+Os desafios precisam de um campo novo no save. Entra como campo opcional dentro da chave `aegis-line:v1`, sem quebrar saves antigos.
+
+## Restrições que este projeto toca
+
+- **Visual das fases 1 a 3 congelado:** lajes, morros e paredes de visada mudam essas três fases. Precisa do aval do usuário.
+- **Bots de balanceamento** (`scripts/bots.ts`): hoje escolhem casas livres; passam a escolher entre posições marcadas e a
+  respeitar visada. Sem isso os testes de balanceamento não medem nada.
+- **Fases 1 a 3 jogáveis como estão hoje:** deixam de existir na campanha. A partida livre mantém o mapa clássico.
+
+## Ordem de entrega
+
+Cada etapa termina jogável, com testes passando, e é mostrada ao usuário antes da seguinte.
+
+1. **Fundação + fase 3.** Posição marcada, terreno alto e parede de visada no simulador, no desenho e na interface; bots novos;
+   Echo Canyon refeita. É a etapa que diz se a direção está certa.
+2. **Trilhas 1, 5, 7 e 9.** Trecho coberto, piso especial, respiradouros.
+3. **Cercos 2, 4, 6, 8 e 10.** Segunda estrutura, poços que abrem, ácido, escolta, buracos internos.
+4. **Dificuldade e desafios.** Novos alvos em todas as fases, desafios, marcação na jornada.
+
+## O que fica para quem implementa
+
+Formato dos dados de terreno em `LaneStage`/`SiegeStage`, como a visada é calculada, o desenho exato de cada mapa (casa a casa),
+a arte das lajes e plataformas dentro de cada visual, e o texto final dos desafios.
