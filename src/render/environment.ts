@@ -100,6 +100,7 @@ export class Environment {
     if (layout === 'lane') {
       this.createPads();
       this.createLane();
+      this.createGroundRules();
       this.createBossStrip();
       this.createStructures();
       this.createBase();
@@ -415,7 +416,8 @@ export class Environment {
   private createLane(): void {
     this.laneMap.roads.forEach((road, i) => {
       this.createRoad(road);
-      if (i > 0) this.createBurrow(road[0].x - 0.15, road[0].z, 0);
+      // A trail that starts under a roof comes out of its shed, not out of a burrow.
+      if (i > 0 && road.length > 1 && !this.laneMap.covered(road[1].x, road[1].z)) this.createBurrow(road[0].x - 0.15, road[0].z, 0);
     });
   }
 
@@ -496,6 +498,57 @@ export class Environment {
     let lit = 0;
     if (on) for (const p of this.laneMap.path) if (p.d >= from && p.d <= to) lit++;
     this.bossStripLit = on ? lit + 1 : 0;
+  }
+
+  /** What the ground of a redesigned lane phase adds to the road: shed roofs over the covered tiles, a sheet of ice, the lava vents. */
+  private createGroundRules(): void {
+    const map = this.laneMap;
+    if (map.cover.length) {
+      // One bay of shed per covered tile: corrugated roof on four posts, open along the road so the bugs walk through and vanish under it.
+      const steel = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.materials.textures[1], roughness: 0.8, metalness: 0.35 });
+      const bay = new Builder();
+      bay.box([1.04, 0.05, 1.3], 0x4a4f3c, [0, 0.74, 0], [0, 0, 0], 0.01);
+      for (let i = -3; i <= 3; i++) bay.box([1.04, 0.03, 0.05], 0x3a3e30, [0, 0.78, i * 0.2], [0, 0, 0], 0);
+      for (const z of [-0.62, 0.62]) {
+        bay.box([1.04, 0.5, 0.05], 0x565a47, [0, 0.49, z], [0, 0, 0], 0);
+        for (const x of [-0.47, 0.47]) bay.box([0.07, 0.74, 0.07], 0x2c2e26, [x, 0.37, z], [0, 0, 0], 0);
+      }
+      bay.box([1.04, 0.035, 0.09], WARNING, [0, 0.725, 0.66], [0, 0, 0], 0);
+      const part = bay.build();
+      const horizontal = ([c, r]: [number, number]) => map.tileType(c - 1, r) === 'path' || map.tileType(c + 1, r) === 'path';
+      this.part(this.bake(map.cover.map(([c, r]) => ({
+        part, matrix: new THREE.Matrix4().makeRotationY(horizontal([c, r]) ? 0 : PI / 2).setPosition(tileX(c), 0, tileZ(r)),
+      }))), steel, true);
+      part.hull?.dispose(); part.glow?.dispose();
+    }
+    if (map.ice.length) {
+      // A pale, glossy sheet over the road: wider than the bed, so the banks are frozen too.
+      const ice = new THREE.MeshStandardMaterial({ color: 0xa6cbe4, roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.7, depthWrite: false });
+      const sheet = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.02, 1.02).rotateX(-PI / 2), ice, map.ice.length);
+      const m = new THREE.Matrix4();
+      map.ice.forEach(([c, r], i) => sheet.setMatrixAt(i, m.makeTranslation(tileX(c), 0.085, tileZ(r))));
+      sheet.receiveShadow = true;
+      sheet.renderOrder = 1;
+      this.group.add(sheet);
+    }
+    if (map.vents.length) {
+      // A cracked cone of dark rock with embers in its throat; the ring that shows its reach is drawn by the view while it burns.
+      const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+      const vent = new Builder();
+      vent.cyl(0.2, 0.46, 0.22, 7, 0x2a2420, [0, 0.11, 0]);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * PI * 2 + 0.4;
+        vent.box([0.2, 0.12, 0.16], 0x1e1a17, [Math.cos(a) * 0.38, 0.05, Math.sin(a) * 0.38], [0, a, 0.3], 0.02);
+      }
+      const part = vent.build();
+      this.part(this.bake(map.vents.map(([c, r]) => ({ part, matrix: new THREE.Matrix4().makeTranslation(tileX(c), 0, tileZ(r)) }))), rock, true);
+      part.hull?.dispose(); part.glow?.dispose();
+      const ember = new THREE.MeshStandardMaterial({ color: 0x3a1408, emissive: 0xd8501a, emissiveIntensity: 0.9, roughness: 0.9 });
+      const throat = new THREE.InstancedMesh(new THREE.CircleGeometry(0.19, 10).rotateX(-PI / 2), ember, map.vents.length);
+      const m = new THREE.Matrix4();
+      map.vents.forEach(([c, r], i) => throat.setMatrixAt(i, m.makeTranslation(tileX(c), 0.225, tileZ(r))));
+      this.group.add(throat);
+    }
   }
 
   /** Merges placed copies of static props so each surface costs one draw call. */

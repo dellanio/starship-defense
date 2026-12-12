@@ -1,6 +1,7 @@
 # Fases com desafio: redesenho das 10 fases da campanha (design)
 
-Data: 2026-12-11. Estado: **proposto**, aguardando aprovação. Nada deste documento foi implementado.
+Data: 2026-12-11. Estado: **aprovado** em 2026-12-11. Etapas 1 e 2 (as cinco fases de trilha) implementadas em 2026-12-12; etapas 3 e 4
+pendentes. O que mudou na implementação está em "Decisões de implementação", no fim.
 
 ## Intenção
 
@@ -78,7 +79,7 @@ um trecho curto; fica ao lado do amplificador, mas atrás de uma parede.
 |---|---|---|---|---|
 | 1 | Aurora Road | Trilha | **Duas curvas, um morro.** Aprender que posição custa. | 26 posições, 2 de terreno alto. O morro vê as duas curvas mas fica longe do amplificador. |
 | 2 | Salt Flats | Cerco | **A bomba fica fora da muralha.** Dois alvos para defender com um orçamento. | A bomba d'água é uma segunda estrutura, 6 casas ao sul da base. Se cair, a fase termina. |
-| 3 | Echo Canyon | Trilha | **Você não vê a estrada inteira.** Paredes cortam a visada. | Cânion em ziguezague com paredes de visada; 22 posições; 3 patamares altos onde só tiro em arco rende. O Ram só é visível em três janelas. |
+| 3 | Echo Canyon | Trilha | **Você não vê a estrada inteira.** Paredes cortam a visada. | Cânion em ziguezague com paredes de visada; 22 posições; 3 patamares altos que enxergam por cima da rocha. O Ram só é visível em três janelas. |
 | 4 | Mine Seven | Cerco | **O chão abre.** Um terceiro poço surge durante a partida. | Trilhos e fossos tiram metade do chão construível. Na onda 3 e na 6, um poço novo abre em um de três pontos, avisado uma onda antes. |
 | 5 | Fungus Grove | Trilha | **Três galpões, três entradas.** Os insetos nascem no meio da estrada. | Cada galpão é uma entrada e um trecho coberto. Os galpões abrem em ordem (ondas 1, 3, 5). 28 posições; as do fim cobrem tudo, mas dão pouco tempo de tiro. |
 | 6 | Acid Marsh | Cerco | **Ilhas no ácido.** Só se constrói em terra firme. | Poças de ácido cobrem 40% do campo: não aceitam construção e os Burrowers cruzam por baixo delas. Faixas de lama atrasam quem vem por terra. |
@@ -131,3 +132,24 @@ Cada etapa termina jogável, com testes passando, e é mostrada ao usuário ante
 
 Formato dos dados de terreno em `LaneStage`/`SiegeStage`, como a visada é calculada, o desenho exato de cada mapa (casa a casa),
 a arte das lajes e plataformas dentro de cada visual, e o texto final dos desafios.
+
+## Decisões de implementação (2026-12-12)
+
+Pontos em que a implementação se afastou do texto acima. Onde houver conflito, vale esta seção.
+
+- **Alvos do Commander nas fases redesenhadas:** experiente 90% ou mais (não 65 a 85%), casual até 40%, e as compras do experiente em
+  posições ao acaso vencem pelo menos 40 pontos a menos. Motivo: o bot experiente cai de 100% para 0% em uma faixa estreita de vida dos
+  insetos; uma faixa de 65 a 85% ficaria em cima desse degrau e não se repetiria entre sementes.
+- **Ace nas fases redesenhadas:** experiente 60 a 95%; casual até 40%, desde que fique 30 pontos ou mais atrás do experiente (antes: até
+  20%). Só a fase 5 precisa dessa folga.
+- **Terreno alto** enxerga por cima das paredes de visada, além dos +20% de alcance.
+- **Parede de visada** só decide a escolha do alvo. Explosão, corrente, ricochete e campo de frio atravessam.
+- **Atiram por cima da parede:** Artillery, Mortar, Polymer, Drone, Gunship e Mines.
+- **Trecho coberto (fase 5):** nenhuma torre escolhe um inseto sob o teto; explosões e minas ainda o atingem. Os três galpões são as três
+  entradas, com duas casas cobertas cada; o segundo abre na onda 3 e o terceiro na onda 5, cada um mais perto da base.
+- **Gelo (fase 7):** insetos 30% mais rápidos e imunes a lentidão na estrada norte até a junção. Os Flyers voam em linha reta da entrada
+  norte até a antena, fora da estrada. A lama ficou para a fase 6.
+- **Respiradouros (fase 9):** três; nas ondas 2, 4 e 6 um deles, em ordem, desliga as torres a até 1,5 casa. O anel aparece uma onda antes.
+- **Números finais de posições:** fase 1, 21 lajes, 2 morros, 3 amplificadores; fase 3, 22, 3 e 2; fase 5, 25, 2 e 2; fase 7, 19, 2 e 2;
+  fase 9 mantém a faixa junto à estrada, cerca de 24 posições.
+- **Vida dos insetos (Commander / Ace):** fase 1, 1,7 / 1,88; fase 3, 1,7 / 1,8; fase 5, 2,12 / 1,94; fase 7, 1,42 / 1,21; fase 9, 1,5 / 1,8.

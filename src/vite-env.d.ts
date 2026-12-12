@@ -53,7 +53,7 @@ interface Window {
     jumpToWave: (n: number) => void;
     wipeWave: () => void;
     setOffer: (cards: { id: string; prototype?: string }[]) => void;
-    placeAndSelect: (kind: string) => void;
+    placeAndSelect: (kind: string, col?: number, row?: number) => void;
     /** Puts `count` bugs of a kind on the field now (the waves do not carry every kind yet). */
     spawnBugs: (kind: string, count?: number, hpScale?: number) => void;
     startLaneStage: (waypoints: [number, number][]) => void;

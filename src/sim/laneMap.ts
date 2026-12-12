@@ -1,3 +1,4 @@
+import { TERRAIN } from './dynamics.ts';
 import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 
 export type TileType = 'pad' | 'path' | 'amp' | 'blocked' | 'ground' | 'high';
@@ -42,7 +43,15 @@ export class LaneMap {
   /** What each tile sees, worked out the first time a gun stands on it: one flag per half-tile cell of the board. */
   private readonly sightFrom = new Map<string, Uint8Array>();
 
-  constructor(stage: Pick<LaneStage, 'waypoints' | 'amps' | 'blocked' | 'paths' | 'terrain'>) {
+  readonly cover: [number, number][];
+  readonly ice: [number, number][];
+  readonly vents: [number, number][];
+  private readonly coverSet: Set<string>;
+  private readonly iceSet: Set<string>;
+  /** The index in `routes` of the flight off the road (LaneStage.air), -1 without one. */
+  readonly airRoute: number;
+
+  constructor(stage: Pick<LaneStage, 'waypoints' | 'amps' | 'blocked' | 'paths' | 'terrain' | 'cover' | 'ice' | 'air' | 'vents'>) {
     const waypoints = stage.waypoints;
     this.waypoints = waypoints;
     this.amps = stage.amps;
@@ -53,6 +62,11 @@ export class LaneMap {
     this.high = stage.terrain?.high ?? [];
     this.highSet = new Set(this.high.map(([c, r]) => key(c, r)));
     this.walls = !!stage.terrain?.sight;
+    this.cover = stage.cover ?? [];
+    this.ice = stage.ice ?? [];
+    this.vents = stage.vents ?? [];
+    this.coverSet = new Set(this.cover.map(([c, r]) => key(c, r)));
+    this.iceSet = new Set(this.ice.map(([c, r]) => key(c, r)));
     this.markTiles(waypoints);
     this.path = this.polyline(waypoints);
     this.pathLength = this.path[this.path.length - 1].d;
@@ -69,6 +83,27 @@ export class LaneMap {
       const merge = path[1 + (trail.length - 2) * 9 + 4].d;
       this.routes.push(this.route(whole, path, merge));
     }
+    // The flight is no road: it marks no tile, and nothing of it counts as road to cover (merge 0).
+    this.airRoute = stage.air ? this.routes.length : -1;
+    if (stage.air) this.routes.push(this.route(stage.air, this.polyline(stage.air), 0));
+  }
+
+  /** The tile under a point; a point just off the board (a road starts a little before its first tile) counts as the tile at the edge. */
+  private tileKey(x: number, z: number): string {
+    return key(Math.max(0, Math.min(COLS - 1, Math.round(x - this.tileX(0)))), Math.max(0, Math.min(ROWS - 1, Math.round(z - this.tileZ(0)))));
+  }
+  /** Whether a point of the field lies under a roof. */
+  covered(x: number, z: number): boolean { return this.coverSet.size > 0 && this.coverSet.has(this.tileKey(x, z)); }
+  /** Whether a point of the field lies on ice. */
+  onIce(x: number, z: number): boolean { return this.iceSet.size > 0 && this.iceSet.has(this.tileKey(x, z)); }
+  /** The vent that burns during a wave (its index in `vents`), -1 when none does. */
+  ventOn(wave: number): number {
+    return this.vents.length && wave > 0 && wave % TERRAIN.ventEvery === 0 ? (wave / TERRAIN.ventEvery - 1) % this.vents.length : -1;
+  }
+  /** Whether a point of the field is within a vent's reach. */
+  nearVent(vent: number, x: number, z: number): boolean {
+    const v = this.vents[vent];
+    return !!v && Math.hypot(this.tileX(v[0]) - x, this.tileZ(v[1]) - z) <= TERRAIN.ventReach;
   }
 
   private markTiles(waypoints: [number, number][]): void {
@@ -90,7 +125,9 @@ export class LaneMap {
     const pts: { x: number; z: number }[] = [];
     const w = waypoints.map(([c, r]) => ({ x: this.tileX(c), z: this.tileZ(r) }));
     const radius = 0.55;
-    pts.push({ x: w[0].x - 0.6, z: w[0].z });
+    // The road starts a little before its first tile, on the line of its first stretch.
+    const lead = Math.hypot(w[1].x - w[0].x, w[1].z - w[0].z);
+    pts.push({ x: w[0].x - ((w[1].x - w[0].x) / lead) * 0.6, z: w[0].z - ((w[1].z - w[0].z) / lead) * 0.6 });
     for (let i = 1; i < w.length - 1; i++) {
       const a = w[i - 1], b = w[i], c = w[i + 1];
       const inLen = Math.hypot(b.x - a.x, b.z - a.z);
@@ -168,7 +205,7 @@ export class LaneMap {
    * main trail's). What a pad can cover is measured over these, so a shared stretch is not counted twice.
    */
   get roads(): PathPoint[][] {
-    return this.routes.map((r, i) => (i === 0 ? r.path : r.path.filter((p) => p.d <= r.merge + 1e-9)));
+    return this.routes.filter((_, i) => i !== this.airRoute).map((r, i) => (i === 0 ? r.path : r.path.filter((p) => p.d <= r.merge + 1e-9)));
   }
 
   /** A point on the main trail. */
@@ -199,7 +236,7 @@ const made = new WeakMap<LaneStage, LaneMap>();
 
 /** The map of a stage, made once: the free-play map for any stage that keeps its ground, else one map per stage. */
 export function laneMapFor(stage: LaneStage): LaneMap {
-  if (stage === FREE_LANE_STAGE || (stage.waypoints === FREE_LANE_STAGE.waypoints && stage.amps === FREE_LANE_STAGE.amps && stage.blocked === FREE_LANE_STAGE.blocked && !stage.paths && !stage.terrain)) return FREE_LANE_MAP;
+  if (stage === FREE_LANE_STAGE || (stage.waypoints === FREE_LANE_STAGE.waypoints && stage.amps === FREE_LANE_STAGE.amps && stage.blocked === FREE_LANE_STAGE.blocked && !stage.paths && !stage.terrain && !stage.cover && !stage.ice && !stage.air && !stage.vents)) return FREE_LANE_MAP;
   let map = made.get(stage);
   if (!map) { map = new LaneMap(stage); made.set(stage, map); }
   return map;

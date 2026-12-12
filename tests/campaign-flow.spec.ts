@@ -272,18 +272,19 @@ test('a stage field is built once, not on every briefing, deploy and restart', a
   await boot(page);
   await openPhase(page, 1, isMobile);
   await deploy(page, isMobile);
-  expect((await diag(page)).stageBuilds, 'phase 1 uses the built-in field').toBe(0);
+  // Phase 1 has its own ground now (marked pads and hills), so it builds its field like every other phase: once.
+  expect((await diag(page)).stageBuilds, 'phase 1 builds its field once').toBe(1);
   await winPhase(page, 0.9);
   await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
   await screenActive(page, 'briefing');
   await deploy(page, isMobile);
   const built = (await diag(page)).stageBuilds;
-  expect(built).toBe(1);
+  expect(built).toBe(2);
   await hook(page, 'finishRun', false, 0);
   await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="restart"]', isMobile);
   await expect.poll(async () => (await diag(page)).screen).toBe('playing');
-  expect((await diag(page)).stageBuilds).toBe(1);
+  expect((await diag(page)).stageBuilds).toBe(2);
 });
 
 /** Plays phases 1 and 2 to a win and opens the briefing of phase 3. */

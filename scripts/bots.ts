@@ -56,6 +56,8 @@ export const PROFILES = {
 
 export type ProfileName = keyof typeof PROFILES;
 
+/** What a pad within a vent's reach is worth to the bots, as a share of the road it covers. */
+const VENT_WORTH = 0.6;
 const rankings = new Map<LaneMap, Map<number, [number, number][]>>();
 /** The reach of a gun of this range on this tile: high ground adds its share. */
 const reachAt = (map: LaneMap, col: number, row: number, range: number) => (map.tileType(col, row) === 'high' ? range * (1 + TERRAIN.highRange) : range);
@@ -74,8 +76,10 @@ function ranked(map: LaneMap, range: number, direct = true): [number, number][] 
     // Every road a bug may walk counts, whole (the stretch two roads share counts once per road); with one trail this is the main path alone, as always.
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) {
       const reach = reachAt(map, c, r, range);
-      const covered = map.routes.reduce((all, { path: PATH }) => all + PATH.reduce((sum, p, i) => sum + (i && Math.hypot(p.x - map.tileX(c), p.z - map.tileZ(r)) <= reach && (!direct || map.sees(c, r, p.x, p.z)) ? p.d - PATH[i - 1].d : 0), 0), 0);
-      if (covered > 0) scored.push([c, r, covered]);
+      const covered = map.routes.reduce((all, { path: PATH }) => all + PATH.reduce((sum, p, i) => sum + (i && Math.hypot(p.x - map.tileX(c), p.z - map.tileZ(r)) <= reach && (!direct || map.sees(c, r, p.x, p.z)) && !map.covered(p.x, p.z) ? p.d - PATH[i - 1].d : 0), 0), 0);
+      // A pad beside a lava vent is shut down one wave in a few: worth less than its view of the road says.
+      const burns = map.vents.some((_, v) => map.nearVent(v, map.tileX(c), map.tileZ(r)));
+      if (covered > 0) scored.push([c, r, burns ? covered * VENT_WORTH : covered]);
     }
     list = scored.sort((a, b) => b[2] - a[2]).map(([c, r]) => [c, r]);
     byRange.set(slot, list);
@@ -99,7 +103,7 @@ export function stretch(map: LaneMap, col: number, row: number, range: number, p
   const reach = reachAt(map, col, row, range);
   let length = 0, first = -1, last = -1;
   for (let i = 1; i < path.length; i++) {
-    if (Math.hypot(path[i].x - x, path[i].z - z) > reach || !map.sees(col, row, path[i].x, path[i].z)) continue;
+    if (Math.hypot(path[i].x - x, path[i].z - z) > reach || !map.sees(col, row, path[i].x, path[i].z) || map.covered(path[i].x, path[i].z)) continue;
     length += path[i].d - path[i - 1].d;
     if (first < 0) first = i;
     last = i;
@@ -122,7 +126,7 @@ export function aligned(map: LaneMap, col: number, row: number, range: number, p
     let along = 0;
     for (let i = start; i <= end; i++) {
       const dx = path[i].x - x, dz = path[i].z - z;
-      if (Math.hypot(dx, dz) <= reach && Math.abs(dx * uz - dz * ux) <= LATERAL && map.sees(col, row, path[i].x, path[i].z)) along += path[i].d - path[i - 1].d;
+      if (Math.hypot(dx, dz) <= reach && Math.abs(dx * uz - dz * ux) <= LATERAL && map.sees(col, row, path[i].x, path[i].z) && !map.covered(path[i].x, path[i].z)) along += path[i].d - path[i - 1].d;
     }
     best = Math.max(best, along);
   };

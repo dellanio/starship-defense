@@ -74,6 +74,8 @@ export class View {
   private readonly rangeRing: THREE.Mesh;
   /** In a stage with walls: the road inside the ring, a bright dot where the gun has a line of fire and a dull one where a wall hides it. */
   private readonly sightDots: THREE.InstancedMesh;
+  /** The reach of the lava vent that burns this wave (bright) or the next (faint, pulsing). */
+  private readonly ventRing: THREE.Mesh;
   private readonly roadSamples = new WeakMap<LaneMap, { x: number; z: number }[]>();
   private readonly rangeMaterial: THREE.ShaderMaterial;
   private readonly aimMaterial: THREE.ShaderMaterial;
@@ -185,6 +187,11 @@ export class View {
     this.sightDots.frustumCulled = false;
     this.sightDots.count = 0;
     this.scene.add(this.sightDots);
+    this.ventRing = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.ventReach + 0.42, TERRAIN.ventReach + 0.52, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xe0621e, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.ventRing.renderOrder = 8;
+    this.ventRing.visible = false;
+    this.scene.add(this.ventRing);
     this.rowGhost = new THREE.InstancedMesh(new THREE.BoxGeometry(0.88, 0.5, 0.88).translate(0, 0.25, 0),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }), 30);
     this.rowGhost.setColorAt(0, new THREE.Color());
@@ -490,6 +497,19 @@ export class View {
     if (this.sightDots.instanceColor) this.sightDots.instanceColor.needsUpdate = true;
   }
 
+  /** The ring round the vent that burns now (steady) or wakes next wave (pulsing): every pad inside it is down for that wave. */
+  private updateVent(sim: CombatSim): void {
+    const lane = sim.mode === 'lane' ? (sim as Sim) : null;
+    const now = lane && lane.map.vents.length ? lane.ventNow : -1;
+    const next = lane && lane.map.vents.length ? lane.ventNext : -1;
+    const vent = now >= 0 ? now : next;
+    this.ventRing.visible = vent >= 0 && !sim.over;
+    if (!this.ventRing.visible || !lane) return;
+    const [c, r] = lane.map.vents[vent];
+    this.ventRing.position.set(lane.map.tileX(c), 0.1, lane.map.tileZ(r));
+    (this.ventRing.material as THREE.MeshBasicMaterial).opacity = now >= 0 ? 0.85 : 0.3 + 0.25 * (0.5 + 0.5 * Math.sin(this.time * 4));
+  }
+
   private updateCursor(sim: CombatSim, cursor: Cursor): void {
     for (const ghost of this.ghosts.values()) ghost.visible = false;
     this.marker.visible = false;
@@ -601,6 +621,7 @@ export class View {
     this.vfx.update(dt, this.rig.camera, sim.projectiles, sim.zones);
     this.rangeMaterial.uniforms.uTime.value = this.time;
     this.updateCursor(sim, cursor);
+    this.updateVent(sim);
     this.updateAims(sim);
     if (this.shadowRefresh > 0) {
       this.shadowRefresh -= Math.max(dt, 1 / 60);
@@ -676,6 +697,8 @@ export class View {
     this.vfx.dispose();
     this.post.dispose();
     this.rangeRing.geometry.dispose();
+    this.ventRing.geometry.dispose();
+    (this.ventRing.material as THREE.Material).dispose();
     this.sightDots.geometry.dispose();
     (this.sightDots.material as THREE.Material).dispose();
     this.rangeMaterial.dispose();

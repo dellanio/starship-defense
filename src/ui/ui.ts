@@ -618,11 +618,24 @@ export class Ui {
       if (sim.wave === 0) return 'Arrows show where the swarm will come from';
       return sim.wave >= 3 && sim.wave < 5 && sim.strikeCooldown === 0 && sim.enemies.length > 15 ? 'Artillery strike is ready' : '';
     }
-    if (sim.towers.length === 0 && marked(sim)) return 'Guns stand only on the steel pads · ledges reach further and see over the rock';
+    const lane = siege ? null : (sim as Sim);
+    if (sim.towers.length === 0 && marked(sim) || sim.towers.length === 0 && lane?.map.vents.length) {
+      // The first thing a phase says: how to build, and the rule of its ground.
+      const rule = lane?.map.cover.length ? 'nothing can be shot under a shed roof'
+        : lane?.map.ice.length ? 'on ice the bugs run fast and nothing slows them'
+        : lane?.map.vents.length ? 'three vents burn here: when one wakes, the pads round it go dark for a wave'
+        : walled(sim) ? 'ledges reach further and see over the rock' : 'ledges reach further';
+      return `${s.touch ? 'Pick a tower, then tap' : 'Pick a tower, then click'} one of the steel pads · ${rule}`;
+    }
     if (sim.towers.length === 0) return s.touch ? 'Pick a tower, then tap a pad beside the lane' : 'Pick a tower (1–5), then click a pad beside the lane';
     if (sim.wave === 0) return 'Ready? Start the first wave';
     if (sim.wave >= 1 && sim.wave < 3 && !s.selected && sim.towers.every((t) => t.level === 0) && sim.credits >= 80) return 'Select a built tower to upgrade it';
     if (sim.wave >= 3 && sim.wave < 5 && sim.strikeCooldown === 0 && sim.enemies.length > 10) return 'Artillery strike is ready';
+    // A vent is the last thing said: nothing more urgent is waiting.
+    if (lane?.map.vents.length) {
+      if (lane.ventNow >= 0) return 'Vent burning: guns inside the ring are down this wave';
+      if (lane.ventNext >= 0) return 'A vent wakes next wave: guns inside the ring will go dark';
+    }
     return '';
   }
 
@@ -894,7 +907,8 @@ export class Ui {
     if (now.reveal || next?.reveal) stats += row('Mark', now.reveal ?? 0, next?.reveal, (v) => (v ? `${v} s` : 'none'));
     // Campaign dynamics: the squad this tower is part of, and the combo it is linked into.
     if (sim.inSquad(tower)) stats += `<div class="dyn"><dt>Squad</dt><dd>${SQUAD[TOWERS[tower.kind].div].label.split(': ')[1]}</dd></div>`;
-    if (tower.high) stats += `<div class="dyn"><dt>High ground</dt><dd>+${Math.round(TERRAIN.highRange * 100)}% range, sees over the rock</dd></div>`;
+    if (tower.high) stats += `<div class="dyn"><dt>High ground</dt><dd>+${Math.round(TERRAIN.highRange * 100)}% range${walled(sim) ? ', sees over the rock' : ''}</dd></div>`;
+    if (sim.offline(tower)) stats += `<div class="dyn"><dt>Vent</dt><dd>Shut down this wave</dd></div>`;
     else if (walled(sim)) stats += `<div class="dyn"><dt>Line of fire</dt><dd>${ARCING.includes(tower.kind) ? 'Fires over the rock' : 'Rock blocks it'}</dd></div>`;
     if (sim.rallied(tower)) stats += `<div class="dyn"><dt>Rally</dt><dd>Commander: +${Math.round(COMMANDER.rallyRate * 100)}% fire rate</dd></div>`;
     if (sim.dynamics?.combos && tower.kind === 'tesla' && sim.linkedCryo(tower)) stats += `<div class="dyn"><dt>Combo</dt><dd>Thermal Shock ×2</dd></div>`;

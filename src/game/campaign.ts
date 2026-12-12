@@ -45,7 +45,7 @@ export const PHASES: Phase[] = [
     story: [
       'Planet Hadra. The colony stopped answering weeks ago.',
       'You land at the end of Aurora Road. The outpost at the far end does not pick up.',
-      'Something is coming up the trench. Cover the bends.',
+      'Something is coming up the trench. Guns stand only on the steel pads: pick the ones that cover the bends.',
     ],
     stage: PHASE1,
   },
@@ -81,7 +81,7 @@ export const PHASES: Phase[] = [
     story: [
       'Fungus Grove was a research station: three long sheds along one road, and every shed is full of eggs.',
       'This attack is organised. Something at the far end is giving the orders, and it is not a soldier.',
-      'Hold the road until the last shed is empty. The Extractor pays only to those who can wait for it.',
+      'The sheds open one after another, each further down the road, and nothing can be shot under a roof. Hold until the last one is empty.',
     ],
     stage: PHASE5,
   },
@@ -98,7 +98,7 @@ export const PHASES: Phase[] = [
     n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'plateau', playable: true,
     story: [
       'Only from the Ice Plateau does the fleet hear you: the relay antenna still stands at the top, under a crust of frost.',
-      'Two roads climb to it, and the swarm has learned to use both. Some of them come by air now, shielded and slow.',
+      'Two roads climb to it. The north one is ice: they cross it fast and nothing slows them there. The Flyers skip both and come straight over the cliff.',
       'Hold the antenna until the call goes out.',
     ],
     stage: PHASE7,
@@ -116,7 +116,7 @@ export const PHASES: Phase[] = [
     n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'ash', playable: true,
     story: [
       'The transport is away. What is left of the line marches on the nest, across ground the swarm has already burnt.',
-      'Nothing grows here and nothing will take a gun but the strip beside the road. Make every position count.',
+      'Nothing will take a gun but the strip beside the road, and three vents still burn in it: when one wakes, the pads round it go dark for a wave.',
       'The Engineer works where no pad is; the mines need none.',
     ],
     stage: PHASE9,

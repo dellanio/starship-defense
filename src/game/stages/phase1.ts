@@ -1,5 +1,6 @@
 import { dynamicsFor } from '../../sim/dynamics.ts';
 import type { WaveGroup } from '../../sim/config.ts';
+import { layout } from './layout.ts';
 import { FREE_LANE_STAGE, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
@@ -20,13 +21,33 @@ const WAVES: WaveGroup[][] = [
   [g('strider', 16, 0.7, 0, HP), g('skitter', 20, 0.4, 3, HP)],
 ];
 
+/**
+ * The trench of free play with its ground marked (docs/superpowers/specs/2026-12-11-fases-desafio-design.md): 21 pads, the three amps and two hills.
+ * Each hill (H) stands inside a fold of the road, looks down on two bends at once, and is three tiles or more from every amp: reach or damage, not both.
+ */
+const GROUND = layout([
+  'X.....X..........X',
+  '.....o....o...oX..',
+  '#####...######....',
+  '..o.#o.o#.H.o#o...',
+  '....#.A.#....#....',
+  '...o#...#o...#.A..',
+  '.X..#o..#o.A.#o.o.',
+  '...o#.H.#..o.#####',
+  '..o.#####o..o.....',
+  '....o...o..X....X.',
+  'X................X',
+], FREE_LANE_STAGE.waypoints, false);
+
 export const PHASE1: LaneStage = {
   ...FREE_LANE_STAGE,
   id: 'phase-1',
+  ...GROUND,
   waves: WAVES,
   dynamics: dynamicsFor(1, WAVES.length),
   arsenal: arsenalFor(1),
   strike: true,
-  // Ace faces tougher bugs: only the best play still wins, and narrowly.
-  hp: { ace: 1.79 },
+  // Commander asks for the right pads, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are. Measured
+  // 2026-12-12 with 20 seeds: Commander 1.7 expert 100%, casual 0%, the expert's guns on random pads 35%; Ace 1.88 expert 85% (1.82 is 100%, 1.94 falls to 45%).
+  hp: { commander: 1.7, ace: 1.88 },
 };

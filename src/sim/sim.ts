@@ -1,7 +1,7 @@
 import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, WAVE_BREAK, waveHpScale, type Difficulty, type EnemyKind, type TowerKind } from './config.ts';
 import { CombatSim, RAM, type Enemy, type MineSpot, type SimEvent, type Tower, type WavePreview } from './combat.ts';
 import { CommanderUnit, type Commander } from './commander.ts';
-import { ARCING, COMMANDER } from './dynamics.ts';
+import { ARCING, COMMANDER, TERRAIN } from './dynamics.ts';
 import { laneMapFor, type LaneMap, type Route } from './laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 
@@ -17,6 +17,8 @@ export class Sim extends CombatSim {
   private queue: Spawn[] = [];
   private waveTime = 0;
   private waveActive = false;
+  /** The vent that burns (LaneMap.vents): lit when its wave is called, out when the field is clear again. */
+  private burning = -1;
   private readonly probe = { x: 0, z: 0, dx: 0, dz: 0 };
   readonly stage: LaneStage;
   readonly map: LaneMap;
@@ -80,7 +82,27 @@ export class Sim extends CombatSim {
 
   /** In a stage with walls a direct-fire gun needs a clear line; lobbed fire, aircraft and mines go over, and high ground looks over. */
   sight(t: Tower, e: Enemy): boolean {
+    // Under a roof nothing can be picked out, whatever the gun.
+    if (this.map.covered(e.x, e.z)) return false;
     return !this.map.walls || !!t.high || ARCING.includes(t.kind) || this.map.sees(t.col, t.row, e.x, e.z);
+  }
+
+  /** The vent burning this wave and the one that burns next wave (indices in LaneMap.vents), -1 for none. */
+  get ventNow(): number { return this.burning; }
+  get ventNext(): number { return this.wave < this.stage.waves.length ? this.map.ventOn(this.wave + 1) : -1; }
+
+  /**
+   * A tower beside the burning vent is shut down until that wave is cleared. What it already has out on the field is not: the Mine seeder and the
+   * Combat engineer keep working (their mines and minis stand elsewhere), which is why they are the answer to a vent.
+   */
+  offline(t: Tower): boolean {
+    return this.burning >= 0 && t.kind !== 'mines' && t.kind !== 'engineer' && this.map.nearVent(this.burning, t.x, t.z);
+  }
+
+  /** On ice a walking bug is faster and nothing slows it; a stunned one still stands, and what flies or digs never touches the ice. */
+  protected pace(e: Enemy): number {
+    if (this.map.ice.length && e.stun <= 0 && !e.underground && (e.route ?? 0) !== this.map.airRoute && this.map.onIce(e.x, e.z)) return 1 + TERRAIN.iceSpeed;
+    return super.pace(e);
   }
 
   canStandMini(col: number, row: number): boolean {
@@ -128,6 +150,7 @@ export class Sim extends CombatSim {
     if (merged) this.collectIncome(true);
     const groups = this.stage.waves[this.wave];
     this.wave += 1;
+    if (this.map.ventOn(this.wave) >= 0) this.burning = this.map.ventOn(this.wave);
     this.phase = 'running';
     this.waveTime = 0;
     this.waveActive = true;
@@ -191,6 +214,7 @@ export class Sim extends CombatSim {
 
     if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {
       this.waveActive = false;
+      this.burning = -1;
       const bonus = this.clearPay(this.clearBonus);
       this.credits += bonus;
       this.score += bonus * 4;
@@ -215,7 +239,7 @@ export class Sim extends CombatSim {
 
   protected predict(e: Enemy, seconds: number, out: { x: number; z: number }): void {
     // The Ram stands still while it warns, is stunned or hits the base, and charges faster than it walks.
-    const rate = e.boss ? (e.boss.phase === 'charge' ? ENEMIES.ram.speed * RAM.charge : e.boss.phase === 'walk' ? ENEMIES.ram.speed * this.pace(e) : 0) : ENEMIES[e.kind].speed * (1 - e.slow);
+    const rate = e.boss ? (e.boss.phase === 'charge' ? ENEMIES.ram.speed * RAM.charge : e.boss.phase === 'walk' ? ENEMIES.ram.speed * this.pace(e) : 0) : ENEMIES[e.kind].speed * (this.map.ice.length ? this.pace(e) : 1 - e.slow);
     this.routeOf(e).samplePath(e.dist + rate * seconds, this.probe);
     out.x = this.probe.x - this.probe.dz * e.lane;
     out.z = this.probe.z + this.probe.dx * e.lane;

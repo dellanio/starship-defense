@@ -57,7 +57,8 @@ for (const n of [4, 5]) {
       const pair = extremes(phase)[end];
       const wins = phase.mode === 'siege'
         ? Array.from({ length: SEEDS }, (_, i) => playSiege('commander', 'defence', i + 1, { stage: phase.stage as SiegeStage, cards: pair })).filter((r) => r.won).length / SEEDS
-        : survey('commander', 'kit', SEEDS, 1, phase.stage as LaneStage, pair).wins;
+        // The better of the two simulated experts, as in tests/campaign-balance.spec.ts: on a phase with marked pads the legacy one is the stronger.
+        : Math.max(survey('commander', 'kit', SEEDS, 1, phase.stage as LaneStage, pair).wins, survey('commander', 'expert', SEEDS, 1, phase.stage as LaneStage, pair).wins);
       console.log(`phase ${n} ${end} ${pair.join('+')}: ${Math.round(wins * 100)}%`);
       expect(wins).toBeGreaterThanOrEqual(0.7);
     });

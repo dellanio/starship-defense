@@ -86,6 +86,14 @@ export interface LaneStage extends StageRules {
   amps: [number, number][];
   blocked: [number, number][];
   waves: WaveGroup[][];
+  /** Covered road tiles (a shed, a tunnel): no tower can pick a bug under them; blasts and mines still reach it. */
+  cover?: [number, number][];
+  /** Road tiles of ice: a bug on them walks TERRAIN.iceSpeed faster and nothing slows it. */
+  ice?: [number, number][];
+  /** A straight flight from an entry to the base, off the road: the last route of the map, for the wave groups that fly it (`path`). */
+  air?: [number, number][];
+  /** Lava vents (blocked tiles): on every TERRAIN.ventEvery-th wave one of them, in turn, shuts down the towers within TERRAIN.ventReach. */
+  vents?: [number, number][];
 }
 
 const free = (): Record<Difficulty, Economy> => ({

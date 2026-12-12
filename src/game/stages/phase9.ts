@@ -34,11 +34,15 @@ const WAVES: WaveGroup[][] = RAW.map((wave, i) => wave.map((group) => ({ ...grou
 
 const WAYPOINTS: [number, number][] = [[0, 5], [5, 5], [5, 2], [11, 2], [11, 8], [17, 8]];
 
+/** Three lava vents in the strip: on waves 2, 4 and 6 one of them, in turn, burns and shuts down the pads round it (LaneStage.vents). */
+// The first sits in the pocket of the first bend, beside the amp; the others at the second and the last bend.
+const VENTS: [number, number][] = [[7, 4], [12, 1], [9, 8]];
+
 /** Every tile more than this far from the road is ash a pad will not take: only the strip along the road holds guns. */
 const STRIP = 1.5;
 const BLOCKED: [number, number][] = (() => {
   const open = laneMapFor({ ...FREE_LANE_STAGE, id: 'ash-probe', waypoints: WAYPOINTS, amps: [], blocked: [] });
-  const out: [number, number][] = [];
+  const out: [number, number][] = [...VENTS];
   for (let c = 0; c < open.cols; c++) for (let r = 0; r < open.rows; r++) {
     if (open.tileType(c, r) !== 'pad') continue;
     let near = Infinity;
@@ -56,6 +60,7 @@ export const PHASE9: LaneStage = {
   waypoints: WAYPOINTS,
   amps: [[6, 4], [12, 3]],
   blocked: BLOCKED,
+  vents: VENTS,
   waves: WAVES,
   dynamics: dynamicsFor(9, WAVES.length),
   arsenal: arsenalFor(9),
@@ -68,7 +73,8 @@ export const PHASE9: LaneStage = {
   // The breather (wave 4) pays at least what wave 3 did; the rest keep the standard clear bonus.
   bonus: [std(1), std(2), std(3), 250, std(5), std(6)],
   // Tuned with the lane kit bots (tests/campaign-balance.spec.ts).
-  hp: { cadet: 0.75, commander: 1.29, ace: 2.04 },
+  // Measured 2026-12-12 with 20 seeds: Commander 1.5 expert 100%, casual 30%, random pads 50%; Ace 1.8 expert 85%, casual 0%.
+  hp: { cadet: 0.75, commander: 1.5, ace: 1.8 },
   pattern: 'OPPBPF',
   // Field Orders after waves 2 and 4; Prototype Clearance lends the tower of phase 10.
   cards: { after: [2, 4], prototypes: prototypeCandidates(9) },

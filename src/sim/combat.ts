@@ -792,6 +792,9 @@ export abstract class CombatSim {
     return false;
   }
 
+  /** Whether the ground has shut the tower down for now. Never, except by a lava vent of a lane stage (Sim overrides it). */
+  offline(_t: Tower): boolean { return false; }
+
   /** Whether the tower has a line of fire to the bug. Always, except in a lane stage with walls (Sim overrides it). */
   sight(_t: Tower, _e: Enemy): boolean { return true; }
 
@@ -888,7 +891,7 @@ export abstract class CombatSim {
       t.cooldown -= dt;
       t.recoil = Math.max(0, t.recoil - dt * 5);
       // Fresh towers deploy before they can fire.
-      if (t.age < 0.4) continue;
+      if (t.age < 0.4 || this.offline(t)) continue;
       const s = this.stats(t);
       const mechanic = MECHANICS[t.kind];
       if (mechanic) { mechanic.step(this, t, s, dt); continue; }

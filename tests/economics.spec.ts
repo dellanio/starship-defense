@@ -34,7 +34,7 @@ test('credits available for free play Commander', () => {
 test('pressure index of P1 and P3 matches the fit', () => {
   // P3 is the advisor's row. The advisor's P1 row (.53 .91 1.11 1.09 .89 1.02) does not reproduce from the stage data with the formula of
   // notes A3 (wave 1 is the same eight Scouts as P3 wave 1, so it cannot differ from P3's .48): the row pinned here is the formula's (ledger ruling).
-  const fit: [number, number[]][] = [[0, [0.48, 0.82, 0.99, 0.96, 0.77, 0.88]], [2, [0.48, 1.03, 0.85, 1.24, 0.9, 1.03].map((v) => (v * 1.7) / 1.15)]]; // phase 3 hardened from 1.15 to 1.7 with the walled canyon
+  const fit: [number, number[]][] = [[0, [0.48, 0.82, 0.99, 0.96, 0.77, 0.88].map((v) => v * 1.7)], [2, [0.48, 1.03, 0.85, 1.24, 0.9, 1.03].map((v) => (v * 1.7) / 1.15)]]; // phase 3 hardened from 1.15 to 1.7 with the walled canyon
   for (const [phase, want] of fit) {
     const stage = PHASES[phase].stage;
     want.forEach((pi, i) => expect(Math.abs(pressureIndex(stage, 'commander', i + 1) - pi), `phase ${phase + 1} wave ${i + 1}`).toBeLessThanOrEqual(0.03));
@@ -43,7 +43,8 @@ test('pressure index of P1 and P3 matches the fit', () => {
 
 test('the pressure shape is the index with the own Commander hardening of the stage divided out', () => {
   // A stage with no Commander hp factor: the shape is the index. Phase 3 carries 1.7: the shape is the index over 1.7, wave by wave.
-  const p1 = PHASES[0].stage, p3 = PHASES[2].stage;
+  // Phase 1 without its own hardening stands in for a stage that has none.
+  const p1 = { ...PHASES[0].stage, hp: undefined } as (typeof PHASES)[0]['stage'], p3 = PHASES[2].stage;
   expect(p1.hp?.commander).toBeUndefined();
   for (let w = 1; w <= p1.waves.length; w++) expect(pressureShape(p1, w), `phase 1 wave ${w}`).toBe(pressureIndex(p1, 'commander', w));
   expect(p3.hp?.commander).toBe(1.7);
@@ -60,8 +61,8 @@ test('the siege fit is flat and threat is hit points hardened by armor', () => {
   expect(pressureIndex(p2, 'commander', 1)).toBeGreaterThanOrEqual(0.4);
   expect(pressureIndex(p2, 'commander', 1)).toBeLessThanOrEqual(0.65);
   for (let w = 2; w <= p2.waves.length; w++) expect(Math.abs(pressureIndex(p2, 'commander', w) - 1.03), `phase 2 wave ${w}`).toBeLessThanOrEqual(0.1);
-  // Eight Scouts at 1.15 x Commander 1.2 x 42 hp, no armor, no shield, wave scale 1: worked by hand.
-  expect(threat(PHASES[0].stage, 'commander', 1)).toBeCloseTo(8 * 1.15 * 1.2 * 42, 6);
+  // Eight Scouts at 1.15 x Commander 1.2 x the phase's own 1.7 x 42 hp, no armor, no shield, wave scale 1: worked by hand.
+  expect(threat(PHASES[0].stage, 'commander', 1)).toBeCloseTo(8 * 1.15 * 1.2 * 42 * 1.7, 6);
   // The advisor's 85,818 for free-play wave 15 is hit points plus shields only; armor weighting (1 + 0.06 x armor) adds about a fifth.
   expect(threat(FREE_LANE_STAGE, 'commander', 15) / 85818).toBeGreaterThan(1.2);
   expect(threat(FREE_LANE_STAGE, 'commander', 15) / 85818).toBeLessThan(1.22);

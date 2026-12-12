@@ -96,7 +96,11 @@ export function dynamicsFor(phase: number, waves: number): Dynamics {
 }
 
 /** Terrain of the redesigned phases (docs/superpowers/specs/2026-12-11-fases-desafio-design.md). `highRange`: the share of range a tower on high ground gains; `lift`: how far its ledge stands above the floor (drawing only). */
-export const TERRAIN = { highRange: 0.2, lift: 0.18 } as const;
+/**
+ * `iceSpeed`: how much faster a bug walks on ice, where nothing slows it. `ventReach`: how far from a lava vent a pad is shut down while it burns;
+ * `ventEvery`: a vent burns on every wave that is a multiple of this, each vent in turn.
+ */
+export const TERRAIN = { highRange: 0.2, lift: 0.18, iceSpeed: 0.3, ventReach: 1.5, ventEvery: 2 } as const;
 
 /** Towers whose fire goes over a wall: lobbed shells and foam, aircraft, and mines laid on the road. Every other gun needs a clear line to its target. */
 export const ARCING: readonly string[] = ['nova', 'mortar', 'polymer', 'drone', 'gunship', 'mines'];

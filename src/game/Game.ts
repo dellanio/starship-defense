@@ -1194,9 +1194,14 @@ export class Game {
       },
       /** Puts these cards on offer in place of the drawn ones (development builds only): to show a card the seed did not draw. */
       setOffer: (cards: { id: string; prototype?: string }[]) => { this.sim.offer = cards as typeof this.sim.offer; },
-      /** Buys a tower of this kind on the first free spot and selects it (development builds only). */
-      placeAndSelect: (kind: string) => {
+      /** Buys a tower of this kind on the given tile, or on the first free spot, and selects it (development builds only). */
+      placeAndSelect: (kind: string, atCol?: number, atRow?: number) => {
         this.sim.credits += TOWERS[kind as TowerKind].levels[0].cost;
+        if (atCol !== undefined && atRow !== undefined) {
+          const tower = this.sim.place(kind as TowerKind, atCol, atRow);
+          if (tower) this.selectedId = tower.id;
+          return;
+        }
         for (let row = 0; row < 30; row++) for (let col = 0; col < 30; col++) {
           if (!this.sim.canBuild(col, row)) continue;
           const tower = this.sim.place(kind as TowerKind, col, row);

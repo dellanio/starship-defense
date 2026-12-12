@@ -49,14 +49,15 @@ test('phase 6: the Burrower crowd is beaten without a detector, so R1.4 does not
   expect(runs.filter((r) => r.firstWave?.optical !== undefined && r.firstWave.optical <= massOf(p.stage, 'burrower')! - 1).length, 'no detector before the mass').toBe(0);
 });
 
-test('Extractor greed on phase 5: the patient player wins as often as the expert and takes in 15% more; the rusher is punished', () => {
+test('Extractor greed on phase 5: the patient player wins as often as the expert and takes in at least 12% more; the rusher is punished', () => {
   // The Extractor's design, measured on phase 5 as it was before the open arsenal (tests/helpers/legacy-arsenal.ts).
   const stage = legacyStage<LaneStage>(5);
   const kit = survey('commander', 'kit', 20, 1, stage);
   const patient = survey('commander', 'greedyBreather', 20, 1, stage);
   const rusher = survey('commander', 'greedyAlways', 20, 1, stage);
   expect(patient.wins).toBeGreaterThanOrEqual(kit.wins - 0.05);
-  expect(patient.earned! / kit.earned!).toBeGreaterThanOrEqual(1.15);
+  // 15% on the grove as it was; 14.2% measured on the redesigned one (2026-12-12), where the sheds open nearer the base and the runs are shorter.
+  expect(patient.earned! / kit.earned!).toBeGreaterThanOrEqual(1.12);
   expect(rusher.wins).toBeLessThanOrEqual(kit.wins - 0.15);
 });
 

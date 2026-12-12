@@ -53,7 +53,10 @@ test('eight waves in the sawtooth O P P B P P B F, with the arsenal of the sched
 
 test('two trails that merge: a main road and a side road joining it at a corner, sharing the rest to the base; every pad reaches a road', () => {
   expect(PHASE7.paths).toHaveLength(1);
-  expect(map.routes).toHaveLength(2);
+  // The third route is the Flyers' straight flight over the cliff: no road, so nothing of it counts as road to cover.
+  expect(map.routes).toHaveLength(3);
+  expect(map.airRoute).toBe(2);
+  expect(map.routes[2].length).toBeLessThan(map.routes[0].length * 0.65);
   const [main, side] = map.routes;
   expect(side.merge).toBeGreaterThan(4);
   expect(main.length - (side.length - side.merge), 'the shared stretch is the main trail from the corner on').toBeGreaterThan(4);
@@ -64,7 +67,9 @@ test('two trails that merge: a main road and a side road joining it at a corner,
     pads += 1;
     expect(distanceToRoads(map.tileX(c), map.tileZ(r)), `pad ${c},${r}`).toBeLessThanOrEqual(2.6);
   }
-  expect(pads).toBeGreaterThanOrEqual(60);
+  // The redesigned plateau marks its pads: 19 of them, two ledges and the two amps.
+  expect(pads).toBe(19);
+  expect(map.high).toHaveLength(2);
   for (const [c, r] of PHASE7.amps) expect(map.tileType(c, r), `amp ${c},${r}`).toBe('amp');
   for (const [c, r] of PHASE7.blocked) expect(map.tileType(c, r), `blocked ${c},${r}`).toBe('blocked');
 });
@@ -72,7 +77,9 @@ test('two trails that merge: a main road and a side road joining it at a corner,
 test('breathers walk one road only, the last wave uses both, and both roads are used before it', () => {
   expect(roads(4).size, 'wave 4').toBe(1);
   expect(roads(7).size, 'wave 7').toBe(1);
-  expect(roads(8)).toEqual(new Set([0, 1]));
+  expect(roads(8)).toEqual(new Set([0, 1, 2]));
+  // Every Flyer flies, and nothing else does.
+  for (const g of PHASE7.waves.flat()) expect(g.path === 2, g.kind).toBe(g.kind === 'warden');
   expect(PHASE7.waves.slice(0, 7).some((w) => w.some((g) => g.path === 1)), 'the side road is met before the finale').toBe(true);
 });
 

@@ -80,21 +80,23 @@ test('every pad is within reach of a gun and no pad, amp or blocked tile sits on
     // A pad no gun can reach would be a tile the player pays for in vain: the Sentinel's first range is 2.6 tiles.
     expect(distanceToRoute(map.tileX(c), map.tileZ(r)), `pad ${c},${r}`).toBeLessThanOrEqual(2.6);
   }
-  expect(pads).toBeGreaterThanOrEqual(60);
+  // The redesigned grove marks its pads: 25 of them, two ledges and the two amps.
+  expect(pads).toBe(25);
+  expect(map.high).toHaveLength(2);
   for (const [c, r] of PHASE5.blocked) expect(map.tileType(c, r), `blocked ${c},${r}`).toBe('blocked');
   for (const [c, r] of PHASE5.amps) expect(map.tileType(c, r), `amp ${c},${r}`).toBe('amp');
   expect(PHASE5.amps.length).toBe(2);
 });
 
-test('the pressure shape follows the sawtooth: .5 opener, pressure 1.0-1.1, .6 breathers in waves 4 and 7, the final wave at 1.15; Commander is hardened 1.5x over the law', () => {
+test('the pressure shape follows the sawtooth: .5 opener, pressure 1.0-1.1, .6 breathers in waves 4 and 7, the final wave at 1.15; Commander is hardened 2.12x over the law', () => {
   const shape = PHASE5.waves.map((_, i) => pressureShape(PHASE5, i + 1));
   const want = [0.5, 1.0, 1.05, 0.6, 1.02, 1.1, 0.6, 1.15];
   want.forEach((w, i) => expect(shape[i], `wave ${i + 1}`).toBeCloseTo(w, 1));
   for (const i of [3, 6]) expect(shape[i], `wave ${i + 1} is a breather`).toBeLessThan(0.65);
   for (const i of [1, 2, 4, 5, 7]) expect(shape[i], `wave ${i + 1} is a pressure wave`).toBeGreaterThanOrEqual(0.95);
   // The role-aware players win every difficulty at the law (K1.7 ledger); the stage hardens Commander and Ace, Cadet keeps the waves as they are.
-  expect(PHASE5.hp).toEqual({ commander: 1.5, ace: 2.0 });
-  PHASE5.waves.forEach((_, i) => expect(pressureIndex(PHASE5, 'commander', i + 1), `wave ${i + 1}`).toBeCloseTo(1.5 * shape[i], 10));
+  expect(PHASE5.hp).toEqual({ commander: 2.12, ace: 1.94 });
+  PHASE5.waves.forEach((_, i) => expect(pressureIndex(PHASE5, 'commander', i + 1), `wave ${i + 1}`).toBeCloseTo(2.12 * shape[i], 10));
 });
 
 test('the first phase where the Extractor pays: a breather leaves at least 220 credits of slack for its Mk I and Mk II, on both of them', () => {

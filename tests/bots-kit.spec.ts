@@ -85,7 +85,7 @@ function elbow(): LaneMap {
   const path: { x: number; z: number; d: number }[] = [];
   for (let i = 0; i <= 12; i++) path.push({ x: i * 0.5, z: 0, d: i * 0.5 });
   for (let i = 1; i <= 12; i++) path.push({ x: 6, z: i * 0.5, d: 6 + i * 0.5 });
-  return { path, tileX: (c: number) => c, tileZ: (r: number) => r, tileType: () => 'open', sees: () => true } as unknown as LaneMap;
+  return { path, tileX: (c: number) => c, tileZ: (r: number) => r, tileType: () => 'open', sees: () => true, covered: () => false, vents: [] } as unknown as LaneMap;
 }
 
 test('stretch and aligned: a pad at the corner sees the bend, a pad beside a straight leg sees a long straight run', () => {
