@@ -1,10 +1,11 @@
 import { dynamicsFor } from '../../sim/dynamics.ts';
 import type { WaveGroup } from '../../sim/config.ts';
+import { layout } from './layout.ts';
 import { FREE_LANE_STAGE, type LaneStage, arsenalFor } from '../../sim/stage.ts';
 
 /**
- * Phase 3, Echo Canyon (Lane): the trench folds back on itself six times between canyon walls, so every gun covers two
- * or three legs of the road. The Sentinel and the Cryo are the arsenal, the Hatchling swarm shows up for the first time,
+ * Phase 3, Echo Canyon (Lane): the trench folds six times round fins of rock that cut the line of fire, and guns stand only
+ * on the marked pads (docs/superpowers/specs/2026-12-11-fases-desafio-design.md). The Sentinel and the Cryo are the arsenal, the Hatchling swarm shows up for the first time,
  * and the wave that closes the phase belongs to the Ram. Sizes are tuned against the simulated players in
  * tests/campaign-balance.spec.ts.
  */
@@ -24,24 +25,38 @@ const WAVES: WaveGroup[][] = [
   [g('skitter', 16, 0.4), g('strider', 10, 0.9, 3), g('mite', 24, 0.2, 8), g('ram', 1, 1, 16, RAM_SCALE)],
 ];
 
-/** Canyon walls stand wherever no gun on a pad could reach the road: the rim of the board and the mass behind the base. */
-const WALLS: [number, number][] = [
-  [0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [14, 0], [15, 0], [16, 0], [17, 0],
-  [15, 1], [16, 1], [17, 1], [15, 2], [16, 2], [17, 2], [15, 3], [16, 3], [17, 3], [15, 4], [16, 4], [17, 4], [15, 5], [16, 5], [17, 5],
-  [0, 6], [1, 6], [0, 7], [1, 7], [0, 8], [1, 8], [0, 9], [1, 9], [0, 10], [1, 10], [2, 10], [10, 10],
-];
+const WAYPOINTS: [number, number][] = [[0, 5], [4, 5], [4, 1], [9, 1], [9, 9], [13, 9], [13, 4], [17, 4]];
+
+/**
+ * The canyon folds the road round two fins of rock. A gun on the floor sees only the legs on its own side of a fin; the three ledges (H) at the
+ * fins' tips and over the last bend look over the rock, and lobbed fire goes over it from anywhere.
+ */
+const GROUND = layout([
+  'XXX.o......XXXXXXX',
+  'X...######o.XXXXXX',
+  '...o#oXXo#...H..XX',
+  '....#.XX.#oX.o.o..',
+  '...o#AXX.#.Xo#####',
+  '#####.XXo#.X.#o.o.',
+  '.o...o.H.#AX.#..XX',
+  'XX......o#.Xo#o.XX',
+  'XXX.....o#.H.#..XX',
+  'XXXX....o#####o.XX',
+  'XXXXX.......o..XXX',
+], WAYPOINTS, true);
 
 export const PHASE3: LaneStage = {
   ...FREE_LANE_STAGE,
   id: 'phase-3',
-  // Six bends, each after a straight of four tiles or more; the last straight (five tiles) ends at the base.
-  waypoints: [[0, 3], [4, 3], [4, 8], [8, 8], [8, 2], [12, 2], [12, 8], [17, 8]],
-  amps: [[6, 5], [10, 5]],
-  blocked: WALLS,
+  // Six bends, each after a straight of four tiles or more; the last straight ends at the base.
+  waypoints: WAYPOINTS,
+  ...GROUND,
   waves: WAVES,
   dynamics: dynamicsFor(3, WAVES.length),
   arsenal: arsenalFor(3),
   strike: true,
-  // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are.
-  hp: { commander: 1.15, ace: 1.7 },
+  // Commander asks for the right pads (the expert's guns on pads picked at random lose two runs in three), Ace for near-perfect play: the same
+  // waves with tougher bugs; Cadet keeps them as they are. Measured 2026-12-11 with 20 seeds: Commander 1.7 expert 100%, casual 5%, scatter 35%;
+  // Ace 1.8 expert 80%. The simulated expert falls off a cliff just above these (Commander 1.95 90%, 2.0 30%), so they stay well short of it.
+  hp: { commander: 1.7, ace: 1.8 },
 };

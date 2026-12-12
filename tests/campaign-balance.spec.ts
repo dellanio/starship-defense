@@ -21,7 +21,7 @@ const SIEGE_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 // rest on the weaker of the two.
 const laneRate = (stage: LaneStage, level: Difficulty, who: ProfileName): number => survey(level, who, who === 'idle' ? 1 : LANE_SEEDS, 1, stage).wins;
 const lane = (stage: LaneStage) => (level: Difficulty, who: string): number => {
-  const r = who === 'idle' ? laneRate(stage, level, 'idle') : Math.max(laneRate(stage, level, who as ProfileName), laneRate(stage, level, who === 'expert' ? 'kit' : 'kitCasual'));
+  const r = who === 'idle' ? laneRate(stage, level, 'idle') : Math.max(laneRate(stage, level, who as ProfileName), laneRate(stage, level, who === 'expert' ? 'kit' : who === 'scatter' ? 'kitScatter' : 'kitCasual'));
   console.log(stage.id, level, who, `${Math.round(r * 100)}%`);
   return r;
 };
@@ -35,12 +35,22 @@ const siege = (stage: SiegeStage) => (level: Difficulty, who: string): number =>
   return r;
 };
 
-function targets(name: string, play: (level: Difficulty, who: string) => number): void {
+/**
+ * `placed`: a phase redesigned with terrain (docs/superpowers/specs/2026-12-11-fases-desafio-design.md). There Commander is where the position
+ * decides: the casual player wins at most 40%, and the expert's purchases on pads picked at random win at least 40 points less than the expert.
+ */
+function targets(name: string, play: (level: Difficulty, who: string) => number, placed = false): void {
   test(`${name}: building nothing loses on every difficulty`, () => {
     for (const level of ['cadet', 'commander', 'ace'] as Difficulty[]) expect(play(level, 'idle'), level).toBe(0);
   });
   test(`${name}: Cadet casual wins at least 90%`, () => { expect(play('cadet', 'casual')).toBeGreaterThanOrEqual(0.9); });
-  test(`${name}: Commander expert wins at least 90%, casual 30-80%`, () => {
+  if (placed) test(`${name}: Commander expert wins at least 90%, casual at most 40%, and random pads cost at least 40 points`, () => {
+    const expert = play('commander', 'expert');
+    expect(expert).toBeGreaterThanOrEqual(0.9);
+    expect(play('commander', 'casual')).toBeLessThanOrEqual(0.4);
+    expect(expert - play('commander', 'scatter')).toBeGreaterThanOrEqual(0.4);
+  });
+  else test(`${name}: Commander expert wins at least 90%, casual 30-80%`, () => {
     expect(play('commander', 'expert')).toBeGreaterThanOrEqual(0.9);
     const casual = play('commander', 'casual');
     expect(casual).toBeGreaterThanOrEqual(0.3);
@@ -83,7 +93,7 @@ test('the stages respect the spec: sizes, insects and arsenal', () => {
 test.describe('phase 1, Aurora Road (Lane)', () => targets('phase 1', lane(phase(1).stage as LaneStage)));
 test.describe('phase 2, Salt Flats (Siege)', () => targets('phase 2', siege(phase(2).stage as SiegeStage)));
 test.describe('phase 3, Echo Canyon (Lane)', () => {
-  targets('phase 3', lane(phase(3).stage as LaneStage));
+  targets('phase 3', lane(phase(3).stage as LaneStage), true);
   test('phase 3: the Ram is beaten in every winning run', () => {
     for (const [level, who] of [['cadet', 'casual'], ['commander', 'expert'], ['commander', 'casual'], ['ace', 'expert']] as [Difficulty, ProfileName][]) {
       const s = survey(level, who, LANE_SEEDS, 1, phase(3).stage as LaneStage);

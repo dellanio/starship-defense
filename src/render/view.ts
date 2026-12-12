@@ -7,7 +7,7 @@ import * as siegeMap from '../sim/siege/map.ts';
 import type { SiegeSim } from '../sim/siege/siege.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { Commander } from '../sim/commander.ts';
-import { COMMANDER } from '../sim/dynamics.ts';
+import { ARCING, COMMANDER, TERRAIN } from '../sim/dynamics.ts';
 import { LANE_BOARD, LANE_CAMPAIGN_BOARD, SIEGE_BOARD } from './board.ts';
 import { SoldierView } from './soldiers.ts';
 import { Structures } from './structures.ts';
@@ -72,6 +72,9 @@ export class View {
   private readonly sun = new THREE.DirectionalLight(0xffd2a4, 3);
   private readonly marker = new THREE.Group();
   private readonly rangeRing: THREE.Mesh;
+  /** In a stage with walls: the road inside the ring, a bright dot where the gun has a line of fire and a dull one where a wall hides it. */
+  private readonly sightDots: THREE.InstancedMesh;
+  private readonly roadSamples = new WeakMap<LaneMap, { x: number; z: number }[]>();
   private readonly rangeMaterial: THREE.ShaderMaterial;
   private readonly aimMaterial: THREE.ShaderMaterial;
   private readonly aimGeometry: THREE.PlaneGeometry;
@@ -176,6 +179,12 @@ export class View {
     this.tileFrame.renderOrder = 9;
     this.marker.add(this.rangeRing, this.tileFrame);
     this.scene.add(this.marker);
+    this.sightDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.12, 12).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }), 220);
+    this.sightDots.renderOrder = 9;
+    this.sightDots.frustumCulled = false;
+    this.sightDots.count = 0;
+    this.scene.add(this.sightDots);
     this.rowGhost = new THREE.InstancedMesh(new THREE.BoxGeometry(0.88, 0.5, 0.88).translate(0, 0.25, 0),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }), 30);
     this.rowGhost.setColorAt(0, new THREE.Color());
@@ -457,9 +466,36 @@ export class View {
     this.aimMaterial.uniforms.uRadius.value = widest;
   }
 
+  /** Marks the road a gun on this tile reaches: seen or hidden by a wall. Only stages with walls show it. */
+  private updateSight(map: LaneMap, col: number, row: number, radius: number, direct: boolean, color: number): void {
+    let road = this.roadSamples.get(map);
+    if (!road) {
+      road = [];
+      const probe = { x: 0, z: 0, dx: 0, dz: 0 };
+      map.routes.forEach((r, i) => { for (let d = 0.25; d < (i === 0 ? r.length : r.merge); d += 0.5) { r.samplePath(d, probe); road!.push({ x: probe.x, z: probe.z }); } });
+      this.roadSamples.set(map, road);
+    }
+    const ox = map.tileX(col), oz = map.tileZ(row);
+    const m = new THREE.Matrix4(), tint = new THREE.Color();
+    let n = 0;
+    for (const p of road) {
+      if (n >= 220 || Math.hypot(p.x - ox, p.z - oz) > radius) continue;
+      const seen = !direct || map.sees(col, row, p.x, p.z);
+      this.sightDots.setMatrixAt(n, m.makeScale(seen ? 1 : 0.6, 1, seen ? 1 : 0.6).setPosition(p.x, 0.11, p.z));
+      this.sightDots.setColorAt(n, tint.setHex(seen ? color : 0x8a2f24));
+      n++;
+    }
+    this.sightDots.count = n;
+    this.sightDots.instanceMatrix.needsUpdate = true;
+    if (this.sightDots.instanceColor) this.sightDots.instanceColor.needsUpdate = true;
+  }
+
   private updateCursor(sim: CombatSim, cursor: Cursor): void {
     for (const ghost of this.ghosts.values()) ghost.visible = false;
     this.marker.visible = false;
+    this.sightDots.count = 0;
+    const walled = sim.mode === 'lane' && (sim as Sim).map.walls ? (sim as Sim).map : null;
+    const laneMap = sim.mode === 'lane' ? (sim as Sim).map : null;
     this.updateRow(sim, cursor);
     const { tileX, tileZ } = sim.mode === 'siege' ? siegeMap : lane;
     let x = 0, z = 0, radius = 0, color = 0xffffff, showFrame = false;
@@ -472,8 +508,10 @@ export class View {
       const affordable = sim.credits >= spec.levels[0].cost;
       x = tileX(col); z = tileZ(row);
       color = valid && affordable ? spec.color : 0xff3355;
-      radius = valid ? spec.levels[0].range : 0;
+      const high = laneMap?.tileType(col, row) === 'high';
+      radius = valid ? spec.levels[0].range * (high ? 1 + TERRAIN.highRange : 1) : 0;
       showFrame = true;
+      if (valid && walled) this.updateSight(walled, col, row, radius, !high && !ARCING.includes(cursor.build), spec.color);
       if (valid) {
         let ghost = this.ghosts.get(cursor.build);
         if (!ghost) {
@@ -482,13 +520,14 @@ export class View {
           this.scene.add(ghost);
         }
         ghost.visible = true;
-        ghost.position.set(x, 0.04, z);
+        ghost.position.set(x, 0.04 + (high ? TERRAIN.lift : 0), z);
         this.ghostMaterial.color.setHex(color);
       }
     } else if (cursor.selected) {
       x = cursor.selected.x; z = cursor.selected.z;
       radius = sim.stats(cursor.selected).range;
       color = TOWERS[cursor.selected.kind].color;
+      if (walled) this.updateSight(walled, cursor.selected.col, cursor.selected.row, radius, !cursor.selected.high && !ARCING.includes(cursor.selected.kind), color);
       showFrame = true;
     } else if (cursor.picked) {
       x = tileX(cursor.picked.col); z = tileZ(cursor.picked.row);
@@ -637,6 +676,8 @@ export class View {
     this.vfx.dispose();
     this.post.dispose();
     this.rangeRing.geometry.dispose();
+    this.sightDots.geometry.dispose();
+    (this.sightDots.material as THREE.Material).dispose();
     this.rangeMaterial.dispose();
     this.aimGeometry.dispose();
     this.aimMaterial.dispose();

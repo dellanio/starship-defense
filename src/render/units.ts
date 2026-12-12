@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BURROW, ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
 import type { CombatSim, Tower } from '../sim/combat.ts';
+import { TERRAIN } from '../sim/dynamics.ts';
 import { limbPose, modelKind, pickDetail, STRIDE, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
 import { createGearMaterial, createShellMaterial, type Materials, type ModelPart } from './kit.ts';
 import { towerModel, type TowerModel } from './models.ts';
@@ -282,13 +283,14 @@ export class Units {
     const skin = this.skins.get(tower.kind);
     const t = Math.min(1, tower.age / 0.45);
     const grow = (t >= 1 ? 1 : Math.max(0.01, easeOutBack(t))) * TOWER_SCALE;
+    const lift = tower.high ? TERRAIN.lift : 0;
     const rise = (1 - t) * 0.5;
-    this.compose(this.m, tower.x, rise, tower.z, 0, grow);
+    this.compose(this.m, tower.x, rise + lift, tower.z, 0, grow);
     set.base.push(this.m);
     skin?.base.push(this.m);
     // The coolant sprays all around, so its tank mount stays put.
     const yaw = tower.kind === 'cryo' ? 0 : tower.yaw;
-    this.compose(this.root, tower.x, rise * 1.6, tower.z, yaw, grow);
+    this.compose(this.root, tower.x, rise * 1.6 + lift, tower.z, yaw, grow);
     set.head.push(this.root);
     const kick = tower.recoil * tower.recoil * (tower.kind === 'rail' ? 0.16 : tower.kind === 'nova' ? 0.13 : 0.06);
     if (set.barrel) {
@@ -297,7 +299,7 @@ export class Units {
     }
     if (!skin) return;
     // Upgraded turrets carry a visibly larger weapon.
-    this.compose(this.root, tower.x, rise * 1.6, tower.z, yaw, grow * set.model.levelScale);
+    this.compose(this.root, tower.x, rise * 1.6 + lift, tower.z, yaw, grow * set.model.levelScale);
     skin.head.push(this.root);
     if (skin.barrel) {
       this.local.makeTranslation(0, 0, -kick);

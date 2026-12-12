@@ -62,7 +62,7 @@ export const PHASES: Phase[] = [
     n: 3, id: 'phase-3', name: 'Echo Canyon', act: 1, mode: 'lane', look: 'canyon', playable: true,
     story: [
       'The radio repeats a call for help, days old. It is coming from the end of Echo Canyon.',
-      'The walls throw every sound back at you: the swarm is around the bend before you hear it.',
+      'Fins of rock cut the line of fire: a gun on the canyon floor sees only its own side. The ledges see over the rock, and shells fly over it.',
       'Something heavy has been walking this road. The Drone, the Radar and the Overclock came up the canyon with the relay team.',
     ],
     stage: PHASE3,

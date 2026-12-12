@@ -1,7 +1,7 @@
 import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, WAVE_BREAK, waveHpScale, type Difficulty, type EnemyKind, type TowerKind } from './config.ts';
 import { CombatSim, RAM, type Enemy, type MineSpot, type SimEvent, type Tower, type WavePreview } from './combat.ts';
 import { CommanderUnit, type Commander } from './commander.ts';
-import { COMMANDER } from './dynamics.ts';
+import { ARCING, COMMANDER } from './dynamics.ts';
 import { laneMapFor, type LaneMap, type Route } from './laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 
@@ -68,12 +68,19 @@ export class Sim extends CombatSim {
 
   canBuild(col: number, row: number): boolean {
     const type = this.map.tileType(col, row);
-    return (type === 'pad' || type === 'amp') && !this.towerAt(col, row);
+    return (type === 'pad' || type === 'amp' || type === 'high') && !this.towerAt(col, row);
   }
 
   place(kind: TowerKind, col: number, row: number): Tower | null {
     if (this.over || !this.canUse(kind) || this.atLimit(kind) || !this.canBuild(col, row) || this.credits < TOWERS[kind].levels[0].cost) return null;
-    return this.createTower(kind, col, row, this.map.tileX(col), this.map.tileZ(row), this.map.tileType(col, row) === 'amp');
+    const tower = this.createTower(kind, col, row, this.map.tileX(col), this.map.tileZ(row), this.map.tileType(col, row) === 'amp');
+    if (this.map.tileType(col, row) === 'high') tower.high = true;
+    return tower;
+  }
+
+  /** In a stage with walls a direct-fire gun needs a clear line; lobbed fire, aircraft and mines go over, and high ground looks over. */
+  sight(t: Tower, e: Enemy): boolean {
+    return !this.map.walls || !!t.high || ARCING.includes(t.kind) || this.map.sees(t.col, t.row, e.x, e.z);
   }
 
   canStandMini(col: number, row: number): boolean {

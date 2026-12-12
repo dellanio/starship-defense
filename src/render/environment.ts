@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLS, ROWS, tileX, tileZ } from '../sim/map.ts';
 import { FREE_LANE_MAP, type LaneMap, type PathPoint } from '../sim/laneMap.ts';
+import { TERRAIN } from '../sim/dynamics.ts';
 import * as siege from '../sim/siege/map.ts';
 import { FREE_SIEGE_MAP, type SiegeMap } from '../sim/siege/siegeMap.ts';
 import { LOOKS, type Look } from './looks.ts';
@@ -334,6 +335,26 @@ export class Environment {
     });
     mesh.receiveShadow = true;
     this.group.add(mesh);
+
+    // High ground: a concrete ledge with the plate on top, a ramp up one side and a range mast at a corner.
+    if (this.laneMap.high.length) {
+      const ledge = new Builder();
+      ledge.box([0.98, TERRAIN.lift, 0.98], CONCRETE, [0, TERRAIN.lift / 2, 0], [0, 0, 0], 0.03);
+      ledge.box([1.06, 0.05, 1.06], CONCRETE_DARK, [0, 0.025, 0], [0, 0, 0], 0.02);
+      for (const s of [-1, 1]) ledge.box([0.98, 0.03, 0.07], WARNING, [0, TERRAIN.lift + 0.005, s * 0.455], [0, 0, 0], 0);
+      ledge.box([0.3, 0.03, 0.4], CONCRETE_DARK, [-0.62, TERRAIN.lift * 0.45, 0], [0, 0, 0.42], 0.01);
+      ledge.cyl(0.022, 0.028, 0.95, 6, 0x2a2c24, [0.43, TERRAIN.lift + 0.475, -0.43]);
+      ledge.box([0.2, 0.11, 0.012], WARNING, [0.33, TERRAIN.lift + 0.87, -0.43], [0, 0, 0], 0);
+      const ledgePart = ledge.build();
+      const top = new Builder();
+      plate(top);
+      const topPart = top.build();
+      this.part(this.bake(this.laneMap.high.flatMap(([c, r]) => [
+        { part: ledgePart, matrix: new THREE.Matrix4().makeTranslation(tileX(c), 0, tileZ(r)) },
+        { part: topPart, matrix: new THREE.Matrix4().makeTranslation(tileX(c), TERRAIN.lift, tileZ(r)) },
+      ])), material, true);
+      for (const part of [ledgePart, topPart]) { part.hull?.dispose(); part.glow?.dispose(); }
+    }
 
     // Damage-boost tiles are ammunition dumps with a hazard ring.
     const amp = new Builder();

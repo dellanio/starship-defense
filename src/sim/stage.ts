@@ -63,8 +63,22 @@ export function prototypeCandidates(phase: number): TowerKind[] {
   return arsenalFor(phase + 1).filter((kind) => !now.includes(kind));
 }
 
+/**
+ * Terrain of a redesigned phase. With it only the marked tiles take a tower and the rest of the board is open ground; free play and the phases
+ * not yet redesigned leave it unset, and every free tile is a pad as always.
+ */
+export interface LaneTerrain {
+  /** The tiles that take a tower, besides the amps and the high ground. */
+  pads: [number, number][];
+  /** Pads on high ground: more range (TERRAIN.highRange) and a line of sight over the walls. */
+  high: [number, number][];
+  /** Whether the blocked tiles are walls that stop direct fire. */
+  sight: boolean;
+}
+
 export interface LaneStage extends StageRules {
   id: string;
+  terrain?: LaneTerrain;
   /** Waypoints on the 18 x 11 lane board. */
   waypoints: [number, number][];
   /** Extra trails (phase 7): each from its own entry to an inner corner of the main trail, which it follows from there. A wave group picks one with `path`. */

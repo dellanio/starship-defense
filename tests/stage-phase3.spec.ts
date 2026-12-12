@@ -31,19 +31,41 @@ pure('the phase 3 map has at least four bends and a straight of four or more til
   expect(bends).toBeGreaterThanOrEqual(4);
 });
 
-pure('every pad is reachable and no pad blocks the path', () => {
-  let pads = 0;
+pure('Echo Canyon takes guns on 22 marked pads, 3 ledges of high ground and 2 amps; the rest is canyon floor and wall', () => {
+  const count: Record<string, number> = {};
   for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) {
-    if (map.tileType(c, r) !== 'pad') continue;
-    pads += 1;
-    // A pad no gun can reach would be a tile the player pays for in vain: the Sentinel's first range is 2.6 tiles.
-    expect(distanceToRoute(map.tileX(c), map.tileZ(r)), `pad ${c},${r}`).toBeLessThanOrEqual(2.6);
+    const type = map.tileType(c, r)!;
+    count[type] = (count[type] ?? 0) + 1;
+    if (type !== 'pad' && type !== 'high' && type !== 'amp') continue;
+    // A pad no gun can reach would be a tile the player pays for in vain: the Sentinel's first range is 2.6 tiles (3.12 from a ledge).
+    expect(distanceToRoute(map.tileX(c), map.tileZ(r)), `${type} ${c},${r}`).toBeLessThanOrEqual(type === 'high' ? 3.12 : 2.6);
   }
-  expect(pads).toBeGreaterThanOrEqual(60);
+  expect(count.pad).toBe(22);
+  expect(count.high).toBe(3);
+  expect(count.amp).toBe(2);
+  expect(map.walls).toBe(true);
   // Blocked and amp tiles must not sit on the path (the path wins the tile type, so they would silently vanish).
   for (const [c, r] of PHASE3.blocked) expect(map.tileType(c, r), `blocked ${c},${r}`).toBe('blocked');
   for (const [c, r] of PHASE3.amps) expect(map.tileType(c, r), `amp ${c},${r}`).toBe('amp');
-  expect(PHASE3.amps.length).toBe(2);
+});
+
+pure('every pad sees some of the road, and no pad on the canyon floor sees more than two thirds of it', () => {
+  // One sample every tenth of a tile, so a count is a length.
+  const pts: { x: number; z: number }[] = [];
+  const probe = { x: 0, z: 0, dx: 0, dz: 0 };
+  for (let d = 0; d < map.pathLength; d += 0.1) { map.samplePath(d, probe); pts.push({ x: probe.x, z: probe.z }); }
+  let hidden = 0;
+  for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) {
+    const type = map.tileType(c, r);
+    if (type !== 'pad' && type !== 'amp') continue;
+    const seen = pts.filter((p) => map.sees(c, r, p.x, p.z));
+    const near = seen.filter((p) => Math.hypot(p.x - map.tileX(c), p.z - map.tileZ(r)) <= 2.6);
+    expect(near.length * 0.1, `${type} ${c},${r} sees road within a Sentinel's reach`).toBeGreaterThanOrEqual(1.5);
+    expect(seen.length / pts.length, `${type} ${c},${r} share of the road in sight`).toBeLessThanOrEqual(0.67);
+    if (seen.length / pts.length < 0.45) hidden += 1;
+  }
+  // The walls matter: most pads lose more than half the road to them.
+  expect(hidden).toBeGreaterThanOrEqual(12);
 });
 
 pure('bends() lists a distance per interior waypoint, increasing, inside pathLength', () => {

@@ -8,7 +8,7 @@ import { ICONS } from './icons.ts';
 import { towerIcon } from './towerIcons.ts';
 import { offerMarkup, ordersMarkup } from './cards.ts';
 import { stackMods } from '../sim/cards.ts';
-import { ABILITIES, COMMANDER, MUTATORS, SQUAD } from '../sim/dynamics.ts';
+import { ABILITIES, ARCING, COMMANDER, TERRAIN, MUTATORS, SQUAD } from '../sim/dynamics.ts';
 import { ACTS, PHASES, isOpen, type CampaignProgress, type Medal, type Phase } from '../game/campaign.ts';
 
 export type Screen = 'menu' | 'journey' | 'briefing' | 'closing' | 'playing' | 'paused' | 'settings' | 'help' | 'victory' | 'defeat';
@@ -43,6 +43,10 @@ export type UiAction =
   | { type: 'campaign' } | { type: 'phase'; n: number } | { type: 'deploy' } | { type: 'journey' } | { type: 'next' } | { type: 'continue' }
   | { type: 'alert'; x: number; z: number } | { type: 'follow' } | { type: 'freecam' } | { type: 'freeze' } | { type: 'recenter' }
   | { type: 'setting'; key: keyof Settings; value: Settings[keyof Settings] };
+
+/** A lane stage whose rock cuts the line of fire, and one where guns stand only on marked pads (LaneStage.terrain). */
+const walled = (sim: CombatSim): boolean => sim.mode === 'lane' && (sim as Sim).map.walls;
+const marked = (sim: CombatSim): boolean => sim.mode === 'lane' && !!(sim as Sim).stage.terrain;
 
 export interface HudState {
   sim: CombatSim;
@@ -605,6 +609,8 @@ export class Ui {
     if (s.build) {
       const spec = TOWERS[s.build];
       if (sim.credits < spec.levels[0].cost) return `${spec.name} needs ${spec.levels[0].cost} credits`;
+      // Where rock cuts the line of fire the first purchases are told so: the dots on the road show what the pad sees.
+      if (walled(sim) && sim.towers.length < 3) return ARCING.includes(s.build) ? `${spec.name}: fires over the rock from any pad` : `${spec.name}: bright dots are the road it sees · rock blocks the rest`;
       return `${spec.name}: ${spec.role}`;
     }
     if (siege) {
@@ -612,6 +618,7 @@ export class Ui {
       if (sim.wave === 0) return 'Arrows show where the swarm will come from';
       return sim.wave >= 3 && sim.wave < 5 && sim.strikeCooldown === 0 && sim.enemies.length > 15 ? 'Artillery strike is ready' : '';
     }
+    if (sim.towers.length === 0 && marked(sim)) return 'Guns stand only on the steel pads · ledges reach further and see over the rock';
     if (sim.towers.length === 0) return s.touch ? 'Pick a tower, then tap a pad beside the lane' : 'Pick a tower (1–5), then click a pad beside the lane';
     if (sim.wave === 0) return 'Ready? Start the first wave';
     if (sim.wave >= 1 && sim.wave < 3 && !s.selected && sim.towers.every((t) => t.level === 0) && sim.credits >= 80) return 'Select a built tower to upgrade it';
@@ -887,6 +894,8 @@ export class Ui {
     if (now.reveal || next?.reveal) stats += row('Mark', now.reveal ?? 0, next?.reveal, (v) => (v ? `${v} s` : 'none'));
     // Campaign dynamics: the squad this tower is part of, and the combo it is linked into.
     if (sim.inSquad(tower)) stats += `<div class="dyn"><dt>Squad</dt><dd>${SQUAD[TOWERS[tower.kind].div].label.split(': ')[1]}</dd></div>`;
+    if (tower.high) stats += `<div class="dyn"><dt>High ground</dt><dd>+${Math.round(TERRAIN.highRange * 100)}% range, sees over the rock</dd></div>`;
+    else if (walled(sim)) stats += `<div class="dyn"><dt>Line of fire</dt><dd>${ARCING.includes(tower.kind) ? 'Fires over the rock' : 'Rock blocks it'}</dd></div>`;
     if (sim.rallied(tower)) stats += `<div class="dyn"><dt>Rally</dt><dd>Commander: +${Math.round(COMMANDER.rallyRate * 100)}% fire rate</dd></div>`;
     if (sim.dynamics?.combos && tower.kind === 'tesla' && sim.linkedCryo(tower)) stats += `<div class="dyn"><dt>Combo</dt><dd>Thermal Shock ×2</dd></div>`;
     if (sim.dynamics?.combos && tower.kind === 'incin') stats += `<div class="dyn"><dt>Combo</dt><dd>Lights Polymer coats</dd></div>`;

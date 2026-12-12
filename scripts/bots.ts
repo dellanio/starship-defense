@@ -1,5 +1,6 @@
 // Simulated players for balancing, driven only through the public simulation API.
 import { TOWERS, type Difficulty, type TowerKind } from '../src/sim/config.ts';
+import { ARCING, TERRAIN } from '../src/sim/dynamics.ts';
 import { pressureIndex } from '../src/sim/economics.ts';
 import type { LaneMap } from '../src/sim/laneMap.ts';
 import { FREE_LANE_STAGE, type LaneStage } from '../src/sim/stage.ts';
@@ -33,6 +34,10 @@ export const PROFILES = {
   casual: { spread: 0.35, think: 4, actions: 2, strike: false, plan: MIXED },
   /** Places almost anywhere in range and looks up rarely. */
   novice: { spread: 0.55, think: 6, actions: 2, strike: false, plan: MIXED },
+  /** The expert's purchases on pads picked at random: what the same guns are worth when the position is not chosen. */
+  scatter: { spread: 1, think: 0.5, actions: 1, strike: true, plan: MIXED },
+  /** The same with the role-aware choice of towers. */
+  kitScatter: { spread: 1, think: 0.5, actions: 1, strike: true, plan: [], kit: true },
   /** Expert habits with a single weapon. */
   oneWeapon: { spread: 0, think: 0.5, actions: 1, strike: false, plan: ['pulse'] },
   /** Never builds. */
@@ -52,20 +57,28 @@ export const PROFILES = {
 export type ProfileName = keyof typeof PROFILES;
 
 const rankings = new Map<LaneMap, Map<number, [number, number][]>>();
-/** Every tile that reaches the lane at this range, longest stretch of lane first. */
-function ranked(map: LaneMap, range: number): [number, number][] {
+/** The reach of a gun of this range on this tile: high ground adds its share. */
+const reachAt = (map: LaneMap, col: number, row: number, range: number) => (map.tileType(col, row) === 'high' ? range * (1 + TERRAIN.highRange) : range);
+
+/**
+ * Every tile that reaches the lane at this range, longest stretch of lane first. A `direct` gun counts only the road it has a line of fire to
+ * (LaneMap.sees: all of it where the stage has no walls).
+ */
+function ranked(map: LaneMap, range: number, direct = true): [number, number][] {
   let byRange = rankings.get(map);
   if (!byRange) { byRange = new Map(); rankings.set(map, byRange); }
-  let list = byRange.get(range);
+  const slot = direct ? range : -range;
+  let list = byRange.get(slot);
   if (!list) {
     const scored: [number, number, number][] = [];
     // Every road a bug may walk counts, whole (the stretch two roads share counts once per road); with one trail this is the main path alone, as always.
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) {
-      const covered = map.routes.reduce((all, { path: PATH }) => all + PATH.reduce((sum, p, i) => sum + (i && Math.hypot(p.x - map.tileX(c), p.z - map.tileZ(r)) <= range ? p.d - PATH[i - 1].d : 0), 0), 0);
+      const reach = reachAt(map, c, r, range);
+      const covered = map.routes.reduce((all, { path: PATH }) => all + PATH.reduce((sum, p, i) => sum + (i && Math.hypot(p.x - map.tileX(c), p.z - map.tileZ(r)) <= reach && (!direct || map.sees(c, r, p.x, p.z)) ? p.d - PATH[i - 1].d : 0), 0), 0);
       if (covered > 0) scored.push([c, r, covered]);
     }
     list = scored.sort((a, b) => b[2] - a[2]).map(([c, r]) => [c, r]);
-    byRange.set(range, list);
+    byRange.set(slot, list);
   }
   return list;
 }
@@ -83,9 +96,10 @@ const wrap = (angle: number) => Math.abs(Math.atan2(Math.sin(angle), Math.cos(an
  */
 export function stretch(map: LaneMap, col: number, row: number, range: number, path = map.path): { length: number; turn: number } {
   const x = map.tileX(col), z = map.tileZ(row);
+  const reach = reachAt(map, col, row, range);
   let length = 0, first = -1, last = -1;
   for (let i = 1; i < path.length; i++) {
-    if (Math.hypot(path[i].x - x, path[i].z - z) > range) continue;
+    if (Math.hypot(path[i].x - x, path[i].z - z) > reach || !map.sees(col, row, path[i].x, path[i].z)) continue;
     length += path[i].d - path[i - 1].d;
     if (first < 0) first = i;
     last = i;
@@ -101,13 +115,14 @@ export function stretch(map: LaneMap, col: number, row: number, range: number, p
 const LATERAL = 0.6;
 export function aligned(map: LaneMap, col: number, row: number, range: number, path = map.path): number {
   const x = map.tileX(col), z = map.tileZ(row);
+  const reach = reachAt(map, col, row, range);
   let best = 0, run = 0, runHeading = 0, start = 1;
   const close = (end: number) => {
     const ux = Math.cos(runHeading), uz = Math.sin(runHeading);
     let along = 0;
     for (let i = start; i <= end; i++) {
       const dx = path[i].x - x, dz = path[i].z - z;
-      if (Math.hypot(dx, dz) <= range && Math.abs(dx * uz - dz * ux) <= LATERAL) along += path[i].d - path[i - 1].d;
+      if (Math.hypot(dx, dz) <= reach && Math.abs(dx * uz - dz * ux) <= LATERAL && map.sees(col, row, path[i].x, path[i].z)) along += path[i].d - path[i - 1].d;
     }
     best = Math.max(best, along);
   };
@@ -127,7 +142,7 @@ export function rankFor(map: LaneMap, kind: TowerKind): [number, number][] {
   const first = TOWERS[kind].levels[0];
   // A strip needs no trench-side pad: its plane circles it `orbit` tiles out and shoots `range` round itself, so that is the reach that counts.
   const range = rule === 'anywhere' ? (first.orbit ?? 0) + first.range : first.range;
-  if (!rule || rule === 'anywhere') return ranked(map, range);
+  if (!rule || rule === 'anywhere') return ranked(map, range, !ARCING.includes(kind));
   let byKind = placements.get(map);
   if (!byKind) { byKind = new Map(); placements.set(map, byKind); }
   let list = byKind.get(kind);

@@ -1,7 +1,7 @@
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
 import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
-import { ABILITIES, COMBO, COMMANDER, MUTATORS, SQUAD, SQUAD_LINK, SQUAD_SIZE, drawMutators, type Dynamics, type MutatorId } from './dynamics.ts';
+import { ABILITIES, COMBO, COMMANDER, MUTATORS, SQUAD, SQUAD_LINK, SQUAD_SIZE, TERRAIN, drawMutators, type Dynamics, type MutatorId } from './dynamics.ts';
 import {
   AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type Division, type EnemyKind, type Kit, type TargetMode, type TowerKind, type TowerLevel,
@@ -69,6 +69,8 @@ export const RAM = {
 export interface Tower {
   id: number; kind: TowerKind; level: number; col: number; row: number; x: number; z: number;
   cooldown: number; yaw: number; recoil: number; mode: TargetMode; amp: boolean;
+  /** Stands on high ground (LaneTerrain.high): more range, and it sees over walls. Absent everywhere else. */
+  high?: boolean;
   spent: number; kills: number; age: number;
   /** Credits this tower has paid out so far (economy towers). */
   earned: number;
@@ -628,7 +630,8 @@ export abstract class CombatSim {
 
   stats(tower: Tower, level = tower.level): TowerLevel {
     const base = TOWERS[tower.kind].levels[level];
-    const own = tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
+    const boosted = tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
+    const own = tower.high ? { ...boosted, range: boosted.range * (1 + TERRAIN.highRange) } : boosted;
     const aided = this.auras.length === 0 ? own : this.buffed(tower, own);
     const ordered = this.cards.length === 0 ? aided : this.ordered(tower.kind, aided);
     return this.dynamics ? this.dynamic(tower, ordered) : ordered;
@@ -789,8 +792,12 @@ export abstract class CombatSim {
     return false;
   }
 
-  /** Whether a tower may pick this bug: camouflaged bugs need a reveal or a detector, underground ones a detector. */
+  /** Whether the tower has a line of fire to the bug. Always, except in a lane stage with walls (Sim overrides it). */
+  sight(_t: Tower, _e: Enemy): boolean { return true; }
+
+  /** Whether a tower may pick this bug: it needs a line of fire, camouflaged bugs need a reveal or a detector, underground ones a detector. */
   canTarget(e: Enemy, t: Tower): boolean {
+    if (!this.sight(t, e)) return false;
     if (!e.camo && !e.underground) return true;
     if (this.detects(t)) return true;
     return e.camo && !e.underground && e.reveal > 0;
@@ -864,7 +871,7 @@ export abstract class CombatSim {
     let best: Enemy | null = null;
     let bestScore = -Infinity;
     for (const e of this.enemies) {
-      if (!e.alive || ((e.camo || e.underground) && !this.canTarget(e, t)) || (accept && !accept(e))) continue;
+      if (!e.alive || !this.canTarget(e, t) || (accept && !accept(e))) continue;
       const d = Math.hypot(e.x - t.x, e.z - t.z);
       if (d > range + ENEMIES[e.kind].radius * 0.5) continue;
       const score = t.mode === 'first' ? this.progress(e) : t.mode === 'strong' ? e.hp + e.shield + this.progress(e) * 0.001 : -d;

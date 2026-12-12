@@ -1,6 +1,6 @@
 import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
 
-export type TileType = 'pad' | 'path' | 'amp' | 'blocked';
+export type TileType = 'pad' | 'path' | 'amp' | 'blocked' | 'ground' | 'high';
 export interface PathPoint { x: number; z: number; d: number }
 
 /**
@@ -33,14 +33,26 @@ export class LaneMap {
   private readonly pathTiles = new Set<string>();
   private readonly ampSet: Set<string>;
   private readonly blockedSet: Set<string>;
+  /** Marked pads and high ground of a stage with terrain (null without: every free tile is a pad). */
+  private readonly padSet: Set<string> | null;
+  private readonly highSet: Set<string>;
+  /** Whether the blocked tiles stop direct fire. */
+  readonly walls: boolean;
+  readonly high: [number, number][];
+  /** What each tile sees, worked out the first time a gun stands on it: one flag per half-tile cell of the board. */
+  private readonly sightFrom = new Map<string, Uint8Array>();
 
-  constructor(stage: Pick<LaneStage, 'waypoints' | 'amps' | 'blocked' | 'paths'>) {
+  constructor(stage: Pick<LaneStage, 'waypoints' | 'amps' | 'blocked' | 'paths' | 'terrain'>) {
     const waypoints = stage.waypoints;
     this.waypoints = waypoints;
     this.amps = stage.amps;
     this.blocked = stage.blocked;
     this.ampSet = new Set(stage.amps.map(([c, r]) => key(c, r)));
     this.blockedSet = new Set(stage.blocked.map(([c, r]) => key(c, r)));
+    this.padSet = stage.terrain ? new Set(stage.terrain.pads.map(([c, r]) => key(c, r))) : null;
+    this.high = stage.terrain?.high ?? [];
+    this.highSet = new Set(this.high.map(([c, r]) => key(c, r)));
+    this.walls = !!stage.terrain?.sight;
     this.markTiles(waypoints);
     this.path = this.polyline(waypoints);
     this.pathLength = this.path[this.path.length - 1].d;
@@ -107,7 +119,37 @@ export class LaneMap {
     if (this.pathTiles.has(k)) return 'path';
     if (this.blockedSet.has(k)) return 'blocked';
     if (this.ampSet.has(k)) return 'amp';
-    return 'pad';
+    if (this.highSet.has(k)) return 'high';
+    return !this.padSet || this.padSet.has(k) ? 'pad' : 'ground';
+  }
+
+  /**
+   * Whether a gun on this tile has a clear line to a point of the field: no wall (blocked tile) between them. Always true where the stage has
+   * no walls, and from high ground, which looks over them. Read from a grid of half-tile cells, so a point counts as its cell's centre.
+   */
+  sees(col: number, row: number, x: number, z: number): boolean {
+    if (!this.walls) return true;
+    const k = key(col, row);
+    if (this.highSet.has(k)) return true;
+    let cells = this.sightFrom.get(k);
+    if (!cells) {
+      cells = new Uint8Array(COLS * 2 * ROWS * 2);
+      const ox = this.tileX(col), oz = this.tileZ(row);
+      for (let j = 0; j < ROWS * 2; j++) for (let i = 0; i < COLS * 2; i++) {
+        const tx = this.tileX(0) - 0.25 + i * 0.5, tz = this.tileZ(0) - 0.25 + j * 0.5;
+        const steps = Math.max(1, Math.ceil(Math.hypot(tx - ox, tz - oz) / 0.1));
+        let clear = 1;
+        for (let s = 1; s < steps && clear; s++) {
+          const c = Math.round(ox + ((tx - ox) * s) / steps - this.tileX(0)), r = Math.round(oz + ((tz - oz) * s) / steps - this.tileZ(0));
+          if (this.blockedSet.has(key(c, r))) clear = 0;
+        }
+        cells[j * COLS * 2 + i] = clear;
+      }
+      this.sightFrom.set(k, cells);
+    }
+    const i = Math.max(0, Math.min(COLS * 2 - 1, Math.floor((x - this.tileX(0) + 0.5) * 2)));
+    const j = Math.max(0, Math.min(ROWS * 2 - 1, Math.floor((z - this.tileZ(0) + 0.5) * 2)));
+    return cells[j * COLS * 2 + i] === 1;
   }
 
   /** Where each corner of the route lies: the path distance and the position at the middle of its rounded turn. */
@@ -157,7 +199,7 @@ const made = new WeakMap<LaneStage, LaneMap>();
 
 /** The map of a stage, made once: the free-play map for any stage that keeps its ground, else one map per stage. */
 export function laneMapFor(stage: LaneStage): LaneMap {
-  if (stage === FREE_LANE_STAGE || (stage.waypoints === FREE_LANE_STAGE.waypoints && stage.amps === FREE_LANE_STAGE.amps && stage.blocked === FREE_LANE_STAGE.blocked && !stage.paths)) return FREE_LANE_MAP;
+  if (stage === FREE_LANE_STAGE || (stage.waypoints === FREE_LANE_STAGE.waypoints && stage.amps === FREE_LANE_STAGE.amps && stage.blocked === FREE_LANE_STAGE.blocked && !stage.paths && !stage.terrain)) return FREE_LANE_MAP;
   let map = made.get(stage);
   if (!map) { map = new LaneMap(stage); made.set(stage, map); }
   return map;
