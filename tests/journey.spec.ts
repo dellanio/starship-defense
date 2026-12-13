@@ -6,18 +6,19 @@ import type { LaneStage, SiegeStage } from '../src/sim/stage.ts';
 
 /**
  * Plan Task C2, the journey bot: the whole campaign in order. In the simulation the expert (the kit lane player, the siege defence plan) wins
- * phases 1 to 10 one after the other on Commander; in the browser the same order is walked through the real screens (journey, briefing, Deploy,
+ * phases 1 to 10 one after the other on Cadet (on Commander the expert is meant to lose some runs since the retune of 2026-12-12, so the
+ * unbroken walk is checked where winning is the rule); in the browser the same order is walked through the real screens (journey, briefing, Deploy,
  * result, Next) with real clicks or taps, the result of each run handed over by the finish hook, and the progress read back after a reload at
  * every step. The last win leads to the closing of the campaign.
  */
 test.describe.configure({ timeout: 600_000 });
 
-test('the expert bot wins the ten phases in order on Commander', () => {
+test('the expert bot wins the ten phases in order on Cadet', () => {
   test.skip(test.info().project.name !== 'desktop-chrome', 'rules are platform independent');
   for (const p of PHASES) {
     const won = p.mode === 'lane'
-      ? play('commander', 'expert', 1, p.stage as LaneStage).won
-      : playSiege('commander', 'defence', 1, { stage: p.stage as SiegeStage }).won;
+      ? play('cadet', 'expert', 1, p.stage as LaneStage).won
+      : playSiege('cadet', 'defence', 1, { stage: p.stage as SiegeStage }).won;
     expect(won, `phase ${p.n}, ${p.name}`).toBe(true);
   }
 });

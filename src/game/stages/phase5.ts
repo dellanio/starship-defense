@@ -83,7 +83,9 @@ export const PHASE5: LaneStage = {
   // Measured 2026-12-12 with 20 seeds: Commander 2.1 expert 100%, casual 40%, random pads 15%; 2.15 expert 90%, casual 25%. Ace 1.92 expert 80%,
   // casual 40%; 1.94 75% and 40%; 1.96 65% and 25%: the Ace casual stays closer to the expert here than anywhere else, and neither lives nor
   // credits pull them apart.
-  hp: { commander: 2.12, ace: 1.94 },
+  // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
+  // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
+  hp: { commander: 2.46, ace: 2.31 },
   pattern: 'OPPBPPBF',
   // Field Orders after waves 3 and 6 (spec 2026-12-07-cartas 5.1); Prototype Clearance lends a tower of phase 6.
   cards: { after: [3, 6], prototypes: prototypeCandidates(5) },

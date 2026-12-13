@@ -88,15 +88,16 @@ test('every pad is within reach of a gun and no pad, amp or blocked tile sits on
   expect(PHASE5.amps.length).toBe(2);
 });
 
-test('the pressure shape follows the sawtooth: .5 opener, pressure 1.0-1.1, .6 breathers in waves 4 and 7, the final wave at 1.15; Commander is hardened 2.12x over the law', () => {
+test('the pressure shape follows the sawtooth: .5 opener, pressure 1.0-1.1, .6 breathers in waves 4 and 7, the final wave at 1.15; Commander is hardened 2.46x over the law', () => {
   const shape = PHASE5.waves.map((_, i) => pressureShape(PHASE5, i + 1));
   const want = [0.5, 1.0, 1.05, 0.6, 1.02, 1.1, 0.6, 1.15];
   want.forEach((w, i) => expect(shape[i], `wave ${i + 1}`).toBeCloseTo(w, 1));
   for (const i of [3, 6]) expect(shape[i], `wave ${i + 1} is a breather`).toBeLessThan(0.65);
   for (const i of [1, 2, 4, 5, 7]) expect(shape[i], `wave ${i + 1} is a pressure wave`).toBeGreaterThanOrEqual(0.95);
   // The role-aware players win every difficulty at the law (K1.7 ledger); the stage hardens Commander and Ace, Cadet keeps the waves as they are.
-  expect(PHASE5.hp).toEqual({ commander: 2.12, ace: 1.94 });
-  PHASE5.waves.forEach((_, i) => expect(pressureIndex(PHASE5, 'commander', i + 1), `wave ${i + 1}`).toBeCloseTo(2.12 * shape[i], 10));
+  // Hull factors of the difficulty retune of 2026-12-12 (were 2.12 and 1.94).
+  expect(PHASE5.hp).toEqual({ commander: 2.46, ace: 2.31 });
+  PHASE5.waves.forEach((_, i) => expect(pressureIndex(PHASE5, 'commander', i + 1), `wave ${i + 1}`).toBeCloseTo(2.46 * shape[i], 10));
 });
 
 test('the first phase where the Extractor pays: a breather leaves at least 220 credits of slack for its Mk I and Mk II, on both of them', () => {

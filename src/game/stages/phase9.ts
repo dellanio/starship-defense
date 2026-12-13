@@ -74,7 +74,9 @@ export const PHASE9: LaneStage = {
   bonus: [std(1), std(2), std(3), 250, std(5), std(6)],
   // Tuned with the lane kit bots (tests/campaign-balance.spec.ts).
   // Measured 2026-12-12 with 20 seeds: Commander 1.5 expert 100%, casual 30%, random pads 50%; Ace 1.8 expert 85%, casual 0%.
-  hp: { cadet: 0.75, commander: 1.5, ace: 1.8 },
+  // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
+  // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
+  hp: { cadet: 0.75, commander: 2.11, ace: 1.92 },
   pattern: 'OPPBPF',
   // Field Orders after waves 2 and 4; Prototype Clearance lends the tower of phase 10.
   cards: { after: [2, 4], prototypes: prototypeCandidates(9) },

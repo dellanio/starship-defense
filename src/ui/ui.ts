@@ -9,7 +9,7 @@ import { towerIcon } from './towerIcons.ts';
 import { offerMarkup, ordersMarkup } from './cards.ts';
 import { stackMods } from '../sim/cards.ts';
 import { ABILITIES, ARCING, COMMANDER, TERRAIN, MUTATORS, SQUAD } from '../sim/dynamics.ts';
-import { ACTS, PHASES, isOpen, type CampaignProgress, type Medal, type Phase } from '../game/campaign.ts';
+import { ACTS, PHASES, challengesCount, challengesOf, isOpen, type CampaignProgress, type Challenge, type ChallengeProgress, type Medal, type Phase } from '../game/campaign.ts';
 
 export type Screen = 'menu' | 'journey' | 'briefing' | 'closing' | 'playing' | 'paused' | 'settings' | 'help' | 'victory' | 'defeat';
 
@@ -73,7 +73,7 @@ export interface HudState {
   /** Siege: the player has taken the camera, so the Follow button is offered. */
   cameraManual: boolean;
   /** A campaign run: the medal of this result and whether a next phase can be started. */
-  campaign: { medal: Medal; hasNext: boolean } | null;
+  campaign: { medal: Medal; hasNext: boolean; phase: Phase; difficulty: Difficulty; met: readonly Challenge['id'][] } | null;
 }
 
 const color = (kind: TowerKind) => `#${TOWERS[kind].color.toString(16).padStart(6, '0')}`;
@@ -231,6 +231,7 @@ const SHELL = `
   <div class="modal wide briefing" role="dialog" aria-label="Briefing">
     <p class="eyebrow" data-t="briefAct"></p><h2 data-t="briefName"></h2>
     <div data-el="story"></div>
+    <ul class="challenges" data-el="briefChallenges" aria-label="Challenges"></ul>
     <button class="primary" data-act="deploy">${ICONS.play}<span>Deploy</span></button>
     <button data-act="journey">Journey</button>
   </div>
@@ -288,6 +289,7 @@ ${(['victory', 'defeat'] as const).map((s) => `
     <h2>${s === 'victory' ? 'Victory' : 'Line broken'}</h2>
     <div class="stars" data-el="stars-${s}"></div>
     <dl class="summary" data-el="summary-${s}"></dl>
+    <ul class="challenges" data-el="challenges-${s}" aria-label="Challenges"></ul>
     <p class="note" data-t="tip-${s}"></p>
     <button class="primary" data-act="restart">${ICONS.play}<span>${s === 'victory' ? 'Play again' : 'Retry'}</span></button>
     <button data-act="next" hidden>Next phase</button>
@@ -431,19 +433,28 @@ export class Ui {
   }
 
   /** The journey: ten phases in four acts, each with its state and the medal won on this difficulty. */
-  renderJourney(progress: CampaignProgress, difficulty: Difficulty): void {
+  renderJourney(progress: CampaignProgress, difficulty: Difficulty, done: ChallengeProgress = {}): void {
     const roman = ['I', 'II', 'III', 'IV'];
     this.text('journeyLevel', `Difficulty: ${DIFFICULTY[difficulty].label}`);
     this.el('[data-el="journeyList"]').innerHTML = ACTS.map((act) => `<h3>Act ${roman[act.n - 1]} · ${act.name}</h3><div class="nodes">${PHASES.filter((p) => p.act === act.n).map((p) => {
       const state = !p.playable ? 'ahead' : isOpen(progress, p.n) ? 'open' : 'locked';
       const medal = progress[`${p.id}:${difficulty}`] ?? 0;
       const stars = [1, 2, 3].map((i) => `<u class="${i <= medal ? 'lit' : ''}">&#9733;</u>`).join('');
-      return `<button class="node" data-phase="${p.n}" data-state="${state}" data-medal="${medal}"${state === 'open' ? '' : ' disabled'}><b>${p.n}</b><span>${p.name}</span><i>${p.mode === 'lane' ? 'Lane' : 'Siege'}</i><em aria-label="${medal} of 3 medals">${stars}</em></button>`;
+      // Two marks beside the medals: the challenges of the phase, lit once met (on any difficulty that counts).
+      const met = challengesOf(p).filter((c) => done[`${p.id}:${c.id}`]);
+      const marks = challengesOf(p).map((c) => `<s class="${met.includes(c) ? 'lit' : ''}" title="${c.name}">&#9670;</s>`).join('');
+      return `<button class="node" data-phase="${p.n}" data-state="${state}" data-medal="${medal}" data-challenges="${met.length}"${state === 'open' ? '' : ' disabled'}><b>${p.n}</b><span>${p.name}</span><i>${p.mode === 'lane' ? 'Lane' : 'Siege'}</i><em aria-label="${medal} of 3 medals, ${met.length} of 2 challenges">${stars}<span class="marks">${marks}</span></em></button>`;
     }).join('')}</div>`).join('');
   }
 
   /** The briefing of a phase: where it is, and the few lines that tell why. */
-  setBriefing(phase: Phase): void {
+  /** The two challenges as list items: met ones ticked. `note`, when given, heads the list. */
+  private challengeList(phase: Phase, met: (c: Challenge) => boolean, note: string): string {
+    return `<li class="head">${note}</li>` + challengesOf(phase).map((c) => `<li data-challenge="${c.id}" data-met="${met(c)}"><b>${met(c) ? '&#9670;' : '&#9671;'}</b><span><strong>${c.name}</strong> ${c.text}</span></li>`).join('');
+  }
+
+  setBriefing(phase: Phase, done: ChallengeProgress = {}, difficulty: Difficulty = 'commander'): void {
+    this.el('[data-el="briefChallenges"]').innerHTML = this.challengeList(phase, (c) => !!done[`${phase.id}:${c.id}`], challengesCount(difficulty) ? 'Challenges' : 'Challenges · count on Commander and Ace');
     const act = ACTS.find((a) => a.n === phase.act)!;
     this.text('briefAct', `Act ${['I', 'II', 'III', 'IV'][phase.act - 1]} · ${act.name} · ${phase.mode === 'lane' ? 'Lane' : 'Siege'}`);
     this.text('briefName', phase.name);
@@ -956,6 +967,10 @@ export class Ui {
     here('next').hidden = !(s.campaign && won && s.campaign.hasNext);
     here('journey').hidden = !s.campaign;
     here('menu').hidden = !!s.campaign;
+    const list = this.els.get(`challenges-${screen}`)!;
+    const counts = !!s.campaign && won && challengesCount(s.campaign.difficulty);
+    list.hidden = !counts;
+    list.innerHTML = counts ? this.challengeList(s.campaign!.phase, (c) => s.campaign!.met.includes(c.id), 'Challenges') : '';
     this.els.get(`stars-${screen}`)!.innerHTML = won ? [1, 2, 3].map((i) => `<span class="${i <= stars ? 'lit' : ''}">${ICONS.core}</span>`).join('') : '';
     const minutes = Math.floor(sim.time / 60), seconds = String(Math.floor(sim.time % 60)).padStart(2, '0');
     this.els.get(`summary-${screen}`)!.innerHTML = [

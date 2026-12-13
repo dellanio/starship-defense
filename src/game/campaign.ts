@@ -1,4 +1,5 @@
-import type { Difficulty } from '../sim/config.ts';
+import type { Difficulty, TowerKind } from '../sim/config.ts';
+import type { CombatSim, SimEvent } from '../sim/combat.ts';
 import type { LookId } from '../render/looks.ts';
 import type { LaneStage, SiegeStage } from '../sim/stage.ts';
 import { PHASE1 } from './stages/phase1.ts';
@@ -17,6 +18,61 @@ import { PHASE10 } from './stages/phase10.ts';
 export type Medal = 0 | 1 | 2 | 3;
 /** Best medal per phase and difficulty, keyed "phase-3:ace". */
 export type CampaignProgress = Record<string, Medal>;
+/** Challenges met, keyed "phase-3:flawless" and "phase-3:own". Met once on Commander or Ace, kept for good. */
+export type ChallengeProgress = Record<string, true>;
+
+/** What a run did, as far as the challenges ask. Kept by the game beside the simulation, which knows nothing of it. */
+export interface RunLog {
+  /** Most towers standing at one time. */
+  peakTowers: number;
+  /** Every kind of tower built at some point, sold or not. */
+  kinds: TowerKind[];
+  /** Artillery strikes called. */
+  strikes: number;
+  /** Wall pieces the player added (Siege). */
+  walls: number;
+  soldiersLost: number;
+  /** The second structure of the phase took damage (Salt Flats). */
+  outpostHurt: boolean;
+  /** Transports brought in (Fallen City). */
+  saved: number;
+  lives: number;
+  maxLives: number;
+}
+
+export const newRunLog = (): RunLog => ({ peakTowers: 0, kinds: [], strikes: 0, walls: 0, soldiersLost: 0, outpostHurt: false, saved: 0, lives: 0, maxLives: 0 });
+
+/** Reads the field after a step of the simulation. */
+export function watchRun(log: RunLog, sim: CombatSim): void {
+  log.peakTowers = Math.max(log.peakTowers, sim.towers.length);
+  for (const t of sim.towers) if (!log.kinds.includes(t.kind)) log.kinds.push(t.kind);
+  log.lives = sim.lives;
+  log.maxLives = sim.maxLives;
+  const siege = sim as CombatSim & { outpost?: { hp: number; maxHp: number } | null; saved?: number };
+  if (siege.outpost && siege.outpost.hp < siege.outpost.maxHp) log.outpostHurt = true;
+  if (typeof siege.saved === 'number') log.saved = siege.saved;
+}
+
+/** Counts what only shows as an event. */
+export function noteEvent(log: RunLog, event: SimEvent): void {
+  if (event.type === 'strikeMark') log.strikes += 1;
+  else if (event.type === 'soldier' && event.op === 'down') log.soldiersLost += 1;
+  else if (event.type === 'wall' && event.op === 'place') log.walls += 1;
+}
+
+export interface Challenge {
+  id: 'flawless' | 'own';
+  name: string;
+  /** One line, shown in the briefing. */
+  text: string;
+  met: (run: RunLog) => boolean;
+}
+
+/** The one every phase shares. */
+export const FLAWLESS: Challenge = { id: 'flawless', name: 'Untouched', text: 'Win without losing any base integrity.', met: (run) => run.maxLives > 0 && run.lives >= run.maxLives };
+
+const without = (...kinds: TowerKind[]) => (run: RunLog) => !kinds.some((k) => run.kinds.includes(k));
+const own = (name: string, text: string, met: Challenge['met']): Challenge => ({ id: 'own', name, text, met });
 
 export interface Phase {
   n: number;
@@ -30,6 +86,8 @@ export interface Phase {
   stage: LaneStage | SiegeStage;
   /** False: shown on the journey as still ahead, and cannot be started. */
   playable: boolean;
+  /** The challenge of this phase alone; the other one is FLAWLESS. */
+  challenge: Challenge;
 }
 
 export const ACTS: { n: 1 | 2 | 3 | 4; name: string }[] = [
@@ -48,6 +106,7 @@ export const PHASES: Phase[] = [
       'Something is coming up the trench. Guns stand only on the steel pads: pick the ones that cover the bends.',
     ],
     stage: PHASE1,
+    challenge: own('Short line', 'Win with no more than 8 towers standing at any time.', (run) => run.peakTowers <= 8),
   },
   {
     n: 2, id: 'phase-2', name: 'Salt Flats', act: 1, mode: 'siege', look: 'salt', playable: true,
@@ -57,6 +116,7 @@ export const PHASES: Phase[] = [
       'The swarm comes from the north and the south, and the south goes for the pump. The Tesla, the Vulcan and the Incinerator came in with the water crew.',
     ],
     stage: PHASE2,
+    challenge: own('Dry powder', 'Win without the water pump taking a single hit.', (run) => !run.outpostHurt),
   },
   {
     n: 3, id: 'phase-3', name: 'Echo Canyon', act: 1, mode: 'lane', look: 'canyon', playable: true,
@@ -66,6 +126,7 @@ export const PHASES: Phase[] = [
       'Something heavy has been walking this road. The Drone, the Radar and the Overclock came up the canyon with the relay team.',
     ],
     stage: PHASE3,
+    challenge: own('Straight shots', 'Win without building an Artillery or a Mortar.', without('nova', 'mortar')),
   },
   {
     n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'mine', playable: true,
@@ -75,6 +136,7 @@ export const PHASES: Phase[] = [
       'The last transport brought the Furnace, the Engineer, the Minelayer and the Gunship: the whole arsenal is yours now. The heavy ones are armored.',
     ],
     stage: PHASE4,
+    challenge: own('Guns alone', 'Win without adding a single piece of wall.', (run) => run.walls === 0),
   },
   {
     n: 5, id: 'phase-5', name: 'Fungus Grove', act: 2, mode: 'lane', look: 'grove', playable: true,
@@ -84,6 +146,7 @@ export const PHASES: Phase[] = [
       'The sheds open one after another, each further down the road, and nothing can be shot under a roof. Hold until the last one is empty.',
     ],
     stage: PHASE5,
+    challenge: own('A dozen guns', 'Win with no more than 12 towers standing at any time.', (run) => run.peakTowers <= 12),
   },
   {
     n: 6, id: 'phase-6', name: 'Acid Marsh', act: 3, mode: 'siege', look: 'marsh', playable: true,
@@ -93,6 +156,7 @@ export const PHASES: Phase[] = [
       'Nothing is built on the acid and nothing walks through it, but the ones below cross under. A squad of soldiers came in with the team. Hold the three burrows.',
     ],
     stage: PHASE6,
+    challenge: own('Everyone home', 'Win without losing a soldier.', (run) => run.soldiersLost === 0),
   },
   {
     n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'plateau', playable: true,
@@ -102,6 +166,7 @@ export const PHASES: Phase[] = [
       'Hold the antenna until the call goes out.',
     ],
     stage: PHASE7,
+    challenge: own('Feet on the ice', 'Win without building a Drone or a Gunship.', without('drone', 'gunship')),
   },
   {
     n: 8, id: 'phase-8', name: 'Fallen City', act: 3, mode: 'siege', look: 'city', playable: true,
@@ -111,6 +176,7 @@ export const PHASES: Phase[] = [
       'Four transports will drive in along the streets, each marked a wave ahead. The swarm turns on them, and the blocks hide it from your guns. Lose two and it is over.',
     ],
     stage: PHASE8,
+    challenge: own('No one left behind', 'Bring in all four transports.', (run) => run.saved >= 4),
   },
   {
     n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'ash', playable: true,
@@ -120,6 +186,7 @@ export const PHASES: Phase[] = [
       'The Engineer works where no pad is; the mines need none.',
     ],
     stage: PHASE9,
+    challenge: own('Pads only', 'Win without building an Engineer or a Minelayer.', without('engineer', 'mines')),
   },
   {
     n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'nest', playable: true,
@@ -129,6 +196,7 @@ export const PHASES: Phase[] = [
       'Hold until the Queen comes up. When she falls, the swarm has nowhere left to come from.',
     ],
     stage: PHASE10,
+    challenge: own('No fire support', 'Win without calling an artillery strike.', (run) => run.strikes === 0),
   },
 ];
 
@@ -165,4 +233,20 @@ export function medalFor(lives: number, maxLives: number, won: boolean): Medal {
 export function recordResult(progress: CampaignProgress, phase: Phase, difficulty: Difficulty, medal: Medal): void {
   const k = key(phase, difficulty);
   if (medal > (progress[k] ?? 0)) progress[k] = medal;
+}
+
+/** The two challenges of a phase: the shared one first. */
+export const challengesOf = (phase: Phase): Challenge[] => [FLAWLESS, phase.challenge];
+
+/** Challenges count on Commander and Ace: Cadet is the way to see the story without the squeeze. */
+export const challengesCount = (difficulty: Difficulty): boolean => difficulty !== 'cadet';
+
+/** The challenges a won run met; none on a defeat or on Cadet. */
+export function challengesMet(phase: Phase, difficulty: Difficulty, won: boolean, run: RunLog): Challenge['id'][] {
+  if (!won || !challengesCount(difficulty)) return [];
+  return challengesOf(phase).filter((c) => c.met(run)).map((c) => c.id);
+}
+
+export function recordChallenges(progress: ChallengeProgress, phase: Phase, met: readonly Challenge['id'][]): void {
+  for (const id of met) progress[`${phase.id}:${id}`] = true;
 }

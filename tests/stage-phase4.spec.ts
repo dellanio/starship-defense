@@ -46,13 +46,16 @@ test('seven waves in the sawtooth O P P B P P F, with the arsenal of the schedul
 
 // Re-pinned 2026-12-12 with the mine yard: rails and pits take a quarter of the ground, the Commander hull factor went from 1 to 1.2 and every
 // index rose by a fifth. The shape is the same sawtooth; the breather is now judged against its neighbours instead of a flat .65.
+// The difficulty retune of the same day raised the hull to 1.65: the pins below are the shape at 1.2, scaled by the hull the stage carries.
 test('the pressure follows the sawtooth: .5 opener, pressure 1.15-1.3, a .7 breather in wave 4 and the final wave at 1.3 (Commander)', () => {
   const pi = PHASE4.waves.map((_, i) => pressureIndex(PHASE4, 'commander', i + 1));
   const want = [0.51, 1.15, 1.26, 0.72, 1.22, 1.32, 1.33];
-  want.forEach((w, i) => expect(pi[i], `wave ${i + 1}`).toBeCloseTo(w, 1));
+  const k = (PHASE4.hp?.commander ?? 1) / 1.2;
+  expect(PHASE4.hp?.commander).toBe(1.65);
+  want.forEach((w, i) => expect(pi[i] / k, `wave ${i + 1}`).toBeCloseTo(w, 1));
   // The three waves of the second block are never easier than the breather's neighbours.
   expect(pi[3]).toBeLessThan(0.65 * Math.min(pi[2], pi[4]));
-  expect(Math.min(pi[1], pi[2], pi[4], pi[5], pi[6])).toBeGreaterThanOrEqual(1.1);
+  expect(Math.min(pi[1], pi[2], pi[4], pi[5], pi[6]) / k).toBeGreaterThanOrEqual(1.1);
 });
 
 test('the Bulwark: first met in wave 3 as a taste of at most 12% of the threat, a crowd of at least a quarter in wave 5', () => {

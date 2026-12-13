@@ -45,7 +45,8 @@ for (const phase of PHASES.filter((p) => p.n >= 4)) {
 test('phase 6: the Burrower crowd is beaten without a detector, so R1.4 does not hold it to one', () => {
   const p = PHASES[5];
   const runs = Array.from({ length: 10 }, (_, i) => playSiege('commander', 'defence', i + 1, { stage: p.stage as SiegeStage, track: true }));
-  expect(runs.filter((r) => r.won).length / runs.length).toBeGreaterThanOrEqual(0.9);
+  // Since the difficulty retune of 2026-12-12 the expert wins Commander 65 to 85% of the time, not always: the floor follows that target (was 0.9).
+  expect(runs.filter((r) => r.won).length / runs.length).toBeGreaterThanOrEqual(0.6);
   expect(runs.filter((r) => r.firstWave?.optical !== undefined && r.firstWave.optical <= massOf(p.stage, 'burrower')! - 1).length, 'no detector before the mass').toBe(0);
 });
 

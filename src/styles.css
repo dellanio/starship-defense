@@ -499,6 +499,17 @@ body.reduced-motion .alert { animation: none; }
 .node em { grid-area: stars; font-style: normal; display: flex; gap: 2px; font-size: 14px; }
 .node u { text-decoration: none; color: #55603c; }
 .node u.lit { color: var(--gold); }
+.node .marks { margin-left: 8px; display: inline-flex; gap: 2px; font-size: 12px; letter-spacing: 0; }
+.node s { text-decoration: none; color: #55603c; }
+.node s.lit { color: var(--amber); }
+.challenges { list-style: none; margin: 10px 0 14px; padding: 8px 12px; display: grid; gap: 5px; text-align: left; font-size: 13px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.18); }
+.challenges[hidden] { display: none; }
+.challenges .head { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.challenges li[data-challenge] { display: grid; grid-template-columns: 18px 1fr; gap: 6px; align-items: baseline; color: var(--muted); }
+.challenges li b { color: #55603c; }
+.challenges li strong { color: var(--ink); margin-right: 4px; }
+.challenges li[data-met='true'] { color: inherit; }
+.challenges li[data-met='true'] b { color: var(--amber); }
 .node[data-state='open'] { box-shadow: inset 0 0 0 1px var(--amber); }
 .node[data-state='locked'], .node[data-state='ahead'] { opacity: 0.45; cursor: not-allowed; }
 .node[data-state='ahead'] em { visibility: hidden; }
@@ -516,6 +527,8 @@ body.reduced-motion .alert { animation: none; }
   .journey { width: min(760px, 100%); }
   .screen[data-screen='briefing'] .modal { display: grid; grid-template-columns: 1fr 1fr; }
   .screen[data-screen='briefing'] .modal > :not(button) { grid-column: 1 / -1; }
+  .challenges { grid-template-columns: 1fr 1fr; column-gap: 14px; margin: 4px 0 6px; padding: 5px 10px; font-size: 12px; }
+  .challenges .head { grid-column: 1 / -1; }
 }
 #dock .card { max-width: 110px; }
 

@@ -83,7 +83,9 @@ export const PHASE7: LaneStage = {
   // Tuned with the lane bots (tests/campaign-balance.spec.ts): Ace expert and casual win or lose together over a narrow band, so Ace
   // starts on fewer credits than the other two, as in Acid Marsh.
   // Measured 2026-12-12 with 20 seeds: Commander 1.42 expert 90%, casual 15%, random pads 0%; Ace 1.21 expert 85%, casual 10%.
-  hp: { cadet: 0.8, commander: 1.42, ace: 1.21 },
+  // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
+  // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
+  hp: { cadet: 0.8, commander: 1.54, ace: 1.35 },
   pattern: 'OPPBPPBF',
   // Field Orders after waves 3 and 6; Prototype Clearance lends a tower of phase 8.
   cards: { after: [3, 6], prototypes: prototypeCandidates(7) },

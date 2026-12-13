@@ -17,7 +17,9 @@ export const SIEGE_SKILLS = {
   good: { spread: 0.15, think: 2, actions: 2, strike: true, scouts: true },
   /** Middling spots, slow to react, forgets the artillery. */
   casual: { spread: 0.35, think: 4, actions: 2, strike: false, scouts: false },
-};
+  /** The expert's purchases on tiles picked at random inside the wall: what the same guns are worth when the position is not chosen. */
+  scatter: { spread: 1, think: 0.5, actions: 1, strike: true, scouts: true, anywhere: true },
+} satisfies Record<string, { spread: number; think: number; actions: number; strike: boolean; scouts: boolean; anywhere?: boolean }>;
 export type SiegeSkill = keyof typeof SIEGE_SKILLS;
 
 /** `soldiers`: no towers, as many men as the credits allow, walls and artillery. `kit`: the `defence` plan with the towers picked by role (scripts/kit.ts) instead of cycling a list. */
@@ -118,6 +120,13 @@ function choose(sim: SiegeSim, slip: number, scouts = true): [number, number] | 
   return ranked[Math.floor(slip * ranked.length)];
 }
 
+/** Any tile inside the wall that takes a gun, picked by `slip` alone. */
+function yardTile(sim: SiegeSim, slip: number): [number, number] | undefined {
+  const tiles: [number, number][] = [];
+  for (let r = 5; r <= 13; r++) for (let c = 8; c <= 16; c++) if (sim.canBuild(c, r)) tiles.push([c, r]);
+  return tiles[Math.floor(slip * tiles.length)];
+}
+
 export interface SiegeRun {
   won: boolean; wave: number; lives: number; maxLives: number; towers: number; walls: number; kills: number; minutes: number; peak: number;
   soldiers: number; soldiersLost: number;
@@ -136,6 +145,7 @@ export function playSiege(
   { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined, shares = false, track = false, watch = undefined as ((sim: SiegeSim, tick: number) => void) | undefined } = {},
 ): SiegeRun {
   const how = SIEGE_SKILLS[skill];
+  const anywhere = 'anywhere' in how;
   const every = Math.round(how.think * 60);
   let state = seed * 7919 + 13;
   const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
@@ -158,7 +168,7 @@ export function playSiege(
         let saving = false;
         // On the redesigned ground a first gun may not get its usual spot. When bugs bite the base where no gun reaches them, anyone puts the
         // cheapest gun beside them instead of saving for the next one on the list.
-        if (stage.ground) {
+        if (stage.ground && !anywhere) {
           const biter = sim.enemies.find((e) => e.alive && e.attacking && sim.atBase(e) && !sim.towers.some((t) => Math.hypot(t.x - e.x, t.z - e.z) <= TOWERS[t.kind].levels[t.level].range));
           const cheap = biter ? [...kinds].sort((a, b) => TOWERS[a].levels[0].cost - TOWERS[b].levels[0].cost)[0] : undefined;
           // With no credits for it, the gun farthest from them is sold first.
@@ -175,7 +185,7 @@ export function playSiege(
         }
         // The same when the base is bitten and nothing has died for eight seconds while the credits wait for a dearer gun (a detector the
         // hidden bugs call for, say): no one watches that; the gun farthest from the bite is sold to pay for it.
-        if (stage.ground) {
+        if (stage.ground && !anywhere) {
           const biting = sim.enemies.find((e) => e.alive && e.attacking && sim.atBase(e));
           stalled = biting && sim.kills === killsThen ? stalled + every : 0;
           killsThen = sim.kills;
@@ -198,12 +208,12 @@ export function playSiege(
           }
         }
         for (let n = 0; n < how.actions; n++) {
-          const watch = plan === 'defence' ? detectorFor(sim, how.scouts) : null;
+          const watch = plan === 'defence' && !anywhere ? detectorFor(sim, how.scouts) : null;
           if (watch) {
             if (sim.place(watch.kind, watch.spot[0], watch.spot[1])) { built_[watch.kind] = (built_[watch.kind] ?? 0) + 1; firstWave[watch.kind] ??= sim.wave; continue; }
             if (sim.credits < TOWERS[watch.kind].levels[0].cost) { saving = true; break; }
           }
-          const spot = choose(sim, how.spread ? random() * how.spread : 0, how.scouts);
+          const spot = anywhere ? yardTile(sim, random()) : choose(sim, how.spread ? random() * how.spread : 0, how.scouts);
           // The kit plan builds what its roles ask for, and a detector it needs is built past the tower cap of the wave.
           const choice = plan === 'kit' ? pickKind(sim) : null;
           const line = plan === 'kit' ? guns(sim) : sim.towers;

@@ -87,7 +87,9 @@ export const PHASE8: SiegeStage = {
   strike: true,
   // Measured with the siege bots (tests/campaign-balance.spec.ts, ledger K2.13). The expert bot's results jump with small changes here, and Ace's
   // expert and casual players part only on 600-640 credits: Ace starts on 620 (the notes' 560 split neither), and is the hardest on health and lives.
-  hp: { cadet: 0.4, commander: 1.12, ace: 1.3 },
+  // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
+  // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
+  hp: { cadet: 0.4, commander: 1.3, ace: 1.4 },
   economy: {
     cadet: { credits: 700, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 640, lives: SIEGE_DIFFICULTY.commander.lives },

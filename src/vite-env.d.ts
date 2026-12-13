@@ -24,6 +24,8 @@ interface Window {
     look: string;
     /** Number of the campaign phase being played, 0 in free play. */
     campaign: number;
+    /** Challenges the finished campaign run met, and every one kept in the save ("phase-3:own"). */
+    challenges: { met: string[]; saved: string[] };
     /** Length of the lane route the field on show draws (0 in a siege). */
     fieldPath: number;
     /** The Ram's phase, how many points of the lane its warning lights, and its charges so far; null with no Ram. */

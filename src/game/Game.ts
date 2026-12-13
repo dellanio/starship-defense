@@ -4,7 +4,7 @@ import { Loop } from '../core/Loop.ts';
 import type { Art } from '../render/towerModels.ts';
 import type { Quality } from '../render/post.ts';
 import { FOCUS, FocusPlanner, sideCenter, sidePressure, type Focus, type FocusBug, type FocusInput } from '../render/focus.ts';
-import { PHASES, endingOf, isOpen, medalFor, recordResult, type Phase } from './campaign.ts';
+import { PHASES, challengesMet, endingOf, isOpen, medalFor, newRunLog, noteEvent, recordChallenges, recordResult, watchRun, type Challenge, type Phase } from './campaign.ts';
 import type { Difficulty } from '../sim/config.ts';
 import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
 import { FREE_LANE_CATALOG, FREE_SIEGE_CATALOG } from '../sim/catalog.ts';
@@ -55,6 +55,10 @@ export class Game {
   private screen: Screen = 'menu';
   /** The campaign phase being played, or null in free play. */
   private campaign: { phase: Phase; difficulty: Difficulty } | null = null;
+  /** What the run in progress did, for the challenges of its phase. */
+  private runLog = newRunLog();
+  /** The challenges the finished run met. */
+  private runMet: Challenge['id'][] = [];
   private returnScreen: Screen = 'menu';
   private build: BuildKind | null = null;
   /** The division tab chosen in the build menu; null until one is, then the first with a tower is shown. */
@@ -224,7 +228,7 @@ export class Game {
     this.clearStage();
     this.sim = this.createAttractSim();
     this.resetRunState();
-    this.ui.renderJourney(this.save.campaign, this.save.settings.difficulty);
+    this.ui.renderJourney(this.save.campaign, this.save.settings.difficulty, this.save.challenges);
     this.setScreen('journey');
   }
 
@@ -235,7 +239,7 @@ export class Game {
     this.sim = this.makeStageSim(phase);
     this.resetRunState();
     this.showPhase(phase, this.sim);
-    this.ui.setBriefing(phase);
+    this.ui.setBriefing(phase, this.save.challenges, this.save.settings.difficulty);
     this.setScreen('briefing');
     // Compile the phase's shaders while the story is read, so the first frame of play does not stall.
     this.view.warmUp();
@@ -256,6 +260,9 @@ export class Game {
   private recordCampaignResult(): void {
     if (!this.campaign || this.sim.phase !== 'won') return;
     recordResult(this.save.campaign, this.campaign.phase, this.campaign.difficulty, medalFor(this.sim.lives, this.sim.maxLives, true));
+    watchRun(this.runLog, this.sim);
+    this.runMet = challengesMet(this.campaign.phase, this.campaign.difficulty, true, this.runLog);
+    recordChallenges(this.save.challenges, this.campaign.phase, this.runMet);
     writeSave(this.save);
   }
 
@@ -299,6 +306,8 @@ export class Game {
   }
 
   private resetRunState(): void {
+    this.runLog = newRunLog();
+    this.runMet = [];
     this.setFreeCamera(false);
     this.build = null;
     this.division = null;
@@ -840,6 +849,7 @@ export class Game {
   private react(event: SimEvent): void {
     this.view.handle(event);
     if (this.attract) return;
+    if (this.campaign) noteEvent(this.runLog, event);
     this.audio.handle(event);
     // Leave free look so the outcome is seen with the HUD back.
     if (event.type === 'end') this.setFreeCamera(false);
@@ -946,6 +956,7 @@ export class Game {
       while (this.accumulator >= STEP && steps++ < 12) {
         this.sim.step(STEP);
         this.accumulator -= STEP;
+        if (this.campaign) watchRun(this.runLog, this.sim);
         this.drainEvents();
       }
       this.drainEvents();
@@ -988,7 +999,7 @@ export class Game {
       best: this.save.best[bestKey(settings.mode, settings.arsenal, settings.difficulty)] ?? 0,
       menuMode: settings.mode,
       cameraManual: !!this.siege && this.view.rig.manual,
-      campaign: this.campaign ? { medal: medalFor(this.sim.lives, this.sim.maxLives, this.sim.phase === 'won'), hasNext: !!PHASES[this.campaign.phase.n]?.playable || !!endingOf(this.campaign.phase) } : null,
+      campaign: this.campaign ? { medal: medalFor(this.sim.lives, this.sim.maxLives, this.sim.phase === 'won'), phase: this.campaign.phase, difficulty: this.campaign.difficulty, met: this.runMet, hasNext: !!PHASES[this.campaign.phase.n]?.playable || !!endingOf(this.campaign.phase) } : null,
     });
     this.publishDiagnostics();
   }
@@ -1029,6 +1040,7 @@ export class Game {
       freeCamera: () => game.freeCamera,
       look: () => game.view.lookId,
       campaign: () => game.campaign?.phase.n ?? 0,
+      challenges: () => ({ met: [...game.runMet], saved: Object.keys(game.save.challenges).sort() }),
       orders: () => ({ offer: game.sim.offer?.map((c) => c.id) ?? null, cards: [...game.sim.cards], prototypes: [...game.sim.prototypes] }),
       stageBuilds: () => game.view.stageBuilds,
       fieldPath: () => game.view.fieldPath,

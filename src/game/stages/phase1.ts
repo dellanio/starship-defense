@@ -49,5 +49,7 @@ export const PHASE1: LaneStage = {
   strike: true,
   // Commander asks for the right pads, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are. Measured
   // 2026-12-12 with 20 seeds: Commander 1.7 expert 100%, casual 0%, the expert's guns on random pads 35%; Ace 1.88 expert 85% (1.82 is 100%, 1.94 falls to 45%).
-  hp: { commander: 1.7, ace: 1.88 },
+  // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
+  // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
+  hp: { commander: 2.06, ace: 1.94 },
 };

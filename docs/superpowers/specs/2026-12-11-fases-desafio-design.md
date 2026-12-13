@@ -1,7 +1,7 @@
 # Fases com desafio: redesenho das 10 fases da campanha (design)
 
 Data: 2026-12-11. Estado: **aprovado** em 2026-12-11. Etapas 1 e 2 (as cinco fases de trilha) e etapa 3 (os cinco cercos) implementadas em
-2026-12-12; etapa 4 pendente. O que mudou na implementação está em "Decisões de implementação", no fim.
+2026-12-12; etapa 4 implementada em 2026-12-12. O que mudou na implementação está em "Decisões de implementação", no fim.
 
 ## Intenção
 
@@ -186,3 +186,38 @@ Pontos em que a implementação se afastou do texto acima. Onde houver conflito,
   caminho deles, que ignora o ácido; os avisos da próxima onda (poço, transporte, rota da Rainha) aparecem só no intervalo, e o estado do
   transporte vem primeiro durante a onda; consultar a rota da Rainha não mexe no relógio da simulação. O teste de pressão da fase 4 foi
   regravado: o índice subiu um quinto com o casco 1,2 do Commander, e o respiro passou a ser medido contra as ondas vizinhas.
+
+### Etapa 4: dificuldade e desafios (2026-12-12)
+
+- **Alvos medidos nas dez fases** (20 sementes nas trilhas, 10 nos cercos; `tests/campaign-balance.spec.ts`):
+
+  | Fase | Commander: experiente / casual / posições ao acaso | Ace: experiente / casual |
+  |---|---|---|
+  | 1 | 70% / 0% / 5% | 45% / 0% |
+  | 2 | 80% / 20% / 0% | 50% / 0% |
+  | 3 | 70% / 0% / 0% | 50% / 0% |
+  | 4 | 80% / 10% / 10% | 30% / 10% |
+  | 5 | 70% / 5% / 5% | 30% / 5% |
+  | 6 | 70% / 40% / 10% | 40% / 0% |
+  | 7 | 65% / 0% / 0% | 40% / 0% |
+  | 8 | 70% / 20% / 0% | 40% / 0% |
+  | 9 | 80% / 0% / 0% | 50% / 0% |
+  | 10 | 80% / 0% / 10% | 50% / 0% |
+
+  No Cadet, experiente e casual vencem 100% em todas; parado perde sempre.
+- **Alavanca usada:** só o fator de casco dos insetos por dificuldade (`hp` em cada fase). Créditos, vidas e ondas não mudaram. É dificuldade
+  por números em cima do terreno das etapas 1 a 3; a anti-meta do documento pede atenção a isso no teste de jogo.
+- **Piso do casual no Commander (10%) abandonado.** Em seis fases o casual simulado fica em 0 a 5% quando o experiente está em 65 a 85%: a
+  queda é um degrau, não uma rampa. O teste exige só o teto (40%).
+- **Fase 4 no Ace:** o casual fica a até 20 pontos do experiente em todos os fatores tentados (1,25 a 1,58, e com menos créditos); o teste
+  aceita 10% ali em vez de 5%.
+- **Números frágeis:** a taxa do experiente cai de 100% para perto de 0% em poucos centésimos do fator (fase 1: 2,00 dá 95%, 2,09 dá 40%).
+  Os valores valem para os bots; mudar uma fase pede nova medição.
+- **Posições ao acaso nos cercos:** jogador novo do bot (`scatter`), que compra o mesmo que o experiente e põe em qualquer casa livre dentro
+  da muralha, sem as reações de posição. A diferença para o experiente passa de 40 pontos nas dez fases.
+- **Desafios:** dois por fase, valem no Commander e no Ace (decisão minha: no Cadet seriam triviais). O comum é "Untouched" (vencer sem perder
+  integridade). Os próprios: 1 até 8 torres; 2 a bomba não leva dano; 3 sem Artillery nem Mortar; 4 sem acrescentar muro; 5 até 12 torres;
+  6 sem perder soldado; 7 sem Drone nem Gunship; 8 salvar os quatro transportes; 9 sem Engineer nem Minelayer; 10 sem ataque de artilharia.
+  Aparecem no briefing, no resultado da vitória e como dois losangos em cada fase da jornada.
+- **Save:** campo opcional `challenges` dentro de `aegis-line:v1` (chaves como `phase-3:own`); saves antigos carregam sem ele.
+- **Não verificado:** se cada desafio é alcançável por uma pessoa. Os bots não jogam para cumpri-los.

@@ -73,7 +73,9 @@ export const PHASE6: SiegeStage = {
   // Measured with the siege bots (tests/campaign-balance.spec.ts): the squad, the Optical and the Mortar make the law's k underrate this arsenal, so
   // every difficulty is harder than the index alone (the phase 5 precedent). Ace is the hardest on credits, not on health: 420 to start, 100 under
   // Commander, is where its expert and casual players part (at 480 both win).
-  hp: { cadet: 1.1, commander: 2.1, ace: 1.75 },
+  // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
+  // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
+  hp: { cadet: 1.1, commander: 2.19, ace: 1.89 },
   economy: {
     cadet: { credits: 600, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: 520, lives: SIEGE_DIFFICULTY.commander.lives },
