@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "Starship Defense",
+  "screenshots": [
+    "1.png",
+    "2.png"
+  ],
+  "errors": [],
+  "console": [
+    "warning: THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported."
+  ],
+  "failedRequests": []
+}

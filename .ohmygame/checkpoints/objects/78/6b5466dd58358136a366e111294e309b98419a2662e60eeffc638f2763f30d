@@ -1,0 +1,16 @@
+{
+  "id": "01a22ce5-4700-7348-b665-86545553278b",
+  "type": "image-to-image",
+  "ai_model": "nano-banana-pro",
+  "prompt": "Photorealistic 3D product render of one military defense turret from a gritty science fiction war. Worn olive-drab and gunmetal painted steel, scratches, dirt, rivets, glossy metal highlights, physically based materials. The turret head sits on a low round armored rotating pedestal, clearly separate from the base. Whole object visible and centred with margin, three-quarter view from slightly above, barrel pointing to the lower left. Plain dark studio background, soft contact shadow. No outlines, no wireframe lines, no cartoon shading, no axis gizmo, no text, no letters, no insignia, no other objects. Use the reference only for the style and the pedestal. Replace the cannon with an electromagnetic pulse coil emitter: a vertical tesla-like coil of stacked copper rings on a thick armored column, three insulated prongs around it, a glowing violet sphere on top. No barrel.",
+  "status": "SUCCEEDED",
+  "progress": 100,
+  "created_at": 1796049553689,
+  "started_at": 1796049553701,
+  "finished_at": 1796049575231,
+  "expires_at": 1796308775231,
+  "image_urls": [
+    "https://assets.meshy.ai/5ecacbd1-0b87-44b3-8fb2-191eb1b055bb/uploads/image_01a22ce5-4700-7348-b665-86545553278b_0.png?Expires=1796308775&Signature=Ge3fdaxnxJnuBLGt1IQeQizIzaWezHIk3znDs8pn1mL6NX6AujItJSvx2sumbnUFdljq9mCMxvHEYUm0YvO3slhnVcZKBtYizd5tB6HzYr1VYf06zAPQqQzs~e08nZlVaWPE79yROVP6ybh3x0leSKaAo4VmcSsSYD5sV61niuu7bBFVycvTZVRq-~nlSLtXPrWz27s9YEAKVdLEiXFgiajHd1obGf5kawnHqAwDmAVR~9UXNDy8C3BNJvod5ODeawk2cVcmbPvxVMetOUuMHSEgDPspM4coOqQLsPaEL-uEs0eB8IJvHKVXaGVAsqLMCEnjtkefHdgkjpk9vPRqxw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+  ],
+  "consumed_credits": 9
+}

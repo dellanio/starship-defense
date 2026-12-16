@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-06T20:20:45.555Z",
+  "sounds": [
+    {
+      "soundId": 67522,
+      "name": "m1a1_abrams_canon_shot_3.flac",
+      "username": "qubodup",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/qubodup/sounds/67522/",
+      "fileName": "67522_m1a1-abrams-canon-shot-3-flac_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.810Z"
+    },
+    {
+      "soundId": 160355,
+      "name": "Air Defense Artillery Avenger Training .50cal (tH4YBTw8vk8).flac",
+      "username": "qubodup",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/qubodup/sounds/160355/",
+      "fileName": "160355_air-defense-artillery-avenger-training-5_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-06T20:20:45.549Z"
+    },
+    {
+      "soundId": 161343,
+      "name": "Howitzer Artillery Gun Shot Sound Effect 01",
+      "username": "qubodup",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/qubodup/sounds/161343/",
+      "fileName": "161343_howitzer-artillery-gun-shot-sound-effect_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.810Z"
+    },
+    {
+      "soundId": 165394,
+      "name": "Heavy Machine Gun",
+      "username": "ShawnyBoy",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/ShawnyBoy/sounds/165394/",
+      "fileName": "165394_heavy-machine-gun_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.810Z"
+    },
+    {
+      "soundId": 168707,
+      "name": "Tank Firing",
+      "username": "qubodup",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/qubodup/sounds/168707/",
+      "fileName": "168707_tank-firing_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.810Z"
+    },
+    {
+      "soundId": 182429,
+      "name": "Explosion",
+      "username": "qubodup",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/qubodup/sounds/182429/",
+      "fileName": "182429_explosion_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.810Z"
+    },
+    {
+      "soundId": 342184,
+      "name": "BigGun.wav",
+      "username": "Willary1",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/Willary1/sounds/342184/",
+      "fileName": "342184_biggun-wav_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.810Z"
+    },
+    {
+      "soundId": 387692,
+      "name": "M1919.wav",
+      "username": "morganpurkis",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/morganpurkis/sounds/387692/",
+      "fileName": "387692_m1919-wav_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-06T20:20:45.551Z"
+    },
+    {
+      "soundId": 398283,
+      "name": "Explosion",
+      "username": "FlashTrauma",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/FlashTrauma/sounds/398283/",
+      "fileName": "398283_explosion_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.810Z"
+    },
+    {
+      "soundId": 482122,
+      "name": "Clean Machine Gun Burst",
+      "username": "qubodup",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/qubodup/sounds/482122/",
+      "fileName": "482122_clean-machine-gun-burst_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-02T14:26:49.809Z"
+    },
+    {
+      "soundId": 855655,
+      "name": "An automatic rifle being shot once // metallic and punchy sounding",
+      "username": "serøutōnin--deprivəd",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855655/",
+      "fileName": "855655_an-automatic-rifle-being-shot-once-metal_preview-hq.ogg",
+      "quality": "hq",
+      "format": "ogg",
+      "downloadedAt": "2026-12-06T20:20:45.551Z"
+    }
+  ]
+}

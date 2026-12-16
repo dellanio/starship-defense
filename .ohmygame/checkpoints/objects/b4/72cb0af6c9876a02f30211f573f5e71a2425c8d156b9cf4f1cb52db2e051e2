@@ -1,0 +1,12 @@
+{
+  "id": "marsh",
+  "source": "model.glb",
+  "triangles": 11991,
+  "lodTriangles": 4990,
+  "height": 4.5,
+  "footprint": [
+    9.109,
+    9.161
+  ],
+  "scale": 4.9053
+}

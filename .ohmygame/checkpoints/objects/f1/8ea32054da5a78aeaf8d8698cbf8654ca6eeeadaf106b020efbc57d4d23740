@@ -1,0 +1,317 @@
+{
+ "aurora": {
+  "id": "aurora",
+  "sky": {
+   "horizon": [
+    0.062,
+    0.031,
+    0.022
+   ],
+   "low": [
+    0.012,
+    0.012,
+    0.03
+   ],
+   "zenith": [
+    0.003,
+    0.005,
+    0.017
+   ],
+   "band": [
+    0.05,
+    0.022,
+    0.012
+   ],
+   "far": [
+    0.03,
+    0.014,
+    0.013
+   ],
+   "stars": 1,
+   "sun": null,
+   "moons": [
+    {
+     "dir": [
+      -0.42,
+      0.17,
+      -0.89
+     ],
+     "size": 0.055,
+     "tone": [
+      0.62,
+      0.64,
+      0.7
+     ]
+    },
+    {
+     "dir": [
+      0.16,
+      0.25,
+      -0.95
+     ],
+     "size": 0.024,
+     "tone": [
+      0.58,
+      0.4,
+      0.3
+     ]
+    }
+   ]
+  },
+  "fog": {
+   "color": [
+    0.062,
+    0.031,
+    0.022
+   ],
+   "nearScale": 1.2
+  },
+  "exposure": 1.22,
+  "lights": {
+   "hemiSky": 10135768,
+   "hemiGround": 9067062,
+   "hemi": [
+    1.15,
+    1.9
+   ],
+   "key": {
+    "color": 16765604,
+    "intensity": [
+     3,
+     3.7
+    ],
+    "pos": [
+     -8,
+     11,
+     7
+    ]
+   },
+   "rim": {
+    "color": 8363519,
+    "intensity": 1.5,
+    "pos": [
+     7,
+     5,
+     -10
+    ]
+   }
+  },
+  "ground": {
+   "sand": 8209703,
+   "rust": 4858646,
+   "pale": 11696716,
+   "trodden": 5518890
+  },
+  "rocks": {
+   "tone": 7160880,
+   "dark": 4664352
+  },
+  "backdrop": "mesas",
+  "landmark": "bunker",
+  "weather": "none",
+  "ambience": {
+   "wind": 0,
+   "hum": 0
+  }
+ },
+ "salt": {
+  "id": "salt",
+  "sky": {
+   "horizon": [
+    0.74,
+    0.71,
+    0.64
+   ],
+   "low": [
+    0.42,
+    0.6,
+    0.84
+   ],
+   "zenith": [
+    0.2,
+    0.4,
+    0.78
+   ],
+   "band": [
+    0.05,
+    0.04,
+    0.025
+   ],
+   "far": [
+    0.6,
+    0.55,
+    0.48
+   ],
+   "stars": 0,
+   "sun": {
+    "dir": [
+     -0.25,
+     0.62,
+     -0.55
+    ],
+    "color": [
+     1,
+     0.95,
+     0.8
+    ],
+    "size": 0.05
+   },
+   "moons": []
+  },
+  "fog": {
+   "color": [
+    0.74,
+    0.71,
+    0.64
+   ],
+   "nearScale": 1.7
+  },
+  "exposure": 0.92,
+  "lights": {
+   "hemiSky": 12572402,
+   "hemiGround": 14931901,
+   "hemi": [
+    1.25,
+    1.9
+   ],
+   "key": {
+    "color": 16773590,
+    "intensity": [
+     3.6,
+     4.2
+    ],
+    "pos": [
+     -4,
+     14,
+     5
+    ]
+   },
+   "rim": {
+    "color": 11455989,
+    "intensity": 0.7,
+    "pos": [
+     7,
+     5,
+     -10
+    ]
+   }
+  },
+  "ground": {
+   "sand": 13485232,
+   "rust": 11050118,
+   "pale": 15657436,
+   "trodden": 10129790
+  },
+  "rocks": {
+   "tone": 12037015,
+   "dark": 9076331
+  },
+  "backdrop": "salt",
+  "landmark": "pump",
+  "weather": "heat",
+  "ambience": {
+   "wind": 0.5,
+   "hum": 0.15
+  }
+ },
+ "canyon": {
+  "id": "canyon",
+  "sky": {
+   "horizon": [
+    0.62,
+    0.3,
+    0.16
+   ],
+   "low": [
+    0.46,
+    0.2,
+    0.15
+   ],
+   "zenith": [
+    0.12,
+    0.1,
+    0.2
+   ],
+   "band": [
+    0.16,
+    0.06,
+    0.02
+   ],
+   "far": [
+    0.2,
+    0.07,
+    0.05
+   ],
+   "stars": 0,
+   "sun": {
+    "dir": [
+     0.62,
+     0.17,
+     -0.5
+    ],
+    "color": [
+     1,
+     0.62,
+     0.3
+    ],
+    "size": 0.06
+   },
+   "moons": []
+  },
+  "fog": {
+   "color": [
+    0.5,
+    0.24,
+    0.14
+   ],
+   "nearScale": 1.35
+  },
+  "exposure": 1.05,
+  "lights": {
+   "hemiSky": 14195322,
+   "hemiGround": 8011044,
+   "hemi": [
+    1,
+    1.7
+   ],
+   "key": {
+    "color": 16751189,
+    "intensity": [
+     3.8,
+     4.4
+    ],
+    "pos": [
+     -13,
+     5.2,
+     6
+    ]
+   },
+   "rim": {
+    "color": 16742976,
+    "intensity": 1,
+    "pos": [
+     7,
+     4,
+     -10
+    ]
+   }
+  },
+  "ground": {
+   "sand": 11098159,
+   "rust": 6958875,
+   "pale": 13666904,
+   "trodden": 6173988
+  },
+  "rocks": {
+   "tone": 9062960,
+   "dark": 5384732
+  },
+  "backdrop": "canyon",
+  "landmark": "bridge",
+  "weather": "dust",
+  "ambience": {
+   "wind": 0.6,
+   "hum": 0
+  }
+ }
+}

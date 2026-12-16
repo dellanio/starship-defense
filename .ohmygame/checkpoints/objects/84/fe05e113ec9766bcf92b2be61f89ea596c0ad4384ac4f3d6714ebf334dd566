@@ -1,0 +1,97 @@
+# Game dynamics: decisions every wave
+
+**Goal:** in the campaign, the player has a real decision to make every 20-30 seconds, beyond placing towers and watching:
+which towers to put side by side, when to call a wave, which risk to take for credits, and when to spend an orbital ability.
+
+**Where it applies:** campaign phases only, through a new `dynamics` field on the stage. Classic and Catalog free play
+(`FREE_LANE_STAGE`, `FREE_SIEGE_STAGE`, catalog stages) leave it unset, so they run exactly the code they ran before.
+The lane regression baseline stays untouched.
+
+**Unlocked gradually:**
+
+| Phase | Unlocked |
+|---|---|
+| 1 | Combos, squad bonus, early call that also cuts cooldowns |
+| 2 | Orbital abilities: Supply Drop and EMP, next to the Strike |
+| 3 and later | Wave mutators: before two waves, pick one of two risks for credits |
+| 3, 5, 7, 9 (lane) | The Commander: one hero on foot the player moves around the field |
+
+## Phase 1: combos and squads (`src/sim/dynamics.ts`, `combat.ts`, `mech/tesla.ts`, `mech/incin.ts`)
+
+- **Thermal Shock.** A Cryo tags the bugs it hits as chilled for 1.6 s. A Tesla with a Cryo standing next to it
+  (within 1.5 tiles, diagonals included) deals double damage to chilled bugs.
+- **Flashpoint.** When the Incinerator's flame touches a bug coated by the Polymer, the coat is used up. The bug burns
+  twice as long and bursts in a blast (radius 1.2, true damage) that hurts the bugs around it.
+- **Squad.** Three or more towers of one division standing side by side (each within 1.5 tiles of another) form a
+  squad. Each tower in the formation takes that division's bonus:
+  - Light: +10% fire rate.
+  - Heavy: +10% damage.
+  - Special: +10% range.
+  - Support: abilities recharge 20% faster.
+- **Feedback on the field:**
+  - A wire of light runs between a linked Cryo and Tesla when the link forms and on every Thermal Shock.
+  - A fire blast marks each Flashpoint.
+  - Rings light up on a division's towers when its squad turns on.
+  - The inspector lists the squad and combo bonuses.
+
+## Phase 2: active economy and orbital abilities
+
+- **Early call.** It still pays its credits, and it now also cuts every ability's remaining cooldown by half the
+  seconds skipped.
+- **Supply Drop (key G).** Aimed like the Strike. The towers within 2.2 tiles fire 40% faster for 10 s. Recharge: 45 s.
+- **EMP (key V).** Stuns every bug on the field for 2.5 s, except bosses, which are only slowed. Recharge: 60 s.
+- **HUD.** Both buttons sit next to the Strike button and show the same charge ring. Ruling: W and E already pan the
+  camera and repair, so the abilities use Q, G and V instead of Q/W/E.
+
+## Phase 3: wave mutators
+
+- When the break before a marked wave opens, two of three risks are on offer:
+  - **Armored:** +30% health, pays +70.
+  - **Swarm:** +40% bugs, pays +60.
+  - **Rush:** half the gap between spawns, pays +50.
+- Taking one pays at once. Calling the wave without taking one simply skips the offer, and nothing blocks the game.
+- The draw uses its own seeded stream, never `Math.random`.
+
+## Phase 4: the Commander (2026-12-11)
+
+**Goal:** in the lane phases from 3 on, the player has one unit to place by hand every wave: where the Commander stands
+decides which towers he rallies and which bugs he shoots, and standing in the trench costs him health.
+
+- **Where:** lane campaign phases 3, 5, 7 and 9 (`dynamics.commander`). Ruling: the siege phases already have the hired
+  soldiers as their unit on foot, so the Commander stays out of them. Cost if wrong: a siege player has no hero.
+- **The unit** (`src/sim/commander.ts`, numbers in `COMMANDER` in `dynamics.ts`): starts at a post beside the trench
+  near the base. Health 160, walks 2.2 tiles/s in a straight line to the spot ordered, clamped to the field.
+- **Rally:** towers within 1.6 tiles of him fire 20% faster. He turns to watch the nearest bug within 2.6 tiles.
+- **Ruling: he does not shoot.** The first version gave him a soldier's rifle (8 damage a round). Standing at his post
+  near the base, the simulated players won far too often: Commander casual on phase 5 went from 80% to 100% and every
+  lane phase broke a ceiling (8 targets failed). Even 1 damage a round lifted Ace expert on phase 7 from 70% to 100%,
+  because every bug that leaks walks past him. With no rifle and a 20% rally the figures match the run without him.
+  Cost if wrong: he is a support officer, not a fighter; a rifle can come back with a post away from the base.
+- **Risk:** every ground bug within reach of him bites (8 health a second per point of the bug's leak). At 0 he is down
+  for 15 s and comes back at his post. He heals 8 a second after 4 s without a bite, and fully between waves.
+- **Input:** key H or the Commander button arms the order; the next tap on the field sends him there. Right click
+  still cancels. Ruling: C is the free camera, so the Commander uses H.
+- **Feedback:** the Meshy soldier drawn larger with a gold ring, a health bar, a marker where he is sent, the soldier
+  down and return effects and sounds, and a Rally line in the inspector of the towers he covers.
+- **Bots:** they never move him; he holds his post. Balance targets are measured with him there.
+
+## Later goals (not in this pass)
+
+- An attackable Extractor in the siege.
+- A research tree between runs, kept in the existing save under key `aegis-line:v1`.
+- A Saboteur bug that needs its own model.
+
+The Queen already broods in phases and the Ram already enrages at half health, so phased bosses exist today.
+
+## Balance rulings
+
+- **Squads are a formation.** The first version counted any three towers of one division on the field. The simulated
+  players then won too often: Commander casual on phase 3 went from 70% to 95%, and 11 balance targets failed. Every
+  player gets that bonus without deciding anything. With the side-by-side rule the targets hold again.
+- **Phase 1, Ace.** Bug health goes from 1.77 to 1.79. Even a +6% light squad pushed the expert from 95% to 100%,
+  over the 95% ceiling. At 1.79 the expert wins 70% and the casual 0%.
+
+## Checks
+
+- `tests/dynamics.spec.ts` covers each rule above, plus a check that free play is unchanged.
+- The full Playwright suite runs, including `lane-regression` and `campaign-balance`.

@@ -1,0 +1,123 @@
+# Field Orders (cartas de campo) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** In campaign phases that declare `cards`, after two marked waves the game pauses on a three-card offer; the picked card changes that phase only.
+
+**Architecture:** Cards are data (`src/sim/cards.ts`: `CARDS`, eligibility, a seeded draw on its own stream). `CombatSim` keeps the phase's cards and a pending offer, applies tower modifiers inside `stats()` after amp and auras, and routes credits, base, Strike and walls through card-aware points. `economics.ts` applies the same card list for the R2k guard and the bots. The offer screen and the active-orders strip are DOM in `src/ui`.
+
+**Tech Stack:** TypeScript, Vite, Three.js, Playwright (pure specs on desktop-chrome, browser specs on 3 projects), Python/PIL for art conversion, Codex CLI for art generation.
+
+**Spec:** `docs/superpowers/specs/2026-12-07-cartas-design.md`
+
+## Global Constraints
+
+- Free play untouched: `tests/fixtures/lane-baseline.json` and lane-regression never edited; difficulty and siege-difficulty green after every task.
+- Phases 1-3 frozen and offer no cards; only phases whose stage has `cards` offer (phases 4 and 5 in this plan; 6-10 get theirs in the kit tasks that build them).
+- No `Math.random` in `src/sim`; the draw uses its own seeded stream (like `mechRandom`), so the shared and mech streams are unchanged.
+- Save key `aegis-line:v1` unchanged: cards belong to the run and are not saved.
+- English UI, olive military style, physical projectiles, nothing neon.
+- Nothing paid without a fresh explicit yes with the count/cost: the Codex art (24 images) waits for the user's yes.
+- No `src/` edits while a long test run is in progress. Ledger: `docs/torres-ledger.md`, one line per task, `Cards C<N>:` prefix, rulings as `Ruling: <what> — <why> — <cost if wrong>`.
+- Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Local commits only, never push.
+
+## Review Focus
+
+1. Number keys 1-3 while the offer is open must pick a card and never select or build a tower (the dock uses 1-5); test in C5.
+2. Pause, settings, quit to menu or restart while an offer is pending: resuming shows the same offer; restart draws fresh and clears cards; test in C2 (sim) and C5 (UI).
+3. A Prototype tower sold, upgraded or left standing at victory: sold refunds normally, upgrades work, it never appears in the next phase; test in C2.
+4. Requisition Priority changes upgrade cost: the inspector's price, `upgradeCost`, the bots and the R2k cumulative cost must all agree; test in C2/C3.
+5. Merged early call over a marked wave: the offer opens after the joint clear, countdown frozen, Call wave refused, War Bonds not applied to the early-call bonus; test in C2.
+
+---
+
+### Task C1: Card data and the draw
+
+**Files:**
+- Create: `src/sim/cards.ts`
+- Modify: `src/sim/config.ts` (`TowerSpec.kit?: ('ballistic'|'energy'|'chemical')[]`, filled for existing kinds per spec 5.4), `src/sim/stage.ts` (`cards?: { after: number[] }` on `LaneStage` and `SiegeStage`)
+- Test: `tests/cards-draw.spec.ts`
+
+**Interfaces:**
+- Produces: `type CardId` (20 ids, kebab: `salvage-crews`, `supply-drop`, `requisition-priority`, `war-bonds`, `ballistic-ammunition`, `rapid-feed`, `depleted-uranium`, `heavy-shells`, `capacitor-banks`, `reactor-overcharge`, `chain-amplifier`, `cryo-saturation`, `corrosive-mix`, `reinforced-bulkheads`, `field-repairs`, `strike-recalibration`, `targeting-uplink`, `full-mobilization`, `orbital-priority`, `prototype-clearance`); `type Rarity = 'standard'|'rare'|'epic'|'legendary'`; `type Family = 'logistics'|'ballistics'|'technology'|'fortification'|'command'`; `interface CardDef { id; name; family; rarity; text: string; minWavesLeft?: number; firstOfferOnly?: boolean; needs?: (ctx: DrawContext) => boolean; tower?: TowerMods; economy?: EconomyMods; base?: BaseMods }`; `interface TowerMods { kit?: Kit; kinds?: TowerKind[]; damage?: number; rate?: number; range?: number; splash?: number; dot?: number; armorPierce?: number; chain?: number; slow?: number; damageWhileIntact?: number }` (multipliers as +fractions, pierce/chain/slow additive); `CARDS: Record<CardId, CardDef>`; `RARITY_WEIGHT = { standard: 60, rare: 28, epic: 10, legendary: 5 }`; `interface DrawContext { mode: 'lane'|'siege'; arsenal: readonly TowerKind[]; taken: readonly CardId[]; offerIndex: 0|1; wavesLeftWithBonus: number; prototypeCandidates: readonly TowerKind[] }`; `interface OfferCard { id: CardId; prototype?: TowerKind }`; `drawOffer(ctx: DrawContext, rng: () => number): OfferCard[]`; `prototypeCandidates(phaseN: number): TowerKind[]` lives in `src/game/campaign.ts` (towers in phase N+1's arsenal and not in N's).
+
+- [ ] **Step 1: Write the failing tests** in `tests/cards-draw.spec.ts`: `the same seed draws the same three cards`; `three different cards, none already taken`; `only cards the arsenal can use (no Tesla card without a Tesla, no wall card in the lane)`; `rarity weights over 20 000 draws are 60/28/10/5 within 1.5 points (fallback disabled by a full pool)`; `an empty rarity falls to the one below`; `minWavesLeft 3 keeps War Bonds and Salvage Crews out of a late offer`; `Prototype only in the first offer, only with a candidate, takes half of the legendary draws there, and names a tower from the next phase`; `prototypeCandidates(4) is phase 5's new towers (rail, disc, extractor) and prototypeCandidates(10) is empty`; `every TowerSpec has the kit groups of spec 5.4`.
+- [ ] **Step 2: Run** `npx playwright test tests/cards-draw.spec.ts --project=desktop-chrome` — Expected: FAIL (module missing).
+- [ ] **Step 3: Implement** `src/sim/cards.ts`, the `kit` field, `cards?` on stages and `prototypeCandidates`. The draw picks a rarity by weight, then a card uniformly among the eligible of that rarity (Prototype counted as half the legendary mass in the first offer), falling one rarity down when empty.
+- [ ] **Step 4: Run** the spec and `npx tsc --noEmit -p .` — Expected: PASS, no type errors outside `tests/vulcan.spec.ts`.
+- [ ] **Step 5: Commit** "Field Orders C1: card data, kit groups, seeded three-card draw".
+
+### Task C2: The sim takes cards
+
+**Files:**
+- Modify: `src/sim/combat.ts` (`cards`, `offer`, `cardRng`, `takeCard`, `stats()` card pass, reward/upgrade-cost/strike points, `canUse` with prototypes), `src/sim/sim.ts` and `src/sim/siege/siege.ts` (open the offer at the marked wave's clear; freeze `nextWaveIn`; refuse `callWave` while pending; clear bonus through the card point; base integrity; walls cost/repair)
+- Test: `tests/cards-sim.spec.ts`
+
+**Interfaces:**
+- Consumes: C1's `CARDS`, `drawOffer`, `DrawContext`, `OfferCard`, `prototypeCandidates`.
+- Produces: `CombatSim.cards: CardId[]`, `CombatSim.offer: OfferCard[] | null`, `CombatSim.takeCard(index: 0|1|2): boolean`, `CombatSim.prototypes: TowerKind[]`, events `{ type: 'offer', cards: OfferCard[] }` and `{ type: 'card', card: OfferCard }`; the sim constructor takes the phase's candidates through the stage (`cards: { after, prototypes?: TowerKind[] }`, filled by `campaign.ts`).
+
+- [ ] **Step 1: Write the failing tests**, one per behaviour: `the offer opens when wave 2 of phase 4 is cleared and not before`; `free play and phases 1-3 never offer`; `while the offer is pending the countdown stands still and Call wave is refused`; `a marked wave merged by an early call opens the offer after the joint clear`; one test per card proving exactly its effect (e.g. `Rapid Feed: ballistic rate x1.10, cryo untouched`; `Requisition Priority: upgradeCost x0.85, rounded down`; `Supply Drop: +80 at once`; `War Bonds: clear bonus x1.5, early-call bonus unchanged`; `Reinforced Bulkheads: +3 lives in the lane, +15% in the siege, +5% damage only while lives are full`; `Field Repairs: walls 30% cheaper, damaged walls back to full`; `Orbital Priority: strike cooldown x(1/1.5), damage x1.35`; `Prototype: the tower can be built and upgraded this phase, sold for the normal refund`); `two cards stack (multipliers add, then apply)`; `a restart clears cards and draws again from the seed`; `the same seed and the same picks give the same run (determinism)`.
+- [ ] **Step 2: Run** `npx playwright test tests/cards-sim.spec.ts --project=desktop-chrome` — Expected: FAIL.
+- [ ] **Step 3: Implement.** The card pass in `stats()` runs after amp and auras and only when `cards.length > 0`, so free play keeps the exact old object path. Credits for kills, clear bonus and upgrade cost each go through one helper on `CombatSim`.
+- [ ] **Step 4: Run** the spec, then the pure bundle (every spec without `{ page`) on desktop-chrome in the background — Expected: green except the RED `tests/vulcan.spec.ts`; lane-regression, difficulty and siege-difficulty green.
+- [ ] **Step 5: Commit** "Field Orders C2: the sim opens offers at marked waves and applies the picked cards".
+
+### Task C3: Economics and the R2k guard
+
+**Files:**
+- Modify: `src/sim/economics.ts` (`applyCards(level: TowerLevel, kind: TowerKind, cards: CardId[]): TowerLevel`, `cardCost(kind, level, cards)` with Requisition, `strikeDps(archetype, mode, cards)`), `tests/balance-rules.spec.ts` (rule R2k)
+- Test: `tests/balance-rules.spec.ts`
+
+**Interfaces:**
+- Consumes: C1 `CARDS`, C2's stacking rule (the sim and economics share one `stackMods` from `cards.ts`).
+- Produces: `applyCards`, `cardCost`, `strikeDps`, used by C4's bots.
+
+- [ ] **Step 1: Write the failing test** `R2k: no pair of cards that can be drawn together lifts any tower's value per credit above 1.5x, the Strike counted as a tower`: for every phase with `cards`, every tower in its arsenal (plus its prototype candidates), every archetype and every eligible pair, `perCredit with cards / perCredit without <= 1.5`; and for the reference arsenal of the phase (one of each tower at level 2) plus `strikeDps`, total effective DPS with Orbital Priority + Strike Recalibration over without `<= 1.5`.
+- [ ] **Step 2: Run** `npx playwright test tests/balance-rules.spec.ts --project=desktop-chrome` — Expected: FAIL (functions missing).
+- [ ] **Step 3: Implement**; if a card breaks the cap, lower its number and ledger the Tune line.
+- [ ] **Step 4: Run** the spec — Expected: PASS.
+- [ ] **Step 5: Commit** "Field Orders C3: economics applies cards, guard R2k (towers and Strike)".
+
+### Task C4: Bots, phases 4-5 and calibration
+
+**Files:**
+- Modify: `scripts/kit.ts` (`pickCard(sim: CombatSim): 0|1|2`: highest rarity, ties ballistics > technology > logistics > fortification > command; Prototype adds its tower to the buy list), `scripts/bots.ts` and `scripts/siege-bot.ts` (take the offer when it is pending), `src/game/stages/phase4.ts` (`cards: { after: [2, 5] }`), `src/game/stages/phase5.ts` (`cards: { after: [3, 6] }`), `src/game/campaign.ts` (fill prototypes), phase 4/5 `hp` per difficulty if the targets move
+- Test: `tests/campaign-balance.spec.ts` (targets now with cards), create `tests/cards-band.spec.ts`
+
+- [ ] **Step 1: Write the failing test** `tests/cards-band.spec.ts`: for phases 4 and 5, the weakest and the strongest eligible pair by C3's value are forced on both picks; the commander bot on expert, buying normally, wins 70-100% over 30 seeds with each pair.
+- [ ] **Step 2: Run** it and campaign-balance phases 4-5 — Expected: band test FAIL (no cards on the stages yet); record the campaign-balance numbers with cards.
+- [ ] **Step 3: Implement** the bot rule and the stage fields; re-tune phase 4/5 `hp` per difficulty until the ledger targets hold (idle 0; cadet casual >= 90; commander expert >= 90 and casual 30-80; ace expert 60-95 and casual <= 20); a band failure is fixed with card numbers, never hp. Ledger every Tune line.
+- [ ] **Step 4: Run** campaign-balance, cards-band, bots-kit, difficulty, siege-difficulty, lane-regression — Expected: PASS.
+- [ ] **Step 5: Commit** "Field Orders C4: bots pick cards, phases 4-5 offer them, targets re-tuned".
+
+### Task C5: The offer screen and the active orders
+
+**Files:**
+- Create: `src/ui/cards.ts` (offer screen and active-orders strip markup), `src/ui/cardArt.ts` (art lookup with CSS fallback, like `towerIcons.ts`)
+- Modify: `src/ui/ui.ts` (show the offer on the `offer` event; keys 1/2/3 pick and never reach the dock while open; touch: tap highlights, Confirm commits; inspector arrows with cards), `src/game/Game.ts` (route the pick to `takeCard`; pause/menu keeps the offer), `src/styles.css`, `src/audio/audio.ts` (teletype on open, stamp on confirm)
+- Test: `tests/cards-ui.spec.ts` (3 projects)
+
+- [ ] **Step 1: Write the failing tests**: `phase 4: after wave 2 the offer shows three cards with rarity, family, name and effect`; `desktop: key 2 takes the middle card and builds nothing`; `touch: a tap highlights, Confirm takes it`; `the picked card appears in the active orders strip and the inspector shows the boosted number`; `pause and resume keep the same offer; restart clears the strip`; `nothing on the offer screen is offscreen, covered or clipped (the visual.spec rules)`; `a Prototype card shows its tower picture and that tower appears on the dock after the pick`.
+- [ ] **Step 2: Run** `npx playwright test tests/cards-ui.spec.ts` — Expected: FAIL.
+- [ ] **Step 3: Implement** with CSS frames (chamfered metal, rarity colours of spec 5.3, scanlines) and inline SVG family emblems as the fallback art; tower cards use `towerIcon`.
+- [ ] **Step 4: Run** cards-ui, visual, hud, arsenal-ui, siege-ui, dock-names on 3 projects — Expected: PASS. Capture desktop, phone and landscape screenshots to `artifacts/previews/cards-*.png` and look at them.
+- [ ] **Step 5: Commit** "Field Orders C5: offer screen, active orders, keys and touch".
+
+### Task C6: Card art (Codex) — needs the user's yes
+
+**Files:**
+- Create: `art/cards/` (raw outputs and prompts), `tools/make_card_art.py` (crop, cut, scale to WebP), `src/assets/cards/*.webp`
+- Modify: `src/ui/cardArt.ts` (point to the files), `src/styles.css`
+
+- [ ] **Step 1: Stop and ask** the user for a yes to generate 24 images with Codex (4 rarity frames, 4 family emblems, 16 card illustrations; a terminal background optional), naming the count. Do not generate before the yes.
+- [ ] **Step 2: Generate** with the Codex CLI, style of the tower images (painted 3D, worn olive metal, no neon); keep prompts in `art/cards/PROMPTS.md`.
+- [ ] **Step 3: Convert** with `tools/make_card_art.py` (WebP with alpha, illustrations <= 30 KB, frames <= 40 KB) and wire them in; add to `tests/cards-ui.spec.ts`: `every card shows its art loaded (no fallback)`.
+- [ ] **Step 4: Run** cards-ui on 3 projects; capture and look at the screenshots — Expected: PASS, art consistent.
+- [ ] **Step 5: Commit** "Field Orders C6: card art".
+
+### Task C7: Gate
+
+- [ ] **Step 1: Run** the full suite and the production build plus the release spec — Expected: green (vulcan RED excepted until K2.5).
+- [ ] **Step 2:** Ledger summary of the Cards Tune lines and rulings; update `artifacts/game-progress.md`; local tag `cards-1`.
+- [ ] **Step 3: Commit** "Field Orders gate (C7)".

@@ -1,0 +1,12 @@
+{
+  "id": "nest",
+  "source": "model.glb",
+  "triangles": 12000,
+  "lodTriangles": 5000,
+  "height": 6.0,
+  "footprint": [
+    3.489,
+    3.538
+  ],
+  "scale": 3.1503
+}

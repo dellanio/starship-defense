@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#12150c" />
+    <meta name="description" content="Starship Defense: a 3D frontier tower defense game for desktop and mobile browsers." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 6v9c0 7-5 11-12 13C9 28 4 24 4 17V8z' fill='%23333c24' stroke='%23ffa63d' stroke-width='2'/%3E%3Cpath d='M16 9l5 7-5 7-5-7z' fill='%23ffa63d'/%3E%3C/svg%3E" />
+    <title>Starship Defense</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="Starship Defense battlefield"></canvas>
+      <div id="ui"></div>
+      <div id="boot" role="status"><span></span>Deploying the outpost</div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

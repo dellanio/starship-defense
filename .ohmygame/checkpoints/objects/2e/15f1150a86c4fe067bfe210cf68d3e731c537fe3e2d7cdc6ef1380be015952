@@ -1,0 +1,83 @@
+{
+  "division": 4,
+  "name": "support",
+  "atlas": {
+    "columns": 3,
+    "rows": 2,
+    "cell": 1024
+  },
+  "towers": {
+    "extractor": {
+      "slug": "17-extractor",
+      "cell": [
+        0,
+        0
+      ],
+      "triangles": 4852,
+      "parts": {
+        "base": 3656,
+        "head": 1196,
+        "barrel": null
+      },
+      "scale": 0.455,
+      "footprint": 0.76,
+      "height": 0.861,
+      "muzzleHeight": 0.602,
+      "muzzleReach": 0.195
+    },
+    "mines": {
+      "slug": "18-mine-seeder",
+      "cell": [
+        1,
+        0
+      ],
+      "triangles": 4799,
+      "parts": {
+        "base": 1461,
+        "head": 3338,
+        "barrel": null
+      },
+      "scale": 0.5659,
+      "footprint": 0.78,
+      "height": 0.941,
+      "muzzleHeight": 0.31,
+      "muzzleReach": 0.683
+    },
+    "radar": {
+      "slug": "19-radar",
+      "cell": [
+        2,
+        0
+      ],
+      "triangles": 4738,
+      "parts": {
+        "base": 2861,
+        "head": 1877,
+        "barrel": null
+      },
+      "scale": 0.657,
+      "footprint": 0.74,
+      "height": 1.237,
+      "muzzleHeight": 0.822,
+      "muzzleReach": 0.383
+    },
+    "engineer": {
+      "slug": "20-engineer",
+      "cell": [
+        0,
+        1
+      ],
+      "triangles": 4693,
+      "parts": {
+        "base": 4127,
+        "head": 566,
+        "barrel": null
+      },
+      "scale": 0.4317,
+      "footprint": 0.82,
+      "height": 0.721,
+      "muzzleHeight": 0.506,
+      "muzzleReach": 0.381
+    }
+  }
+}

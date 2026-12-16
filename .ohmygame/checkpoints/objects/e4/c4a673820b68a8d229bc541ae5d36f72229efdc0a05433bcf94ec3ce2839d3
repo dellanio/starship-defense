@@ -1,0 +1,12 @@
+{
+  "id": "plateau",
+  "source": "model.glb",
+  "triangles": 12000,
+  "lodTriangles": 5000,
+  "height": 6.0,
+  "footprint": [
+    3.936,
+    3.938
+  ],
+  "scale": 3.1531
+}
