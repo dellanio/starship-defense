@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import * as THREE from 'three';
 import { limbPose, parseBug, pickDetail, SWARM, type BugModel, type BugMount, type BugSet, type LimbAction, type SwarmKind } from '../src/render/bugModels.ts';
+import { GROWN, growth, triangles } from '../src/render/growths.ts';
 import { Vfx } from '../src/render/vfx.ts';
 import { ENEMIES, type EnemyKind } from '../src/sim/config.ts';
 import { createSeededRandom } from '../src/utils/random.ts';
@@ -218,4 +219,13 @@ test('the queen bursts into more goo than a hatchling, and splats are recycled',
   for (let i = 0; i < 200; i++) vfx.handle({ type: 'kill', kind: 'mite', x: i % 5, y: 0.18, z: 0, reward: 2 });
   expect(goo(vfx).count).toBeLessThanOrEqual(goo(vfx).instanceMatrix.count);
   expect(goo(vfx).instanceMatrix.count).toBeLessThanOrEqual(64);
+});
+
+test('the four new bugs wear growths of their own, each light enough for a whole wave', () => {
+  expect([...GROWN].sort()).toEqual(['bloater', 'howler', 'mender', 'spitter']);
+  for (const kind of GROWN) {
+    const count = triangles(growth(kind));
+    expect(count, kind).toBeGreaterThan(0);
+    expect(count, kind).toBeLessThanOrEqual(600);
+  }
 });

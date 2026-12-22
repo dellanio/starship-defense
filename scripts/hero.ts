@@ -9,6 +9,8 @@ import { ENEMIES } from '../src/sim/config.ts';
  */
 export function leadSquad(sim: CombatSim, placed: boolean): void {
   const c = sim.commander;
+  // Free play has no Commander: its players go on as they were recorded.
+  if (!c) return;
   const core = sim.mode === 'siege' ? { x: 0, z: 0 } : null;
   const live = sim.enemies.filter((e) => e.alive);
   const bite = live.reduce((n, e) => n + ENEMIES[e.kind].leak * (e.elite ? 6 : 1), 0);
@@ -17,7 +19,7 @@ export function leadSquad(sim: CombatSim, placed: boolean): void {
     const close = live.filter((e) => (core ? Math.hypot(e.x, e.z) < 5.5 : e.x > 3)).length;
     if (close >= 10 || (close >= 4 && sim.lives < sim.maxLives * 0.5)) sim.emp();
   }
-  if (!c || c.stance === 'down') return;
+  if (c.stance === 'down') return;
   // The gun that most of the swarm is within reach of: he stands behind it, and Supply falls on it.
   let best: { x: number; z: number } | null = null, most = 0;
   for (const t of sim.towers) {

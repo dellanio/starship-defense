@@ -48,5 +48,5 @@ export const GROWN = Object.keys(GROWTHS) as EnemyKind[];
 export const growth = (kind: EnemyKind): ModelPart => GROWTHS[kind]!();
 /** Most of one kind drawn with their growth at once. */
 export const GROWTH_CAPACITY = 72;
-/** A growth never outlines the bug more than this many triangles (tests/bugs.spec.ts). */
+/** Triangles of a growth, held to a ceiling in tests/bugs.spec.ts. */
 export const triangles = (part: ModelPart): number => [part.hull, part.glow].reduce((n, g) => n + (g ? (g as THREE.BufferGeometry).attributes.position.count / 3 : 0), 0);

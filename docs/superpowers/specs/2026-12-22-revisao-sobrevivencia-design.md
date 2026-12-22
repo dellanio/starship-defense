@@ -90,12 +90,38 @@ Uma vez por setor, quando a base cai a 30%, entra a **Last Stand**: os insetos j
 atiram mais rápido por alguns segundos.
 
 ### Economia
-Preços de compra não mudam: cada torre tem uma razão medida entre valor e custo. A correção é no fim da curva. O pagamento total por onda cresce com o enxame,
-e as patentes de veterano absorvem esse crescimento.
+Preços de compra não mudam: cada torre tem uma razão medida entre valor e custo. A correção é no pagamento. Medido depois da primeira implementação, o
+jogador terminava as fases com quase todas as torres no Mk I, e ninguém comprava uma patente de veterano. Agora o pagamento por abate e por onda vencida sobe ao
+longo da fase, até 1,75 vez na fase 1 e 3 vezes na fase 10 (`payFor`), e a vida dos insetos sobe junto, menos do que o pagamento.
 
 ### O que não muda
 Projéteis físicos, simulação com semente e sem `Math.random`, chave `aegis-line:v1`, tetos de triângulos, chamadas de desenho e texturas, e o jogo livre.
 
 ## Resultado medido
 
-Preenchido ao fim da implementação.
+Jogadores simulados, com o que alguém que chega em ordem carrega (dois pontos de habilidade por fase vencida). Trilhas: 20 sementes; cercos: 10.
+"Ao acaso" é o especialista com as mesmas compras em posições sorteadas. Quem não constrói nada perde sempre.
+
+| Fase | Commander especialista | Commander casual | Commander ao acaso | Ace especialista | Ace casual | Cadet casual |
+|---|---|---|---|---|---|---|
+| 1 | 80% | 0% | 0% | 45% | 0% | 100% |
+| 2 | 70% | 0% | 0% | 40% | 0% | 100% |
+| 3 | 85% | 5% | 20% | 50% | 0% | 100% |
+| 4 | 70% | 0% | 10% | 60% | 0% | 100% |
+| 5 | 70% | 0% | 5% | 50% | 5% | 100% |
+| 6 | 80% | 0% | 10% | 40% | 0% | 100% |
+| 7 | 80% | 5% | 15% | 35% | 0% | 100% |
+| 8 | 80% | 20% | 0% | 40% | 0% | 100% |
+| 9 | 80% | 0% | 0% | 40% | 0% | 100% |
+| 10 | 80% | 0% | 0% | 40% | 0% | 100% |
+
+Nos setores de aproximação, no Commander, o especialista passa sempre e o casual vence de 40 a 60% das vezes.
+
+Arsenal do especialista (Commander, semente 1) no fim de uma partida vencida: fase 4, 16 torres com 24 de 80 patentes; fase 6, 20 torres com 42 de 100;
+fase 8, 20 com 50; fase 10, 20 com 59. Antes do pagamento crescente a fase 10 terminava com 27 de 105. O dinheiro não sobra: há sempre patente por comprar.
+
+Limites destes números:
+
+- O casual simulado não usa artilharia, EMP nem o Comandante. A distância entre ele e o Cadet (0 a 20% contra 100%) é grande; falta saber onde cai uma pessoa.
+- Nos cercos a taxa de vitória salta com centésimos no fator de vida. Os valores são repetíveis, com sementes fixas, e não estáveis a qualquer mudança.
+- O especialista simulado dos cercos passou a escolher posições pela cobertura e a usar Comandante, Supply e EMP. As taxas não se comparam com as de antes.
