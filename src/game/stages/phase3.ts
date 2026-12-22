@@ -55,10 +55,9 @@ export const PHASE3: LaneStage = {
   dynamics: dynamicsFor(3, WAVES.length),
   arsenal: arsenalFor(3),
   strike: true,
-  // Commander asks for the right pads (the expert's guns on pads picked at random lose two runs in three), Ace for near-perfect play: the same
-  // waves with tougher bugs; Cadet keeps them as they are. Measured 2026-12-11 with 20 seeds: Commander 1.7 expert 100%, casual 5%, scatter 35%;
-  // Ace 1.8 expert 80%. The simulated expert falls off a cliff just above these (Commander 1.95 90%, 2.0 30%), so they stay well short of it.
+  // Commander asks for the right pads, Ace for near-perfect play: the same waves with tougher bugs; Cadet softens them.
   // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
   // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
-  hp: { commander: 1.97, ace: 1.85 },
+  // Set on 2026-12-22 for the tides, the skills and the climbing pay (survival.ts), with scripts/autotune.ts.
+  hp: { cadet: 1.976, commander: 3.1, ace: 3.094 },
 };

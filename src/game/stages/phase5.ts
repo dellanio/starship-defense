@@ -79,13 +79,11 @@ export const PHASE5: LaneStage = {
   },
   // Breathers pay more than the standard clear bonus (waves 4 and 7); the rest keep it.
   bonus: [35, 40, 45, 110, 55, 60, 216, 70],
-  // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet keeps them as they are.
-  // Measured 2026-12-12 with 20 seeds: Commander 2.1 expert 100%, casual 40%, random pads 15%; 2.15 expert 90%, casual 25%. Ace 1.92 expert 80%,
-  // casual 40%; 1.94 75% and 40%; 1.96 65% and 25%: the Ace casual stays closer to the expert here than anywhere else, and neither lives nor
-  // credits pull them apart.
+  // Commander asks for good coverage, Ace for near-perfect play: the same waves with tougher bugs; Cadet softens them.
   // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
   // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
-  hp: { commander: 2.46, ace: 2.31 },
+  // Set on 2026-12-22 for the tides, the skills and the climbing pay (survival.ts), with scripts/autotune.ts.
+  hp: { cadet: 1.951, commander: 3.146, ace: 3.023 },
   pattern: 'OPPBPPBF',
   // Field Orders after waves 3 and 6 (spec 2026-12-07-cartas 5.1); Prototype Clearance lends a tower of phase 6.
   cards: { after: [3, 6], prototypes: prototypeCandidates(5) },

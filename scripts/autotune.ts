@@ -48,7 +48,23 @@ for (const level of (asked.length ? asked : ['commander', 'ace', 'cadet']) as Di
     }
     continue;
   }
-  let low = 0, high = Infinity, hp = level === 'commander' ? start : found * 0.9, best: { hp: number; expert: number } | null = null;
+  if (way && level === 'commander') {
+    // A way in is meant to be won, and to hurt: the factor at which the casual player loses about half of them and the expert still gets through.
+    let low = 0, high = Infinity, hp = start, best = { hp, casual: 9 };
+    for (let i = 0; i < 8; i++) {
+      const casual = rate(level, hp, 'casual');
+      console.log(which, level, hp.toFixed(3), `casual ${casual}`);
+      if (Math.abs(casual - 0.5) < Math.abs(best.casual - 0.5)) best = { hp, casual };
+      if (Math.abs(casual - 0.5) <= 0.1) break;
+      if (casual > 0.5) low = hp; else high = hp;
+      hp = high === Infinity ? hp * 1.2 : low === 0 ? hp * 0.85 : (low + high) / 2;
+    }
+    found = best.hp;
+    const expert = rate(level, found, 'expert');
+    console.log('PICK', which, level, found.toFixed(3), `expert ${expert}`, `casual ${best.casual}`, expert >= 0.9 && best.casual <= 0.75 ? 'ok' : 'OUT');
+    continue;
+  }
+  let low = 0, high = Infinity, hp = level === 'commander' ? start : found * (way ? 1.05 : 0.9), best: { hp: number; expert: number } | null = null;
   for (let i = 0; i < 8; i++) {
     const expert = rate(level, hp, 'expert');
     console.log(which, level, hp.toFixed(3), `expert ${expert}`);
