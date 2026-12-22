@@ -20,3 +20,8 @@ art/cards/raw/
 art/towers/pads/
 tools/blender/__pycache__/
 art/landmarks/models/
+
+# Local tooling state: chat history, checkpoints and third-party skills. Never publish.
+.ohmygame/
+ohmygame.json
+.agents/
