@@ -16,6 +16,9 @@ interface Window {
     enemies: number;
     towers: { kind: string; level: number; col: number; row: number; mode: string; aim: { x: number; z: number } | null }[];
     soldiers: { x: number; z: number; hp: number; stance: string }[];
+    /** Sector of the campaign run (the last one is the phase itself); -1 outside a campaign run. */
+    sector: number;
+    pressure: { pressIn: number | null; stood: boolean; champions: string[]; crates: { x: number; z: number; wave: number; kind: string; open: boolean }[]; skills: Record<string, number> };
     commander: { x: number; z: number; hp: number; stance: string; goal: { x: number; z: number } | null } | null;
     strikeCooldown: number;
     speed: number;

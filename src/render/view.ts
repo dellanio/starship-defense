@@ -22,6 +22,7 @@ import type { LandmarkArt } from './landmarks.ts';
 import { LOOKS, type Look } from './looks.ts';
 import type { CampaignLook } from './campaignLooks.ts';
 import { Horde } from './horde.ts';
+import { CrateView } from './crates.ts';
 import { createMaterials, SHELL_RIM, shellLook, type Materials } from './kit.ts';
 import { PostPipeline, type Quality } from './post.ts';
 import { Units } from './units.ts';
@@ -65,6 +66,7 @@ export class View {
   /** The floodlights of the campaign's nights (desktop); they stay in the scene, dark in free play, so no shader is rebuilt. */
   private readonly floods: THREE.SpotLight[] = [];
   private readonly horde: Horde;
+  private readonly crates = new CrateView();
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private revision = -1;
   private readonly rowGhost: THREE.InstancedMesh;
@@ -142,7 +144,7 @@ export class View {
     this.airframes = new Airframes(art.aircraft ?? null, quality === 'low');
     this.scene.add(this.airframes.group, this.mineField.group, this.miniTurrets.group);
     this.horde = new Horde(art.bugs, this.units.shell, quality);
-    this.scene.add(this.environment.group, this.units.group, this.vfx.group, this.horde.group);
+    this.scene.add(this.environment.group, this.units.group, this.vfx.group, this.horde.group, this.crates.group);
     this.scene.background = this.environment.bakeBackdrop(this.renderer);
     // Distance haze: the desert fades into the same dust that fills the horizon.
     this.scene.fog = new THREE.Fog(new THREE.Color(...LOOKS.aurora.fog.color), 30, 74);
@@ -640,7 +642,8 @@ export class View {
       this.siege!.fx.update(siegeSim, this.time);
       this.siege!.soldiers.update(siegeSim.squad.soldiers, this.time, this.rig.camera.position, this.quality === 'high' ? 9 : 6);
     }
-    this.updateHero(sim.mode === 'lane' ? (sim as Sim).commander : null);
+    this.updateHero(sim.commander);
+    this.crates.update(sim, this.time);
     this.units.update(sim, this.time, extraTower, this.rig.camera.position);
     this.horde.update(sim, this.time);
     this.airframes.update(sim.towers, dt);
@@ -654,7 +657,7 @@ export class View {
       fog.near = Math.max(30, this.rig.currentDistance * this.look.fog.nearScale);
       fog.far = fog.near + 44;
     }
-    this.vfx.update(dt, this.rig.camera, sim.projectiles, sim.zones);
+    this.vfx.update(dt, this.rig.camera, sim.globs.length ? [...sim.projectiles, ...sim.globs] : sim.projectiles, sim.zones);
     this.rangeMaterial.uniforms.uTime.value = this.time;
     this.updateCursor(sim, cursor);
     this.updateVent(sim);
@@ -733,6 +736,7 @@ export class View {
     this.rowGhost.geometry.dispose();
     (this.rowGhost.material as THREE.Material).dispose();
     this.horde.dispose();
+    this.crates.dispose();
     this.units.dispose();
     this.vfx.dispose();
     this.post.dispose();

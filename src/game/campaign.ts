@@ -1,7 +1,7 @@
 import type { Difficulty, TowerKind } from '../sim/config.ts';
 import type { CombatSim, SimEvent } from '../sim/combat.ts';
 import type { LookId } from '../render/looks.ts';
-import type { LaneStage, SiegeStage } from '../sim/stage.ts';
+import type { Carry, LaneStage, SiegeStage } from '../sim/stage.ts';
 import { PHASE1 } from './stages/phase1.ts';
 import { PHASE2 } from './stages/phase2.ts';
 import { PHASE3 } from './stages/phase3.ts';
@@ -12,6 +12,9 @@ import { PHASE7 } from './stages/phase7.ts';
 import { PHASE8 } from './stages/phase8.ts';
 import { PHASE9 } from './stages/phase9.ts';
 import { PHASE10 } from './stages/phase10.ts';
+import { SECTORS, type Sector } from './stages/sectors.ts';
+import { carryCredits, survive } from './stages/survival.ts';
+import type { SkillRanks } from '../sim/skills.ts';
 
 /** The journey: ten phases in four acts, alternating the trench (Lane) and the walled base (Siege). */
 
@@ -84,6 +87,8 @@ export interface Phase {
   /** Two or three lines shown before the phase. */
   story: string[];
   stage: LaneStage | SiegeStage;
+  /** The way in: the sectors fought before `stage`, in order. */
+  sectors: Sector[];
   /** False: shown on the journey as still ahead, and cannot be started. */
   playable: boolean;
   /** The challenge of this phase alone; the other one is FLAWLESS. */
@@ -105,7 +110,7 @@ export const PHASES: Phase[] = [
       'You land at the end of Aurora Road. The outpost at the far end does not pick up.',
       'Something is coming up the trench. Guns stand only on the steel pads: pick the ones that cover the bends.',
     ],
-    stage: PHASE1,
+    stage: survive(1, PHASE1), sectors: SECTORS[1],
     challenge: own('Short line', 'Win with no more than 8 towers standing at any time.', (run) => run.peakTowers <= 8),
   },
   {
@@ -115,7 +120,7 @@ export const PHASES: Phase[] = [
       'The crew is pinned inside the wall, and the pump stands outside it, by the south-west corner. If the pump falls, the Flats are lost.',
       'The swarm comes from the north and the south, and the south goes for the pump. The Tesla, the Vulcan and the Incinerator came in with the water crew.',
     ],
-    stage: PHASE2,
+    stage: survive(2, PHASE2), sectors: SECTORS[2],
     challenge: own('Dry powder', 'Win without the water pump taking a single hit.', (run) => !run.outpostHurt),
   },
   {
@@ -125,7 +130,7 @@ export const PHASES: Phase[] = [
       'Fins of rock cut the line of fire: a gun on the canyon floor sees only its own side. The ledges see over the rock, and shells fly over it.',
       'Something heavy has been walking this road. The Drone, the Radar and the Overclock came up the canyon with the relay team.',
     ],
-    stage: PHASE3,
+    stage: survive(3, PHASE3), sectors: SECTORS[3],
     challenge: own('Straight shots', 'Win without building an Artillery or a Mortar.', without('nova', 'mortar')),
   },
   {
@@ -135,7 +140,7 @@ export const PHASES: Phase[] = [
       'The swarm is coming up two shafts, east and west, and it is still digging: twice more the floor will open, and a ring marks the spot one wave ahead. Rails and pits take no tower.',
       'The last transport brought the Furnace, the Engineer, the Minelayer and the Gunship: the whole arsenal is yours now. The heavy ones are armored.',
     ],
-    stage: PHASE4,
+    stage: survive(4, PHASE4), sectors: SECTORS[4],
     challenge: own('Guns alone', 'Win without adding a single piece of wall.', (run) => run.walls === 0),
   },
   {
@@ -145,7 +150,7 @@ export const PHASES: Phase[] = [
       'This attack is organised. Something at the far end is giving the orders, and it is not a soldier.',
       'The sheds open one after another, each further down the road, and nothing can be shot under a roof. Hold until the last one is empty.',
     ],
-    stage: PHASE5,
+    stage: survive(5, PHASE5), sectors: SECTORS[5],
     challenge: own('A dozen guns', 'Win with no more than 12 towers standing at any time.', (run) => run.peakTowers <= 12),
   },
   {
@@ -155,7 +160,7 @@ export const PHASES: Phase[] = [
       'Their notes say some of the bugs travel under the mud and come up where the wall is weakest. Only a sharp eye sees them below.',
       'Nothing is built on the acid and nothing walks through it, but the ones below cross under. A squad of soldiers came in with the team. Hold the three burrows.',
     ],
-    stage: PHASE6,
+    stage: survive(6, PHASE6), sectors: SECTORS[6],
     challenge: own('Everyone home', 'Win without losing a soldier.', (run) => run.soldiersLost === 0),
   },
   {
@@ -165,7 +170,7 @@ export const PHASES: Phase[] = [
       'Two roads climb to it. The north one is ice: they cross it fast and nothing slows them there. The Flyers skip both and come straight over the cliff.',
       'Hold the antenna until the call goes out.',
     ],
-    stage: PHASE7,
+    stage: survive(7, PHASE7), sectors: SECTORS[7],
     challenge: own('Feet on the ice', 'Win without building a Drone or a Gunship.', without('drone', 'gunship')),
   },
   {
@@ -175,7 +180,7 @@ export const PHASES: Phase[] = [
       'The swarm comes out of every street at once now. Some of it you will not see until it is on the wall.',
       'Four transports will drive in along the streets, each marked a wave ahead. The swarm turns on them, and the blocks hide it from your guns. Lose two and it is over.',
     ],
-    stage: PHASE8,
+    stage: survive(8, PHASE8), sectors: SECTORS[8],
     challenge: own('No one left behind', 'Bring in all four transports.', (run) => run.saved >= 4),
   },
   {
@@ -185,7 +190,7 @@ export const PHASES: Phase[] = [
       'Nothing will take a gun but the strip beside the road, and three vents still burn in it: when one wakes, the pads round it go dark for a wave.',
       'The Engineer works where no pad is; the mines need none.',
     ],
-    stage: PHASE9,
+    stage: survive(9, PHASE9), sectors: SECTORS[9],
     challenge: own('Pads only', 'Win without building an Engineer or a Minelayer.', without('engineer', 'mines')),
   },
   {
@@ -195,7 +200,7 @@ export const PHASES: Phase[] = [
       'Twice the nest will break through inside your wall. A ring marks the spot one wave ahead: what stands there is lost.',
       'Hold until the Queen comes up. When she falls, the swarm has nowhere left to come from.',
     ],
-    stage: PHASE10,
+    stage: survive(10, PHASE10), sectors: SECTORS[10],
     challenge: own('No fire support', 'Win without calling an artillery strike.', (run) => run.strikes === 0),
   },
 ];
@@ -250,3 +255,19 @@ export function challengesMet(phase: Phase, difficulty: Difficulty, won: boolean
 export function recordChallenges(progress: ChallengeProgress, phase: Phase, met: readonly Challenge['id'][]): void {
   for (const id of met) progress[`${phase.id}:${id}`] = true;
 }
+
+/** Skill points earned: the best medal of each phase on any difficulty (bronze 1, silver 2, gold 3) and one for each challenge met. */
+export function skillPoints(medals: CampaignProgress, challenges: ChallengeProgress): number {
+  let points = 0;
+  for (const phase of PHASES) {
+    points += Math.max(...(['cadet', 'commander', 'ace'] as Difficulty[]).map((d) => medals[key(phase, d)] ?? 0));
+    for (const c of challengesOf(phase)) if (challenges[`${phase.id}:${c.id}`]) points += 1;
+  }
+  return points;
+}
+
+/** What a won sector hands to the next one. */
+export const carryOn = (phase: Phase, sim: CombatSim, before: Carry): Carry =>
+  ({ skills: before.skills, credits: (before.credits ?? 0) + carryCredits(phase.n, sim.maxLives > 0 ? sim.lives / sim.maxLives : 0), cards: sim.cards.filter((id) => id !== 'prototype-clearance') });
+
+export const freshCarry = (skills: SkillRanks): Carry => ({ skills });

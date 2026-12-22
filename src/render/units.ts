@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BURROW, ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
+import { BURROW, ELITE, ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
 import type { CombatSim, Tower } from '../sim/combat.ts';
 import { TERRAIN } from '../sim/dynamics.ts';
 import { limbPose, modelKind, pickDetail, STRIDE, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
@@ -30,6 +30,13 @@ const BURROWER_SIZE = ENEMIES.burrower.radius / ENEMIES.mite.radius;
 // while something has revealed it, so the player sees what the towers see. Per-instance colour can only darken, so "desaturated" is a grey-olive dimming.
 const CAMO_TINT = new THREE.Color(0.42, 0.44, 0.38);
 const STALKER_SIZE = ENEMIES.stalker.radius / ENEMIES.skitter.radius;
+/** Size of a kind drawn with another's model. */
+const KIND_SIZE: Partial<Record<EnemyKind, number>> = { burrower: BURROWER_SIZE, stalker: STALKER_SIZE, spitter: 1.08, bloater: 1.05, mender: 1.9, howler: 1.4 };
+/** The rim light of the newer kinds, so each reads as itself in a black swarm (campaignLooks.ts keeps the shells dark). Champions burn amber. */
+const KIND_TINT: Partial<Record<EnemyKind, THREE.Color>> = {
+  spitter: new THREE.Color(0.75, 2.1, 0.5), bloater: new THREE.Color(1.9, 1.9, 0.7), mender: new THREE.Color(2.3, 2.1, 1.6), howler: new THREE.Color(2.4, 0.75, 0.45),
+};
+const ELITE_TINT = new THREE.Color(2.1, 1.35, 0.7);
 /** How far down it sinks (in model units, before the size) and how long the dive or the rise takes. */
 const SINK = { depth: 0.38, time: 0.3 };
 /** How long a dead bug lies on the field, and how much of that it spends sinking into it (seconds). */
@@ -321,7 +328,7 @@ export class Units {
     if (!model || model === 'leviathan') return;
     const cap = this.quality === 'high' ? 44 : 14;
     if (this.corpses.length >= cap) this.corpses.shift();
-    this.corpses.push({ kind: model, x, z, yaw: (x * 7.3 + z * 11.9) % 6.283, born: this.shieldUniforms.uTime.value, size: kind === 'burrower' ? BURROWER_SIZE : kind === 'stalker' ? STALKER_SIZE : 1 });
+    this.corpses.push({ kind: model, x, z, yaw: (x * 7.3 + z * 11.9) % 6.283, born: this.shieldUniforms.uTime.value, size: KIND_SIZE[kind] ?? 1 });
   }
 
   clearCorpses(): void { this.corpses.length = 0; }
@@ -405,11 +412,14 @@ export class Units {
       // Foam on the shell: acid green over whatever the frost did, so a coated bug reads at a glance.
       if (e.coat) this.tint.multiply(COAT_TINT);
       if (spec.burrow) this.tint.multiply(BURROWER_TINT).multiplyScalar(1 - sunk * 0.35);
+      if (KIND_TINT[e.kind]) this.tint.multiply(KIND_TINT[e.kind]!);
+      if (e.elite && !e.boss) this.tint.multiply(ELITE_TINT);
       if (e.camo && e.reveal <= 0) this.tint.multiply(CAMO_TINT);
+      const grown = e.elite && !e.boss && e.kind !== 'leviathan' ? ELITE[e.elite.rank].size : 1;
       if (set) {
         this.euler.set(0, yaw, Math.sin(stride) * (flying ? 0 : 0.035));
-        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear) * (spec.burrow ? BURROWER_SIZE : e.kind === 'stalker' ? STALKER_SIZE : 1)));
-        const detail = crowd ? this.closest.get(e.id) ?? 'swarm'
+        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear) * (KIND_SIZE[e.kind] ?? 1) * grown));
+        const detail = e.elite && this.quality === 'high' ? 'near' : crowd ? this.closest.get(e.id) ?? 'swarm'
           : eye === null ? 'far' : pickDetail(eye.distanceTo(this.pos.set(e.x, spec.hover, e.z)), this.quality);
         const level = set[detail];
         level.body.push(this.root, this.tint);
@@ -422,7 +432,7 @@ export class Units {
         }
         this.euler.order = 'XYZ';
       } else if (e.boss) this.ram.pose(e, time, appear);
-      if (blobs < POOL) this.shadowBlobs.setMatrixAt(blobs++, this.compose(this.m, e.x, 0.045, e.z, 0, spec.radius * 1.4));
+      if (blobs < POOL) this.shadowBlobs.setMatrixAt(blobs++, this.compose(this.m, e.x, 0.045, e.z, 0, spec.radius * 1.4 * grown));
       if (e.shield > 0) {
         const left = e.shield / e.maxShield;
         if (rings < POOL) {
@@ -436,11 +446,11 @@ export class Units {
         }
       }
       if (e.slow > 0 && slows < POOL) this.slows.setMatrixAt(slows++, this.compose(this.m, e.x, 0.055, e.z, time * 1.5 + e.id, spec.radius * 1.5));
-      const damaged = e.hp < e.maxHp - 0.5 || e.shield < e.maxShield - 0.5 || e.kind === 'leviathan' || e.kind === 'ram';
+      const damaged = e.hp < e.maxHp - 0.5 || e.shield < e.maxShield - 0.5 || e.kind === 'leviathan' || e.kind === 'ram' || !!e.elite;
       // In a swarm only the big ones carry a bar.
-      if (damaged && bars < POOL && (!(crowd || sim.enemies.length > 24) || BIG.has(e.kind))) {
-        const big = e.kind === 'leviathan' || e.kind === 'ram';
-        const top = big ? 1.9 : spec.hover + spec.radius + 0.5;
+      if (damaged && bars < POOL && (!(crowd || sim.enemies.length > 24) || BIG.has(e.kind) || e.elite)) {
+        const big = e.kind === 'leviathan' || e.kind === 'ram' || !!e.elite;
+        const top = e.elite && !e.boss ? (spec.hover + spec.radius) * grown + 0.55 : big ? 1.9 : spec.hover + spec.radius + 0.5;
         this.bars.setMatrixAt(bars, this.m.makeTranslation(e.x, top, e.z));
         this.barData.setXYZ(bars++, Math.max(0, e.hp / e.maxHp), e.maxShield ? e.shield / e.maxShield : 0, big ? 1.7 : e.kind === 'mite' ? 0.32 : 0.55);
       }

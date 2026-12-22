@@ -687,3 +687,20 @@ body.ordering #topbar [data-act="pause"] { position: relative; z-index: 31; }
   #mutators [data-el='mutatorList'] { flex-direction: row; }
   .mutator { min-width: 150px; min-height: 40px; }
 }
+
+/* Commander skills: three branches side by side, stacked on a phone */
+.skills { width: min(920px, 100%); max-height: calc(100vh - 24px); overflow-y: auto; }
+.branches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.branch { display: flex; flex-direction: column; gap: 6px; }
+.branch h3 { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--amber); }
+.screen .branch .skill:not(.primary) { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 9px 12px; text-align: left; text-transform: none; letter-spacing: 0; font-size: 13px; background: var(--plate); }
+.skill small { grid-column: 1 / -1; color: #dad8c0; line-height: 1.35; font-size: 12px; }
+.skill em { grid-column: 1 / -1; font-style: normal; color: var(--gold); font-size: 11px; }
+.skill[aria-disabled='true'] { opacity: 0.62; }
+.skill .pips { display: inline-flex; gap: 3px; align-items: center; }
+.skill .pips i { width: 9px; height: 9px; background: #1a1f11; box-shadow: inset 0 0 0 1px var(--line); }
+.skill .pips i.lit { background: var(--amber); }
+.journey [data-act='skills'] small { margin-left: 8px; color: var(--gold); }
+@media (max-width: 720px) { .branches { grid-template-columns: 1fr; } }
+/* The last stand: the edge of the picture burns while it holds */
+body.last-stand #topbar::after { content: ''; position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px rgba(255, 90, 30, 0.45); }

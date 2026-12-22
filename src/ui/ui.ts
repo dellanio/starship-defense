@@ -9,9 +9,11 @@ import { towerIcon } from './towerIcons.ts';
 import { offerMarkup, ordersMarkup } from './cards.ts';
 import { stackMods } from '../sim/cards.ts';
 import { ABILITIES, ARCING, COMMANDER, TERRAIN, MUTATORS, SQUAD } from '../sim/dynamics.ts';
+import { BRANCHES, RANK_COST, SKILL_LIST, SKILL_RANKS, pointsSpent, rankOf, type SkillBranch, type SkillId, type SkillRanks } from '../sim/skills.ts';
+import type { Carry } from '../sim/stage.ts';
 import { ACTS, PHASES, challengesCount, challengesOf, isOpen, type CampaignProgress, type Challenge, type ChallengeProgress, type Medal, type Phase } from '../game/campaign.ts';
 
-export type Screen = 'menu' | 'journey' | 'briefing' | 'closing' | 'playing' | 'paused' | 'settings' | 'help' | 'victory' | 'defeat';
+export type Screen = 'menu' | 'journey' | 'briefing' | 'closing' | 'advance' | 'skills' | 'playing' | 'paused' | 'settings' | 'help' | 'victory' | 'defeat';
 
 export interface Settings {
   sfx: number;
@@ -25,6 +27,8 @@ export interface Settings {
   mode: 'lane' | 'siege';
   /** Free play: the classic five towers, or every catalog tower (plan C1). */
   arsenal: 'classic' | 'catalog';
+  /** English is the source; Portuguese is laid over it (src/ui/i18n.ts). */
+  language: 'en' | 'pt';
 }
 
 export type BuildKind = TowerKind | 'wall';
@@ -33,6 +37,7 @@ export type BuildKind = TowerKind | 'wall';
 export interface AlertView { id: string; text: string; label: string; x: number; y: number; angle: number; wx: number; wz: number }
 
 export type UiAction =
+  | { type: 'direct' } | { type: 'advance' } | { type: 'skills' } | { type: 'skillsBack' } | { type: 'respec' } | { type: 'rank'; id: SkillId }
   | { type: 'start' } | { type: 'restart' } | { type: 'menu' } | { type: 'resume' } | { type: 'pause' }
   | { type: 'settings' } | { type: 'help' } | { type: 'back' }
   | { type: 'build'; kind: BuildKind } | { type: 'division'; div: Division } | { type: 'upgrade' } | { type: 'sell' } | { type: 'target' } | { type: 'deselect' }
@@ -77,6 +82,7 @@ export interface HudState {
 }
 
 const color = (kind: TowerKind) => `#${TOWERS[kind].color.toString(16).padStart(6, '0')}`;
+const BRANCH_NAME: Record<SkillBranch, string> = { assault: 'Assault', engineering: 'Engineering', command: 'Command' };
 const MODE_LABEL: Record<TargetMode, string> = { first: 'First', strong: 'Strongest', close: 'Closest' };
 const WALL_COLOR = '#b9b2a2';
 const SOLDIER_COLOR = '#a9bd6a';
@@ -223,7 +229,29 @@ const SHELL = `
     <p class="eyebrow">Planet Hadra</p><h2>Journey</h2>
     <p class="note" data-t="journeyLevel"></p>
     <div data-el="journeyList"></div>
+    <button data-act="skills">Commander skills<small data-t="skillBadge"></small></button>
     <button data-act="menu">Main menu</button>
+  </div>
+</section>
+
+<section class="screen" data-screen="skills">
+  <div class="modal skills" role="dialog" aria-label="Commander skills">
+    <p class="eyebrow">Commander</p><h2>Skills</h2>
+    <p class="note" data-t="skillPoints"></p>
+    <div class="branches" data-el="branches"></div>
+    <button class="primary" data-act="skillsBack"><span>Done</span></button>
+    <button data-act="respec">Reset points</button>
+  </div>
+</section>
+
+<section class="screen" data-screen="advance">
+  <div class="modal" role="dialog" aria-label="Sector clear">
+    <p class="eyebrow" data-t="advPhase"></p><h2>Sector clear</h2>
+    <dl class="summary" data-el="advSummary"></dl>
+    <p data-t="advNext"></p>
+    <button class="primary" data-act="advance">${ICONS.play}<span>Move up</span></button>
+    <button data-act="skills">Commander skills</button>
+    <button data-act="journey">Journey</button>
   </div>
 </section>
 
@@ -232,7 +260,9 @@ const SHELL = `
     <p class="eyebrow" data-t="briefAct"></p><h2 data-t="briefName"></h2>
     <div data-el="story"></div>
     <ul class="challenges" data-el="briefChallenges" aria-label="Challenges"></ul>
+    <p class="note" data-t="briefWay"></p>
     <button class="primary" data-act="deploy">${ICONS.play}<span>Deploy</span></button>
+    <button data-act="direct">Straight to the front</button>
     <button data-act="journey">Journey</button>
   </div>
 </section>
@@ -264,7 +294,8 @@ const SHELL = `
     <label class="field"><span>Screen shake &amp; flashes</span><input type="checkbox" data-check="shake"></label>
     <label class="field"><span>Auto camera (siege)</span><input type="checkbox" data-check="autoCamera"></label>
     <div class="field"><span>Graphics</span><div class="segmented">${['auto', 'high', 'low'].map((q) => `<button data-set="quality" data-value="${q}">${q}</button>`).join('')}</div></div>
-    <p class="note">Changing graphics reloads the page and ends the current run.</p>
+    <div class="field"><span>Language</span><div class="segmented"><button data-set="language" data-value="en" lang="en">English</button><button data-set="language" data-value="pt" lang="pt-BR">Português</button></div></div>
+    <p class="note">Changing graphics or language reloads the page and ends the current run.</p>
     <button class="primary" data-act="back"><span>Done</span></button>
   </div>
 </section>
@@ -276,6 +307,8 @@ const SHELL = `
     <ul class="roster">${TOWER_ORDER.map((k) => `<li style="--accent:${color(k)}"><i>${ICONS[k]}</i><b>${TOWERS[k].name}</b><span>${TOWERS[k].role}</span></li>`).join('')}</ul>
     <p><b>Ammo dumps</b> add 30% damage. <b>Strike</b> drops an artillery salvo on an area. Calling a wave early pays a bonus.</p>
     <p><b>Siege:</b> bugs come from the marked sides. They walk round short detours and chew through everything else. Drag with the <b>Wall</b> to draw a run; repair between waves with <b>E</b> or Repair all. <b>Soldiers</b> act on their own: they sortie through quiet gates and shoot from the walls. With the wall in hand, move the view with the right button or two fingers.</p>
+    <p><b>Campaign:</b> every phase starts with a way in: win it, and the credits and the card you earned go on with you. Waves overlap; the field empties only at the end of a tide, when you repair and pick a card.</p>
+    <p>The Commander shoots, rallies the towers beside him and opens supply crates by standing next to them. Medals and challenges earn points for his skills.</p>
     <p class="keys desktop-only">1–6 build · 7 soldier · E repair · U upgrade · X sell · T targeting · Q strike · G supply drop · V EMP · H Commander · Space next wave · F speed · P pause · C free camera · wheel zoom · drag pan</p>
     <p class="keys touch-only">Tap a tower, tap a pad, then Deploy. Tap a built tower to upgrade it. Pinch to zoom, drag to pan. The camera button lets you look around.</p>
     <button class="primary" data-act="back"><span>Got it</span></button>
@@ -370,6 +403,8 @@ export class Ui {
       this.dispatch({ type: 'alert', x: Number(button.dataset.x), z: Number(button.dataset.z) });
     } else if (button.dataset.set) {
       this.dispatch({ type: 'setting', key: button.dataset.set as keyof Settings, value: button.dataset.value as Settings[keyof Settings] });
+    } else if (button.dataset.skill) {
+      this.dispatch({ type: 'rank', id: button.dataset.skill as SkillId });
     } else if (button.dataset.act === 'card') {
       // A click takes the card; on touch a tap only highlights it, and Confirm takes it, so a stray tap never picks.
       const index = Number(button.dataset.index);
@@ -433,7 +468,8 @@ export class Ui {
   }
 
   /** The journey: ten phases in four acts, each with its state and the medal won on this difficulty. */
-  renderJourney(progress: CampaignProgress, difficulty: Difficulty, done: ChallengeProgress = {}): void {
+  renderJourney(progress: CampaignProgress, difficulty: Difficulty, done: ChallengeProgress = {}, free = 0): void {
+    this.text('skillBadge', free > 0 ? `${free} free` : '');
     const roman = ['I', 'II', 'III', 'IV'];
     this.text('journeyLevel', `Difficulty: ${DIFFICULTY[difficulty].label}`);
     this.el('[data-el="journeyList"]').innerHTML = ACTS.map((act) => `<h3>Act ${roman[act.n - 1]} · ${act.name}</h3><div class="nodes">${PHASES.filter((p) => p.act === act.n).map((p) => {
@@ -458,6 +494,7 @@ export class Ui {
     const act = ACTS.find((a) => a.n === phase.act)!;
     this.text('briefAct', `Act ${['I', 'II', 'III', 'IV'][phase.act - 1]} · ${act.name} · ${phase.mode === 'lane' ? 'Lane' : 'Siege'}`);
     this.text('briefName', phase.name);
+    this.text('briefWay', `Way in: ${phase.sectors.map((s) => s.name).join(', ')}`);
     this.el('[data-el="story"]').innerHTML = phase.story.map((line) => `<p>${line}</p>`).join('');
   }
 
@@ -487,10 +524,10 @@ export class Ui {
       node.style.top = `${a.y.toFixed(1)}px`;
       node.dataset.x = String(a.wx);
       node.dataset.z = String(a.wz);
-      node.setAttribute('aria-label', a.label);
+      if (node.dataset.label !== a.label) { node.dataset.label = a.label; node.setAttribute('aria-label', a.label); }
       node.querySelector<HTMLElement>('.arrow')!.style.transform = `rotate(${a.angle.toFixed(0)}deg)`;
       const text = node.querySelector('b')!;
-      if (text.textContent !== a.text) text.textContent = a.text;
+      if (node.dataset.text !== a.text) { node.dataset.text = a.text; text.textContent = a.text; }
     }
   }
 
@@ -503,7 +540,7 @@ export class Ui {
   private updateOrbital(s: HudState): void {
     const { sim } = s;
     const orbital = this.el('#orbital');
-    const hero = sim.mode === 'lane' ? (sim as Sim).commander : null;
+    const hero = sim.commander;
     orbital.hidden = (!sim.abilitiesEnabled && !hero) || s.screen !== 'playing';
     if (!orbital.hidden) {
       const cmd = this.el<HTMLButtonElement>('#command');
@@ -615,6 +652,7 @@ export class Ui {
     if (s.commanding) return s.touch ? 'Tap where the Commander should go' : 'Click where the Commander should go · Esc cancels';
     if (s.supplying) return s.touch ? 'Tap near your towers to drop supplies' : 'Click near your towers to drop supplies · Esc cancels';
     if (s.striking) return s.touch ? `Tap the ${siege ? 'swarm' : 'lane'} to call the artillery strike` : `Click the ${siege ? 'swarm' : 'lane'} to strike · Esc cancels`;
+    if (!s.build && sim.commander?.stance !== 'down' && sim.wave > 0 && sim.crates.some((c) => !c.open && sim.wave >= c.wave) && Math.floor(sim.time / 8) % 3 === 0) return 'A supply crate is out there: send the Commander to it';
     if (s.build && (s.pendingTile || s.pendingRow)) return 'Tap Deploy to confirm';
     if (s.build === 'wall') return s.touch ? 'Drag to draw a wall · two fingers move the view' : 'Drag to draw a wall · right drag moves the view';
     if (s.build) {
@@ -690,6 +728,7 @@ export class Ui {
 
     const siege = siegeOf(sim);
     document.body.classList.toggle('siege', !!siege);
+    document.body.classList.toggle('last-stand', sim.standing > 0 && s.screen === 'playing');
     this.text('lede', LEDE[s.menuMode]);
     this.syncDock(sim.buildable, s.division);
     this.touchMode = s.touch;
@@ -719,20 +758,23 @@ export class Ui {
       card.classList.toggle('capped', capped);
       card.disabled = capped;
       const price = card.querySelector('span');
-      if (price) price.textContent = kind === 'wall' ? String(wallCost) : capped ? 'Max' : String(TOWERS[kind].levels[0].cost);
+      const label = kind === 'wall' ? String(wallCost) : capped ? 'Max' : String(TOWERS[kind].levels[0].cost);
+      if (price && card.dataset.price !== label) { card.dataset.price = label; price.textContent = label; }
       card.setAttribute('aria-pressed', String(s.build === kind));
     });
 
     const finalWave = sim.wave >= sim.totalWaves;
     const counting = Number.isFinite(sim.nextWaveIn);
+    // Within a tide the next wave is on its way whatever still stands on the field.
+    const tide = Number.isFinite(sim.pressIn) && !sim.over;
     this.text('previewLabel', finalWave ? 'Hold the line' : sim.canCallWave ? 'Next wave' : 'Incoming next');
     this.html('chips', this.chips(sim, sim.wave));
     this.text('callLabel', finalWave ? 'Final wave' : sim.wave === 0 ? 'Start wave' : sim.canCallWave ? 'Call wave' : 'Wave inbound');
-    this.text('callSub', counting ? `${Math.ceil(sim.nextWaveIn)}s · +${sim.earlyBonus}` : sim.canCallWave && sim.earlyBonus ? `Early +${sim.earlyBonus}` : sim.canCallWave && !s.touch ? 'Space' : '');
+    this.text('callSub', counting ? `${Math.ceil(sim.nextWaveIn)}s · +${sim.earlyBonus}` : tide ? `In ${Math.ceil(sim.pressIn)}s` : sim.canCallWave && sim.earlyBonus ? `Early +${sim.earlyBonus}` : sim.canCallWave && !s.touch ? 'Space' : '');
     const call = this.el<HTMLButtonElement>('.call');
     call.disabled = !sim.canCallWave;
     call.classList.toggle('ready', sim.canCallWave && sim.wave === 0 && sim.towers.length > 0);
-    this.els.get('callFill')!.style.transform = `scaleX(${counting ? sim.nextWaveIn / sim.breakLength : 0})`;
+    this.els.get('callFill')!.style.transform = `scaleX(${counting ? sim.nextWaveIn / sim.breakLength : tide ? sim.pressIn / ((sim as Sim | SiegeSim).stage.press?.[sim.wave - 1] || 1) : 0})`;
 
     const strike = this.el<HTMLButtonElement>('#strike');
     strike.hidden = !sim.strikeEnabled;
@@ -768,9 +810,11 @@ export class Ui {
     this.el('#follow').hidden = !(siege && s.screen === 'playing' && s.cameraManual);
     this.text('repairAllCost', String(allCost));
 
-    const boss = sim.enemies.find((e) => e.kind === 'leviathan' || e.kind === 'ram');
+    // One bar: a boss before a mini boss, and of two the more hurt one.
+    const boss = sim.enemies.filter((e) => e.kind === 'leviathan' || e.kind === 'ram' || e.elite)
+      .sort((a, b) => Number(b.elite?.rank !== 'mini') - Number(a.elite?.rank !== 'mini') || a.hp / a.maxHp - b.hp / b.maxHp)[0];
     this.el('#boss').hidden = !boss;
-    if (boss) this.text('bossName', ENEMIES[boss.kind].name);
+    if (boss) this.text('bossName', boss.elite?.name ?? ENEMIES[boss.kind].name);
     if (boss) this.els.get('boss')!.style.width = `${((boss.hp + boss.shield) / (boss.maxHp + boss.maxShield)) * 100}%`;
 
     const confirm = this.el('#confirm');
@@ -789,7 +833,7 @@ export class Ui {
     }
     const hint = this.hint(s);
     const hintEl = this.el('#hint');
-    if (hintEl.textContent !== hint) hintEl.textContent = hint;
+    if (this.cache.get('hint') !== hint) { this.cache.set('hint', hint); hintEl.textContent = hint; }
     hintEl.classList.toggle('show', !!hint && confirm.hidden);
 
     this.text('record', s.best > 0 ? `Best score ${s.best.toLocaleString('en-US')}` : '');
@@ -845,10 +889,11 @@ export class Ui {
   private inspect(sim: CombatSim, tower: Tower, touch: boolean): void {
     const spec = TOWERS[tower.kind];
     const now = sim.stats(tower);
-    const next = tower.level < 2 ? sim.stats(tower, tower.level + 1) : null;
+    const vet = tower.vet ?? 0;
+    const next = tower.level < 2 ? sim.stats(tower, tower.level + 1) : sim.upgradeCost(tower) !== null ? sim.stats(tower, 2, vet + 1) : null;
     this.el('#inspector').style.setProperty('--accent', color(tower.kind));
     this.html('inIcon', towerIcon(tower.kind));
-    this.text('inName', `${spec.name} Mk ${'I'.repeat(tower.level + 1)}`);
+    this.text('inName', `${spec.name} Mk ${'I'.repeat(tower.level + 1)}${vet ? ` ${'★'.repeat(vet)}` : ''}`);
     const pays = now.income !== undefined;
     // The Mortar and the Drone are aimed by the player: the line under the name says how, until a reticle is set.
     const aimHint = AIMED.includes(tower.kind) && !tower.aim ? ` · ${touch ? 'hold the ground to aim' : 'click the ground to aim'}` : '';
@@ -940,14 +985,15 @@ export class Ui {
     if (tower.high) stats += `<div class="dyn"><dt>High ground</dt><dd>+${Math.round(TERRAIN.highRange * 100)}% range${walled(sim) ? ', sees over the rock' : ''}</dd></div>`;
     if (sim.offline(tower)) stats += `<div class="dyn"><dt>Vent</dt><dd>Shut down this wave</dd></div>`;
     else if (walled(sim)) stats += `<div class="dyn"><dt>Line of fire</dt><dd>${ARCING.includes(tower.kind) ? 'Fires over the rock' : 'Rock blocks it'}</dd></div>`;
-    if (sim.rallied(tower)) stats += `<div class="dyn"><dt>Rally</dt><dd>Commander: +${Math.round(COMMANDER.rallyRate * 100)}% fire rate</dd></div>`;
+    if (sim.rallied(tower)) stats += `<div class="dyn"><dt>Rally</dt><dd>Commander: +${Math.round((COMMANDER.rallyRate + sim.skillSum((k) => k.hero?.rallyRate)) * 100)}% fire rate</dd></div>`;
+    if (tower.jam) stats += `<div class="dyn"><dt>Jammed</dt><dd>Acid in the action</dd></div>`;
     if (sim.dynamics?.combos && tower.kind === 'tesla' && sim.linkedCryo(tower)) stats += `<div class="dyn"><dt>Combo</dt><dd>Thermal Shock ×2</dd></div>`;
     if (sim.dynamics?.combos && tower.kind === 'incin') stats += `<div class="dyn"><dt>Combo</dt><dd>Lights Polymer coats</dd></div>`;
     const standing = siegeOf(sim)?.structureAt(tower.col, tower.row);
     if (standing) stats += `<div><dt>Health</dt><dd>${Math.ceil(standing.hp)} / ${standing.maxHp}</dd></div>`;
     this.html('inStats', stats);
     const cost = sim.upgradeCost(tower);
-    this.text('upLabel', cost === null ? 'Maxed' : 'Upgrade');
+    this.text('upLabel', cost === null ? 'Maxed' : tower.level >= 2 ? 'Veteran' : 'Upgrade');
     this.text('upCost', cost === null ? 'Mk III' : String(cost));
     this.el<HTMLButtonElement>('.act.upgrade').disabled = cost === null || sim.credits < cost;
     const lob = AIMED.includes(tower.kind);
@@ -956,6 +1002,30 @@ export class Ui {
     // The Mortar and the Drone have no target mode: the button hands a reticle back to auto, so it has nothing to do while the gun is on auto.
     this.el<HTMLButtonElement>('[data-act="target"]').disabled = tower.kind === 'cryo' || tower.kind === 'mines' || pays || gives || (lob && !tower.aim);
     this.text('sellValue', `+${sim.sellValue(tower)}`);
+  }
+
+  /** The skills screen: three branches of four, each skill with its ranks, its effect and what the next rank costs. */
+  renderSkills(ranks: SkillRanks, points: number): void {
+    const left = points - pointsSpent(ranks);
+    this.text('skillPoints', `${left} of ${points} points left · medals and challenges earn more`);
+    this.els.get('branches')!.innerHTML = BRANCHES.map((branch) => `
+      <section class="branch ${branch}"><h3>${BRANCH_NAME[branch]}</h3>${SKILL_LIST.filter((d) => d.branch === branch).map((d) => {
+        const rank = rankOf(ranks, d.id), cost = RANK_COST[rank];
+        const pips = Array.from({ length: SKILL_RANKS }, (_, i) => `<i class="${i < rank ? 'lit' : ''}"></i>`).join('');
+        return `<button class="skill" data-skill="${d.id}" ${rank >= SKILL_RANKS || cost > left ? 'aria-disabled="true"' : ''} aria-label="${d.name}, rank ${rank} of ${SKILL_RANKS}">
+          <b>${d.name}</b><span class="pips">${pips}</span><small>${d.text}</small><em>${rank >= SKILL_RANKS ? 'Full' : `Cost ${cost}`}</em></button>`;
+      }).join('')}</section>`).join('');
+  }
+
+  /** Between two sectors of a phase: what was won and what goes on. */
+  setAdvance(phase: Phase, sector: number, sim: CombatSim, carry: Carry): void {
+    this.text('advPhase', `Phase ${phase.n} · ${phase.sectors[sector].name}`);
+    const next = phase.sectors[sector + 1];
+    this.els.get('advSummary')!.innerHTML = [
+      ['Base integrity', `${sim.lives}/${sim.maxLives}`], ['Hostiles destroyed', String(sim.kills)],
+      ['Credits forward', `+${carry.credits ?? 0}`], ['Orders in force', String(carry.cards?.length ?? 0)],
+    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    this.text('advNext', `Next: ${next ? next.name : phase.name}`);
   }
 
   private result(s: HudState): void {

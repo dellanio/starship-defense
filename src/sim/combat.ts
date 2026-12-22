@@ -1,9 +1,13 @@
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
-import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard } from './cards.ts';
-import { ABILITIES, COMBO, COMMANDER, MUTATORS, SQUAD, SQUAD_LINK, SQUAD_SIZE, TERRAIN, drawMutators, type Dynamics, type MutatorId } from './dynamics.ts';
+import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard, type TowerMods } from './cards.ts';
+import { ABILITIES, CACHE, COMBO, COMMANDER, MUTATORS, SQUAD, SQUAD_LINK, SQUAD_SIZE, STAND, TERRAIN, VETERAN, drawMutators, type CacheKind, type Dynamics, type MutatorId } from './dynamics.ts';
+import { skillMods, skillSum, type SkillRanks } from './skills.ts';
+import type { Cache, Carry } from './stage.ts';
+import { CommanderUnit, type Commander } from './commander.ts';
+import { thin } from './siege/config.ts';
 import {
-  AMP_BONUS, BURROW, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
+  AMP_BONUS, BURROW, ELITE, TRAITS, type Champion, DIFFICULTY, ENEMIES, SELL_REFUND, STRIKE, TOWERS, TOWER_ART, TOWER_ORDER,
   type Difficulty, type Division, type EnemyKind, type Kit, type TargetMode, type TowerKind, type TowerLevel,
 } from './config.ts';
 
@@ -35,7 +39,18 @@ export interface Enemy {
   route?: number;
   /** Campaign combos: seconds left chilled by a Cryo (a linked Tesla hits it twice as hard). Absent outside the campaign. */
   chill?: number;
+  /** A mini boss or a boss (ELITE). */
+  elite?: Champion;
+  /** How many times its wave was multiplied: it is that much weaker, cheaper and softer (siege/config.ts thin). Absent: 1. */
+  swell?: number;
+  /** Seconds left driven on by a Howler. */
+  haste?: number;
+  /** Seconds until a Spitter's next glob or a Mender's next pulse. */
+  trait?: number;
 }
+
+/** A supply crate on the field: open once the Commander has stood by it long enough. */
+export interface Crate { x: number; z: number; wave: number; kind: CacheKind; held: number; open: boolean }
 
 /** Statuses carry the id of the tower that applied them (0: none) so kills are credited. */
 export interface Burn { dps: number; time: number; owner: number }
@@ -97,6 +112,10 @@ export interface Tower {
   retarget?: number;
   /** Useful damage dealt so far (shield taken plus hull, never past the bug's health), for the damage-share survey (rule R2j). Absent until the first. */
   dealt?: number;
+  /** Veteran ranks past Mk III (VETERAN). */
+  vet?: number;
+  /** Seconds left jammed by a Spitter's acid. */
+  jam?: number;
 }
 
 /**
@@ -181,7 +200,7 @@ export type SimEvent =
   | { type: 'shieldBreak'; x: number; y: number; z: number }
   | { type: 'spawn'; kind: EnemyKind; x: number; z: number }
   | { type: 'leak'; kind: EnemyKind; damage: number; x: number; z: number }
-  | { type: 'waveStart'; wave: number; bonus: number; boss: boolean; bossKind?: 'leviathan' | 'ram' }
+  | { type: 'waveStart'; wave: number; bonus: number; boss: boolean; bossKind?: 'leviathan' | 'ram'; champion?: Champion }
   | { type: 'waveClear'; wave: number; bonus: number; income?: number }
   | { type: 'income'; tower: Tower; value: number }
   /** A Combat engineer set up a mini-turret there. */
@@ -211,6 +230,10 @@ export type SimEvent =
   | { type: 'mutators'; options: MutatorId[] }
   | { type: 'mutator'; id: MutatorId }
   | { type: 'card'; card: OfferCard }
+  /** A Spitter's glob lands, a Mender's pulse, a Broodsac bursting. */
+  | { type: 'trait'; trait: 'spit' | 'heal' | 'burst'; x: number; z: number; radius: number }
+  | { type: 'lastStand'; x: number; z: number; radius: number }
+  | { type: 'cache'; kind: CacheKind; x: number; z: number; value: number }
   | { type: 'end'; victory: boolean };
 
 export type Phase = 'ready' | 'running' | 'won' | 'lost';
@@ -289,6 +312,21 @@ export abstract class CombatSim {
   /** Towers standing in a squad formation (they take its bonus). */
   private squadIds = new Set<number>();
   private links = new Set<string>();
+  /** The Commander's skills in force (src/sim/skills.ts); null in free play. */
+  skills: SkillRanks | null = null;
+  private skillTower: TowerMods | null = null;
+  /** The Commander on foot, where the stage fields one. */
+  protected hero: CommanderUnit | null = null;
+  /** Acid globs in the air (Spitters): drawn as rounds, they never hurt a bug. */
+  globs: Projectile[] = [];
+  crates: Crate[] = [];
+  /** Seconds until the tide brings the next wave onto a field still being fought over; Infinity when it waits for a clear field. */
+  pressIn = Infinity;
+  /** Seconds left of the Last Stand, and whether it has been spent. */
+  standing = 0;
+  stood = false;
+  /** Fractions of a life owed by small bugs that got through (lanes with a multiplied swarm). */
+  private bounty = 0;
 
   constructor(difficulty: Difficulty, seed: number) {
     this.difficulty = difficulty;
@@ -301,6 +339,141 @@ export abstract class CombatSim {
   // ----------------------------------------------------------------- campaign dynamics
 
   get abilitiesEnabled(): boolean { return !!this.dynamics?.abilities; }
+
+  get commander(): Commander | null { return this.hero?.unit ?? null; }
+
+  /** Sends the Commander to a spot of the field; false without one, while he is down or once the run is over. */
+  commandTo(x: number, z: number): boolean { return !this.over && !!this.hero?.order(x, z); }
+
+  /** Whether he stands close enough to rally this tower. */
+  rallied(tower: Tower): boolean {
+    const c = this.hero?.unit;
+    return !!c && c.stance !== 'down' && Math.hypot(tower.x - c.x, tower.z - c.z) <= COMMANDER.rally + this.skillSum((s) => s.hero?.rally);
+  }
+
+  /** The sum of one number over the skill ranks in force (0 without any). */
+  skillSum(of: Parameters<typeof skillSum>[1]): number { return this.skills ? skillSum(this.skills, of) : 0; }
+
+  /** What the run brings with it: skills, and the cards and credits of the sector before. Called by each mode once its base stands. */
+  protected arrive(carry: Carry | undefined, caches: readonly Cache[] | undefined): void {
+    for (const c of caches ?? []) this.crates.push({ ...this.tileCentre(c.tile[0], c.tile[1]), wave: c.wave, kind: c.kind, held: 0, open: false });
+    if (!carry) return;
+    this.credits += carry.credits ?? 0;
+    for (const id of carry.cards ?? []) { this.cards.push(id); this.applyBase(CARDS[id].base); }
+    if (!carry.skills) return;
+    this.skills = carry.skills;
+    this.skillTower = skillMods(carry.skills);
+    this.credits += this.skillSum((s) => s.economy?.credits);
+    const lives = this.mode === 'lane' ? this.skillSum((s) => s.base?.lives) : Math.ceil(this.maxLives * this.skillSum((s) => s.base?.livesShare));
+    this.lives += lives;
+    this.maxLives += lives;
+  }
+
+  /** The base, in world units: what the Last Stand is fought around. */
+  protected abstract readonly core: { x: number; z: number };
+
+  /** The Commander, the crates and the Last Stand, once a step while the field moves. */
+  protected stepField(dt: number): void {
+    this.hero?.step(dt);
+    this.stepCrates(dt);
+    for (const t of this.towers) if (t.jam) t.jam = Math.max(0, t.jam - dt);
+    if (this.globs.length) this.stepGlobs(dt);
+    if (this.standing > 0) this.standing = Math.max(0, this.standing - dt);
+    if (this.dynamics?.lastStand && !this.stood && this.lives > 0 && this.lives <= this.maxLives * STAND.at) this.makeStand();
+  }
+
+  private makeStand(): void {
+    this.stood = true;
+    this.standing = STAND.time + this.skillSum((s) => s.hero?.stand);
+    this.strikeCooldown = this.supplyCooldown = this.empCooldown = 0;
+    this.lives = Math.min(this.maxLives, this.lives + Math.round(this.maxLives * this.skillSum((s) => s.hero?.standHeal)));
+    for (const e of this.enemies) if (e.alive && !e.underground && Math.hypot(e.x - this.core.x, e.z - this.core.z) <= STAND.radius) this.applyStun(e, STAND.stun);
+    this.events.push({ type: 'lastStand', x: this.core.x, z: this.core.z, radius: STAND.radius });
+  }
+
+  private stepCrates(dt: number): void {
+    const c = this.hero?.unit;
+    if (!c) return;
+    for (const crate of this.crates) {
+      if (crate.open || this.wave < crate.wave) continue;
+      const near = c.stance !== 'down' && !c.moving && Math.hypot(crate.x - c.x, crate.z - c.z) <= CACHE.reach;
+      crate.held = near ? crate.held + dt : 0;
+      if (crate.held < CACHE.hold) continue;
+      crate.open = true;
+      let value = 0;
+      if (crate.kind === 'credits') { value = CACHE.credits; this.credits += value; }
+      else if (crate.kind === 'repair') { value = Math.min(this.maxLives - this.lives, Math.ceil(this.maxLives * CACHE.repair)); this.lives += value; }
+      else this.strikeCooldown = this.supplyCooldown = this.empCooldown = 0;
+      this.events.push({ type: 'cache', kind: crate.kind, x: crate.x, z: crate.z, value });
+    }
+  }
+
+  /** The tide: counts down to the next wave once the last bug of this one is out. True on the step it is due. */
+  protected tide(dt: number, spawning: boolean, press: readonly number[] | undefined): boolean {
+    const wait = press?.[this.wave - 1] ?? 0;
+    if (!wait || spawning || this.wave >= this.totalWaves || this.offer || Number.isFinite(this.nextWaveIn)) { this.pressIn = Infinity; return false; }
+    this.pressIn = (Number.isFinite(this.pressIn) ? this.pressIn : wait) - dt;
+    if (this.pressIn > 0) return false;
+    this.pressIn = Infinity;
+    return true;
+  }
+
+  // ----------------------------------------------------------------- the newer bugs
+
+  /** Makes this bug a champion: tougher, dearer, hard to stop (its health comes from the wave). */
+  protected crown(e: Enemy, champion: Champion): void {
+    e.elite = champion;
+    e.swell = 1;
+  }
+
+  /** Lives a bug takes when it gets through, before fractions add up. */
+  protected leakOf(e: Enemy): number {
+    return (ENEMIES[e.kind].leak + (e.elite && !e.boss && e.kind !== 'leviathan' ? ELITE[e.elite.rank].leak : 0)) * thin.bite(e.swell ?? 1);
+  }
+
+  /** Menders heal and Howlers drive the bugs around them; a Spitter's timer runs here and each mode decides what it spits at. */
+  private stepTrait(e: Enemy, dt: number): void {
+    if (e.kind === 'mender') {
+      e.trait = (e.trait ?? 1) - dt;
+      if (e.trait > 0 || e.stun > 0) return;
+      e.trait = 1;
+      let healed = false;
+      for (const o of this.enemies) {
+        if (!o.alive || o === e || o.hp >= o.maxHp || Math.hypot(o.x - e.x, o.z - e.z) > TRAITS.mender.radius) continue;
+        // A champion takes a fraction of it, or a pack of Menders would make it immortal.
+        o.hp = Math.min(o.maxHp, o.hp + o.maxHp * TRAITS.mender.heal * (o.elite || o.boss || o.kind === 'leviathan' ? 0.15 : 1));
+        healed = true;
+      }
+      if (healed) this.events.push({ type: 'trait', trait: 'heal', x: e.x, z: e.z, radius: TRAITS.mender.radius });
+    } else if (e.kind === 'howler') {
+      e.trait = (e.trait ?? 0) - dt;
+      if (e.trait > 0 || e.stun > 0) return;
+      e.trait = 0.4;
+      for (const o of this.enemies) if (o.alive && o.kind !== 'howler' && !o.boss && Math.hypot(o.x - e.x, o.z - e.z) <= TRAITS.howler.radius) o.haste = 0.6;
+    } else if (e.kind === 'spitter') e.trait = Math.max(0, (e.trait ?? TRAITS.spitter.every * 0.5) - dt);
+  }
+
+  /** Puts a glob in the air towards a point; what it does there is the caller's business (it has already happened to the rules). */
+  protected spit(e: Enemy, x: number, z: number): void {
+    e.trait = TRAITS.spitter.every;
+    const y = ENEMIES.spitter.hover;
+    this.globs.push({ id: this.plantId(), kind: 'polymer', x: e.x, y, z: e.z, sx: e.x, sy: y, sz: e.z, tx: x, ty: 0.4, tz: z, target: -1, t: 0, duration: TRAITS.spitter.flight, damage: 0, splash: 0, owner: 0, level: 0, struck: [], bounces: 0 });
+  }
+
+  private stepGlobs(dt: number): void {
+    for (const g of this.globs) {
+      g.t += dt / g.duration;
+      const k = Math.min(1, g.t);
+      g.x = g.sx + (g.tx - g.sx) * k;
+      g.z = g.sz + (g.tz - g.sz) * k;
+      g.y = g.sy + (g.ty - g.sy) * k + Math.sin(k * Math.PI) * 0.9;
+      if (k >= 1) this.events.push({ type: 'trait', trait: 'spit', x: g.tx, z: g.tz, radius: 0.6 });
+    }
+    this.globs = this.globs.filter((g) => g.t < 1);
+  }
+
+  /** Hatchlings out of a Broodsac that has just burst. */
+  protected abstract burst(e: Enemy, count: number, hp: number): void;
 
   /** Divisions with a squad formation standing (three towers side by side), lowest first. */
   squads(): Division[] { return this.squadOn; }
@@ -380,12 +553,12 @@ export abstract class CombatSim {
 
   /** How fast the abilities recharge: faster with a support squad. */
   private get rechargeRate(): number {
-    return this.squadOn.includes(4) ? 1 + (SQUAD[4].recharge ?? 0) : 1;
+    return (this.squadOn.includes(4) ? 1 + (SQUAD[4].recharge ?? 0) : 1) + this.skillSum((s) => s.hero?.recharge);
   }
 
   /** The Strike's (and the abilities') recharge and the Supply Drops running out, on the combat clock. */
   protected tickCooldowns(dt: number): void {
-    const step = this.squadOn.length ? dt * this.rechargeRate : dt;
+    const step = this.squadOn.length || this.skills ? dt * this.rechargeRate : dt;
     this.strikeCooldown = Math.max(0, this.strikeCooldown - step);
     if (!this.dynamics?.abilities) return;
     this.supplyCooldown = Math.max(0, this.supplyCooldown - step);
@@ -455,9 +628,6 @@ export abstract class CombatSim {
     return { hp: m?.hp ?? 1, count: m?.count ?? 1, gap: m?.gap ?? 1 };
   }
 
-  /** Whether the Commander stands close enough to rally this tower; only the lane mode has one. */
-  rallied(_tower: Tower): boolean { return false; }
-
   /** The tower's numbers with its squad, any Supply Drop over it and the Commander's rally. */
   private dynamic(tower: Tower, level: TowerLevel): TowerLevel {
     let rate = 1, damage = 1, range = 1;
@@ -469,7 +639,8 @@ export abstract class CombatSim {
       }
     }
     for (const s of this.supplies) if (Math.hypot(tower.x - s.x, tower.z - s.z) <= ABILITIES.supply.radius) { rate *= ABILITIES.supply.rate; break; }
-    if (this.rallied(tower)) rate *= 1 + COMMANDER.rallyRate;
+    if (this.rallied(tower)) rate *= 1 + COMMANDER.rallyRate + this.skillSum((s) => s.hero?.rallyRate);
+    if (this.standing > 0) rate *= STAND.rate;
     if (rate === 1 && damage === 1 && range === 1) return level;
     return { ...level, rate: level.rate * rate, damage: level.damage * damage, range: level.range * range };
   }
@@ -526,7 +697,7 @@ export abstract class CombatSim {
 
   /** A kill's credits with Salvage Crews; the fractions add up across kills. */
   private killPay(reward: number): number {
-    const extra = this.cardSum((c) => c.economy?.killCredits);
+    const extra = this.cardSum((c) => c.economy?.killCredits) + this.skillSum((s) => s.economy?.killCredits);
     if (!extra) return reward;
     this.salvage += reward * extra;
     const paid = Math.floor(this.salvage + 1e-9);
@@ -594,7 +765,16 @@ export abstract class CombatSim {
   protected abstract predict(e: Enemy, seconds: number, out: { x: number; z: number }): void;
   /** The Queen releases hatchlings when badly hurt. */
   protected abstract brood(e: Enemy): void;
-  protected reward(kind: EnemyKind): number { return ENEMIES[kind].reward; }
+  protected reward(e: Enemy): number { return this.shared(ENEMIES[e.kind].reward, e); }
+
+  /** A bug of a multiplied wave pays its share; the fractions add up across kills. */
+  protected shared(reward: number, e: Enemy): number {
+    if ((e.swell ?? 1) === 1 && this.bounty === 0) return reward;
+    this.bounty += reward * thin.reward(e.swell ?? 1);
+    const paid = Math.floor(this.bounty + 1e-9);
+    this.bounty = Math.max(0, this.bounty - paid);
+    return paid;
+  }
 
   canUse(kind: TowerKind): boolean { return this.arsenal.includes(kind) || this.prototypes.includes(kind); }
 
@@ -631,13 +811,15 @@ export abstract class CombatSim {
 
   get over(): boolean { return this.phase === 'won' || this.phase === 'lost'; }
 
-  stats(tower: Tower, level = tower.level): TowerLevel {
-    const base = TOWERS[tower.kind].levels[level];
+  stats(tower: Tower, level = tower.level, vet = tower.vet ?? 0): TowerLevel {
+    const plain = TOWERS[tower.kind].levels[level];
+    const base = vet ? { ...plain, damage: plain.damage * (1 + VETERAN.damage * vet), ...(plain.dot ? { dot: plain.dot * (1 + VETERAN.damage * vet) } : {}) } : plain;
     const boosted = tower.amp ? { ...base, damage: Math.round(base.damage * AMP_BONUS) } : base;
     const own = tower.high ? { ...boosted, range: boosted.range * (1 + TERRAIN.highRange) } : boosted;
     const aided = this.auras.length === 0 ? own : this.buffed(tower, own);
     const ordered = this.cards.length === 0 ? aided : this.ordered(tower.kind, aided);
-    return this.dynamics ? this.dynamic(tower, ordered) : ordered;
+    const skilled = this.skillTower ? applyTowerMods(ordered, this.skillTower, false) : ordered;
+    return this.dynamics ? this.dynamic(tower, skilled) : skilled;
   }
 
   /** The tower's numbers with the Field Orders taken this phase, applied after the amp and the auras. */
@@ -709,9 +891,11 @@ export abstract class CombatSim {
   }
 
   upgradeCost(tower: Tower): number | null {
-    if (tower.level >= 2) return null;
-    const cost = TOWERS[tower.kind].levels[tower.level + 1].cost;
-    const discount = this.cards.length ? this.cardSum((c) => c.economy?.upgradeDiscount) : 0;
+    const levels = TOWERS[tower.kind].levels, vet = tower.vet ?? 0;
+    // Past Mk III only a tower that fights has something to gain.
+    if (tower.level >= 2 && (!this.dynamics?.veterans || vet >= VETERAN.max || !(levels[2].damage || levels[2].dot))) return null;
+    const cost = tower.level >= 2 ? Math.round(levels[2].cost * VETERAN.cost[vet]) : levels[tower.level + 1].cost;
+    const discount = (this.cards.length ? this.cardSum((c) => c.economy?.upgradeDiscount) : 0) + this.skillSum((s) => s.economy?.upgradeDiscount);
     return discount ? Math.floor(cost * (1 - discount)) : cost;
   }
 
@@ -722,7 +906,7 @@ export abstract class CombatSim {
     if (cost === null || this.credits < cost) return false;
     this.credits -= cost;
     tower.spent += cost;
-    tower.level += 1;
+    if (tower.level < 2) tower.level += 1; else tower.vet = (tower.vet ?? 0) + 1;
     this.towersChanged();
     this.events.push({ type: 'upgrade', tower, value: cost });
     return true;
@@ -753,7 +937,7 @@ export abstract class CombatSim {
 
   /** Armor against ordinary rounds: the Ram loses it while stunned, and acid corrodes it (never below zero). */
   protected armorOf(e: Enemy): number {
-    const armor = e.boss?.armorOff ? 0 : ENEMIES[e.kind].armor;
+    const armor = e.boss?.armorOff ? 0 : ENEMIES[e.kind].armor + (e.elite && !e.boss && e.kind !== 'leviathan' ? ELITE[e.elite.rank].armor : 0);
     return e.coat && e.coat.corrode > 0 ? Math.max(0, armor - e.coat.corrode) : armor;
   }
 
@@ -774,8 +958,8 @@ export abstract class CombatSim {
 
   /** Stuns for the longer of the two times. The Queen and the Ram are immune; says whether the stun took. */
   applyStun(e: Enemy, seconds: number): boolean {
-    if (!e.alive || e.kind === 'leviathan' || e.kind === 'ram') return false;
-    e.stun = Math.max(e.stun, seconds);
+    if (!e.alive || e.kind === 'leviathan' || e.kind === 'ram' || e.elite?.rank === 'boss') return false;
+    e.stun = Math.max(e.stun, e.elite ? seconds / 2 : seconds);
     return true;
   }
 
@@ -855,6 +1039,8 @@ export abstract class CombatSim {
     }
     if (e.burn || e.coat || e.stun > 0 || e.reveal > 0) this.tickStatuses(e, dt);
     if (e.chill) e.chill = Math.max(0, e.chill - dt);
+    if (e.haste) e.haste = Math.max(0, e.haste - dt);
+    if (e.alive && ENEMIES[e.kind].special) this.stepTrait(e, dt);
   }
 
   /** How much of its speed a bug keeps while slowed; the Queen shrugs off half, and a stunned bug keeps none. */
@@ -862,7 +1048,8 @@ export abstract class CombatSim {
     if (e.stun > 0) return 0;
     // Below ground a Burrower is faster and nothing slows it.
     if (e.underground) return BURROW.speed / ENEMIES[e.kind].speed;
-    return 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' ? 0.5 : 1);
+    const pace = 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' || e.elite ? 0.5 : 1);
+    return e.haste ? pace * (1 + TRAITS.howler.haste) : pace;
   }
 
   /** `unscored`: credits in hand that the score leaves out (the last wave's Extractor income: income is never scored). */
@@ -894,7 +1081,7 @@ export abstract class CombatSim {
       t.cooldown -= dt;
       t.recoil = Math.max(0, t.recoil - dt * 5);
       // Fresh towers deploy before they can fire.
-      if (t.age < 0.4 || this.offline(t)) continue;
+      if (t.age < 0.4 || t.jam || this.offline(t)) continue;
       const s = this.stats(t);
       const mechanic = MECHANICS[t.kind];
       if (mechanic) { mechanic.step(this, t, s, dt); continue; }
@@ -997,7 +1184,7 @@ export abstract class CombatSim {
     if (source) source.dealt = (source.dealt ?? 0) + taken;
     if (remaining <= 0) return;
     e.hp -= remaining;
-    if (e.kind === 'leviathan' && e.hp > 0) {
+    if ((e.kind === 'leviathan' || (e.kind === 'bloater' && e.elite?.rank === 'boss')) && e.hp > 0) {
       const phase = e.hp < e.maxHp / 3 ? 2 : e.hp < (e.maxHp * 2) / 3 ? 1 : 0;
       if (phase > e.phase) {
         e.phase = phase;
@@ -1006,7 +1193,7 @@ export abstract class CombatSim {
       }
     }
     if (e.hp <= 0) {
-      const reward = this.killPay(this.reward(e.kind));
+      const reward = this.killPay(this.reward(e)) + (e.elite ? ELITE[e.elite.rank].pay : 0);
       e.alive = false;
       e.burn = null; e.coat = null; e.stun = 0;
       this.credits += reward;
@@ -1014,6 +1201,10 @@ export abstract class CombatSim {
       this.score += reward * 10;
       if (source) source.kills += 1;
       this.events.push({ type: 'kill', kind: e.kind, x: e.x, y: spec.hover, z: e.z, reward });
+      if (e.kind === 'bloater') {
+        this.events.push({ type: 'trait', trait: 'burst', x: e.x, z: e.z, radius: 0.9 });
+        this.burst(e, TRAITS.bloater.brood * (e.elite ? 2 : 1), TRAITS.bloater.hp);
+      }
     }
   }
 

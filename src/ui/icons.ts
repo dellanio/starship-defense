@@ -52,6 +52,12 @@ export const ICONS = {
   strider: svg('<path d="M16 9l5 5-3 4 2 6-4 4-4-4 2-6-3-4zM12 13C6 12 4 7 8 3M20 13c6-1 8-6 4-10M12 17l-8 1-2 7M20 17l8 1 2 7M13 23l-5 4M19 23l5 4"/>'),
   mite: svg('<path d="M10 6l3 4-3 5-3-5zM22 9l3 4-3 5-3-5zM14 19l3 4-3 5-3-5zM7 10L3 8M13 10l4-2M19 13l-4 1M25 13l4-2M11 23l-4-1M17 23l4 1"/>'),
   bulwark: svg('<path d="M16 4c7 2 10 8 9 15l-4 6H11l-4-6C6 12 9 6 16 4zM8 12h16M8 18h16M11 25l-2 4M21 25l2 4M7 15l-5 3M25 15l5 3"/>'),
+  spitter: svg('<path d="M16 9l4 5-2 8h-4l-2-8zM13 15L7 11 4 16M19 15l6-4 3 5M13 20l-6 3M19 20l6 3"/><path d="M16 8V3M12 5l1 3M20 5l-1 3"/>'),
+  bloater: svg('<circle cx="16" cy="17" r="7"/><circle cx="13.5" cy="16" r="1.6"/><circle cx="18.5" cy="15" r="1.6"/><circle cx="16.5" cy="20" r="1.6"/><path d="M9 14l-5-3M23 14l5-3M9 20l-5 3M23 20l5 3"/>'),
+  mender: svg('<path d="M16 8l5 5v7l-5 5-5-5v-7z"/><path d="M16 13v7M12.5 16.5h7"/><path d="M11 13l-6-4M21 13l6-4M11 20l-6 4M21 20l6 4"/>'),
+  howler: svg('<path d="M13 24l-2-8 5-6 5 6-2 8z"/><path d="M8 12c-2 3-2 6 0 9M24 12c2 3 2 6 0 9M4 9c-3 5-3 10 0 15M28 9c3 5 3 10 0 15"/>'),
+  crate: svg('<path d="M6 12l10-5 10 5v9l-10 5-10-5zM6 12l10 5 10-5M16 17v9"/>'),
+  skill: svg('<path d="M16 5l3 7 7 1-5 5 1 8-6-4-6 4 1-8-5-5 7-1z"/>'),
   warden: svg('<path d="M16 8l3 5-1 8-2 6-2-6-1-8zM13 13C8 6 3 6 2 10c1 5 6 6 11 5M19 13c5-7 10-7 11-3-1 5-6 6-11 5M14 8l-3-4M18 8l3-4"/>'),
   ram: svg('<path d="M16 6c7 1 11 6 10 13l-3 7H9l-3-7C5 12 9 7 16 6zM9 13h14M11 19h10M3 9l5 3M29 9l-5 3M10 26l-2 4M22 26l2 4"/><path d="M12 6L9 1M20 6l3-5"/>'),
   // A scout's outline broken into dashes: a bug you only half see.

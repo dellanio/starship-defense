@@ -924,6 +924,27 @@ export class Vfx {
         this.feedback.flash(C.tesla, 0.2);
         this.feedback.shake(0.18);
         break;
+      case 'trait': {
+        const { x, z, radius } = event;
+        if (event.trait === 'heal') { this.decals.add('wave', x, z, 0.2, radius, 0.6, C.sell, 0.45); break; }
+        const wide = event.trait === 'burst';
+        this.splats.add(x, z, radius * this.rand(1.4, 1.9), wide ? 14 : 7, this.time, this.rand(0, TAU));
+        this.burst(x, 0.45, z, C.goo, wide ? 26 : 9, wide ? 3.6 : 2.2, 0.5, wide ? 0.09 : 0.06, 1.8, 7, 0.25);
+        if (wide) this.puff(x, 0.3, z, 4, 0.4, 0.4, 0.9);
+        break;
+      }
+      case 'lastStand':
+        this.decals.add('wave', event.x, event.z, 0.4, event.radius, 0.9, C.gold, 2.2);
+        this.decals.add('wave', event.x, event.z, 0.2, event.radius * 0.7, 0.6, C.hot, 1.8);
+        this.burst(event.x, 0.8, event.z, C.spark, 40, 6, 0.8, 0.08);
+        this.v.set(event.x, 0.7, event.z);
+        this.feedback.shockwave(this.v, 0.8);
+        this.feedback.shake(0.3);
+        break;
+      case 'cache':
+        this.decals.add('wave', event.x, event.z, 0.2, 1.3, 0.6, C.gold, 1.2);
+        this.burst(event.x, 0.4, event.z, C.gold, 16, 2.4, 0.6, 0.06);
+        break;
       case 'bossPhase':
         this.decals.add('wave', event.x, event.z, 0.3, 2.8, 0.7, C.enemy, 1.8);
         this.burst(event.x, 0.8, event.z, C.enemy, 36, 5, 0.7, 0.09);

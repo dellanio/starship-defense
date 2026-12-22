@@ -1,5 +1,6 @@
 import type { Difficulty } from '../sim/config.ts';
 import type { Settings } from '../ui/ui.ts';
+import { SKILL_LIST, SKILL_RANKS, pointsSpent, type SkillRanks } from '../sim/skills.ts';
 import type { CampaignProgress, ChallengeProgress, Medal } from './campaign.ts';
 
 const KEY = 'aegis-line:v1';
@@ -14,6 +15,8 @@ export interface Save {
   campaign: CampaignProgress;
   /** Challenges met, keyed "phase-3:flawless". Absent in saves older than 2026-12-12: they load with none. */
   challenges: ChallengeProgress;
+  /** Ranks of the Commander's skills. Absent in saves older than 2026-12-22: they load with none, and with every point their medals are worth. */
+  skills: SkillRanks;
 }
 
 const defaults = (reducedMotion: boolean): Save => ({
@@ -21,13 +24,24 @@ const defaults = (reducedMotion: boolean): Save => ({
     sfx: 0.8, music: 0.5, muted: false, quality: 'auto', difficulty: 'commander', mode: 'lane', arsenal: 'classic',
     shake: !reducedMotion,
     autoCamera: true,
+    language: 'en',
   },
   best: {},
   campaign: {},
   challenges: {},
+  skills: {},
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function readSkills(raw: unknown): SkillRanks {
+  const out: SkillRanks = {};
+  if (isRecord(raw)) for (const { id } of SKILL_LIST) { const v = raw[id]; if (typeof v === 'number' && Number.isFinite(v) && v >= 1) out[id] = Math.min(SKILL_RANKS, Math.floor(v)); }
+  return out;
+}
+
+/** The ranks a save may really use: none when they cost more than its medals have earned (a damaged or edited save). */
+export const heldSkills = (skills: SkillRanks, points: number): SkillRanks => (pointsSpent(skills) <= points ? skills : {});
 
 /** Turns whatever was stored into a valid save: old saves, empty ones and damaged ones all load. */
 export function parseSave(raw: unknown, reducedMotion: boolean): Save {
@@ -37,6 +51,7 @@ export function parseSave(raw: unknown, reducedMotion: boolean): Save {
   if (!['cadet', 'commander', 'ace'].includes(settings.difficulty)) settings.difficulty = 'commander';
   if (settings.mode !== 'siege') settings.mode = 'lane';
   if (settings.arsenal !== 'catalog') settings.arsenal = 'classic';
+  if (settings.language !== 'pt') settings.language = 'en';
   const campaign: CampaignProgress = {};
   if (isRecord(raw.campaign)) {
     for (const [key, value] of Object.entries(raw.campaign)) {
@@ -46,7 +61,7 @@ export function parseSave(raw: unknown, reducedMotion: boolean): Save {
   }
   const challenges: ChallengeProgress = {};
   if (isRecord(raw.challenges)) for (const [key, value] of Object.entries(raw.challenges)) if (value === true && /^phase-\d+:(flawless|own)$/.test(key)) challenges[key] = true;
-  return { settings, best: isRecord(raw.best) ? raw.best as Save['best'] : {}, campaign, challenges };
+  return { settings, best: isRecord(raw.best) ? raw.best as Save['best'] : {}, campaign, challenges, skills: readSkills(raw.skills) };
 }
 
 /** Where a free-play score is kept: by mode, arsenal and difficulty. */

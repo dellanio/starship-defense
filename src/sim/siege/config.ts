@@ -1,4 +1,4 @@
-import type { Difficulty, EnemyKind } from '../config.ts';
+import type { Champion, Difficulty, EnemyKind } from '../config.ts';
 import type { Side } from '../combat.ts';
 
 /** Numbers of the siege mode. Provisional: the balance pass is stage 4 of the design. */
@@ -36,11 +36,15 @@ export const SIEGE_ENEMIES: Record<EnemyKind, { structure: number; base: number;
   ram: { structure: 26, base: 4, reward: 150, hp: 0.4 },
   burrower: { structure: 3, base: 0.5, reward: 6, hp: 0.65 },
   stalker: { structure: 2, base: 0.4, reward: 5, hp: 0.6 },
+  spitter: { structure: 5, base: 0.5, reward: 6, hp: 0.65 },
+  bloater: { structure: 5, base: 0.7, reward: 8, hp: 0.6 },
+  mender: { structure: 1.5, base: 0.3, reward: 10, hp: 0.6 },
+  howler: { structure: 5, base: 0.6, reward: 10, hp: 0.6 },
 };
 
 export const siegeHpScale = (wave: number): number => 1 + 0.12 * (wave - 1) + 0.006 * (wave - 1) ** 2;
 
-export interface SiegeGroup { kind: EnemyKind; count: number; gap: number; delay: number; side: Side; hpScale: number }
+export interface SiegeGroup { kind: EnemyKind; count: number; gap: number; delay: number; side: Side; hpScale: number; elite?: Champion }
 
 export const siegeGroup = (side: Side, kind: EnemyKind, count: number, gap: number, delay = 0, hpScale = 1): SiegeGroup => ({ side, kind, count, gap, delay, hpScale });
 const g = siegeGroup;
@@ -61,13 +65,15 @@ const MAKE_UP: SiegeGroup[][] = [
 
 /** How many times the make-up of each wave is multiplied: totals climb from about 30 to about 300 bugs. */
 export const SWELL = [1.67, 2.27, 1.83, 3.12, 3.45, 2.82, 3.3, 2.62, 3.56, 3.02];
+/** How much of its health, pay and bite a bug keeps when its wave was multiplied `n` times. */
+export const thin = { hp: (n: number) => n ** -0.65, reward: (n: number) => n ** -0.8, bite: (n: number) => n ** -0.5 };
 /** In a bigger wave each bug is weaker, pays less and bites softer. The Queen is left as she is. */
 export const swellHp = (wave: number, swell: readonly number[] = SWELL): number => swell[wave - 1] ** -0.65;
 export const swellReward = (wave: number, swell: readonly number[] = SWELL): number => swell[wave - 1] ** -0.8;
 export const swellBite = (wave: number, swell: readonly number[] = SWELL): number => swell[wave - 1] ** -0.5;
 
 /** Multiplies the count of every group of each wave by its swell (the Queen is left alone) and tightens the gaps to match. */
-export const scaleWaves = (makeUp: SiegeGroup[][], swell: readonly number[]): SiegeGroup[][] => makeUp.map((groups, i) => groups.map((group) => (group.kind === 'leviathan'
+export const scaleWaves = (makeUp: SiegeGroup[][], swell: readonly number[]): SiegeGroup[][] => makeUp.map((groups, i) => groups.map((group) => (group.kind === 'leviathan' || group.elite
   ? group
   : { ...group, count: Math.round(group.count * swell[i]), gap: group.gap / swell[i] })));
 

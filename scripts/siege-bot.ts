@@ -5,7 +5,7 @@ import { SOLDIER } from '../src/sim/siege/config.ts';
 import { TERRAIN } from '../src/sim/dynamics.ts';
 import { START, colAt, inYard, rowAt } from '../src/sim/siege/map.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
-import { FREE_SIEGE_STAGE, type SiegeStage } from '../src/sim/stage.ts';
+import { FREE_SIEGE_STAGE, type Carry, type SiegeStage } from '../src/sim/stage.ts';
 import { guns, pickKind, settleOffer } from './kit.ts';
 import type { CardId } from '../src/sim/cards.ts';
 
@@ -142,14 +142,14 @@ export interface SiegeRun {
 
 export function playSiege(
   difficulty: Difficulty, plan: SiegePlan, seed: number,
-  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined, shares = false, track = false, watch = undefined as ((sim: SiegeSim, tick: number) => void) | undefined } = {},
+  { hire = true, free = true, skill = 'expert' as SiegeSkill, stage = FREE_SIEGE_STAGE as SiegeStage, cards = undefined as readonly CardId[] | undefined, carry = undefined as Carry | undefined, shares = false, track = false, watch = undefined as ((sim: SiegeSim, tick: number) => void) | undefined } = {},
 ): SiegeRun {
   const how = SIEGE_SKILLS[skill];
   const anywhere = 'anywhere' in how;
   const every = Math.round(how.think * 60);
   let state = seed * 7919 + 13;
   const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
-  const sim = new SiegeSim(difficulty, seed, stage);
+  const sim = new SiegeSim(difficulty, seed, stage, carry);
   // A stage may lock towers away: the bot builds only from what it owns, keeping its order.
   let kinds = KINDS.filter((k) => sim.canUse(k));
   if (!free) sim.squad.soldiers.length = 0;
@@ -222,7 +222,7 @@ export function playSiege(
             const kind = plan === 'kit' ? choice?.kind : kinds[built % kinds.length];
             if (kind && sim.place(kind, spot[0], spot[1])) { built++; built_[kind] = (built_[kind] ?? 0) + 1; firstWave[kind] ??= sim.wave; }
           } else {
-            const next = line.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
+            const next = line.filter((t) => sim.upgradeCost(t) !== null).sort((a, b) => a.level - b.level || (a.vet ?? 0) - (b.vet ?? 0) || b.kills - a.kills)[0];
             if (next) sim.upgrade(next.id);
           }
         }

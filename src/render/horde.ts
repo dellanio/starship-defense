@@ -51,6 +51,9 @@ export class Horde {
   private readonly e = new THREE.Euler();
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
+  /** Two embers each: in the dark beyond the lights the mass is mostly eyes. */
+  private readonly eyes: THREE.InstancedMesh;
+  private readonly gaze = new Map<SwarmKind, THREE.Vector3>();
 
   constructor(bugs: BugSet, shell: THREE.Material, private readonly quality: 'high' | 'low') {
     this.group.visible = false;
@@ -65,7 +68,17 @@ export class Horde {
       mesh.name = `horde-${kind}`;
       this.group.add(mesh);
       this.meshes.set(kind, mesh);
+      this.gaze.set(kind, model.eyes.clone());
     }
+    const lens = new THREE.IcosahedronGeometry(0.035, 0);
+    const pair = mergeGeometries([lens.clone().translate(-0.055, 0, 0), lens.clone().translate(0.055, 0, 0)])!;
+    lens.dispose();
+    this.eyes = new THREE.InstancedMesh(pair, new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 0.75, 0.16), fog: false }), CAPACITY[quality]);
+    this.eyes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.eyes.frustumCulled = false;
+    this.eyes.count = 0;
+    this.eyes.name = 'horde-eyes';
+    this.group.add(this.eyes);
   }
 
   /** Shows the mass at these burrows, or hides it (null: free play keeps its empty desert). */
@@ -87,6 +100,7 @@ export class Horde {
     this.assign(waiting);
     const counts = new Map<SwarmKind, number>();
     const rank = new Array<number>(this.mouths.length).fill(0);
+    let seen = 0;
     for (const slot of this.slots) {
       const mouth = this.mouths[slot.mouth];
       const n = rank[slot.mouth]++;
@@ -104,7 +118,13 @@ export class Horde {
       this.e.set(Math.sin(time * 9 + slot.seed * 50) * 0.04, yaw, Math.sin(time * 11 + slot.seed * 20) * 0.05);
       this.m.compose(this.p.set(x, groundHeight(x, z, this.board) + Math.abs(Math.sin(time * 8 + slot.seed * 60)) * 0.03, z), this.q.setFromEuler(this.e), this.s.setScalar(slot.size));
       mesh.setMatrixAt(i, this.m);
+      const g = this.gaze.get(slot.kind)!;
+      this.p.copy(g).applyMatrix4(this.m);
+      this.eyes.setMatrixAt(seen++, this.m.compose(this.p, this.q, this.s.setScalar(slot.kind === 'mite' ? 0.8 : 1.25)));
     }
+    this.eyes.count = seen;
+    this.eyes.visible = seen > 0;
+    if (seen) this.eyes.instanceMatrix.needsUpdate = true;
     for (const [kind, mesh] of this.meshes) {
       mesh.count = counts.get(kind) ?? 0;
       mesh.visible = mesh.count > 0;
@@ -135,5 +155,8 @@ export class Horde {
     return side ? 'NESW'.indexOf(side) : 0;
   }
 
-  dispose(): void { for (const mesh of this.meshes.values()) { mesh.geometry.dispose(); mesh.dispose(); } }
+  dispose(): void {
+    for (const mesh of [...this.meshes.values(), this.eyes]) { mesh.geometry.dispose(); mesh.dispose(); }
+    (this.eyes.material as THREE.Material).dispose();
+  }
 }

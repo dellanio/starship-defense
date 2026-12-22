@@ -4,9 +4,11 @@ import { Loop } from '../core/Loop.ts';
 import type { Art } from '../render/towerModels.ts';
 import type { Quality } from '../render/post.ts';
 import { FOCUS, FocusPlanner, sideCenter, sidePressure, type Focus, type FocusBug, type FocusInput } from '../render/focus.ts';
-import { PHASES, challengesMet, endingOf, isOpen, medalFor, newRunLog, noteEvent, recordChallenges, recordResult, watchRun, type Challenge, type Phase } from './campaign.ts';
+import { PHASES, challengesMet, endingOf, isOpen, medalFor, newRunLog, noteEvent, recordChallenges, recordResult, watchRun, type Challenge, type Phase, carryOn, freshCarry, skillPoints } from './campaign.ts';
+import { speakPortuguese } from '../ui/i18n.ts';
+import { buyRank, pointsSpent, type SkillRanks } from '../sim/skills.ts';
 import type { Difficulty } from '../sim/config.ts';
-import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage } from '../sim/stage.ts';
+import { FREE_LANE_STAGE, FREE_SIEGE_STAGE, type LaneStage, type SiegeStage, type Carry } from '../sim/stage.ts';
 import { FREE_LANE_CATALOG, FREE_SIEGE_CATALOG } from '../sim/catalog.ts';
 import { PIECE_HALF, PIECE_HEIGHT, pickPiece, type PieceBox } from '../render/picking.ts';
 import { View } from '../render/view.ts';
@@ -20,7 +22,7 @@ import { SiegeSim } from '../sim/siege/siege.ts';
 import { Sim } from '../sim/sim.ts';
 import { Ui, type AlertView, type BuildKind, type Screen, type UiAction } from '../ui/ui.ts';
 import { Input } from './input.ts';
-import { bestKey, loadSave, writeSave } from './storage.ts';
+import { bestKey, loadSave, writeSave, heldSkills } from './storage.ts';
 import { armStage, buildScenario, crowd, laneCrowd, TEST_STATES } from './scenarios.ts';
 import { LOOKS, type Look, type LookId } from '../render/looks.ts';
 import { CAMPAIGN_LOOKS } from '../render/campaignLooks.ts';
@@ -46,7 +48,7 @@ export class Game {
   private sim: CombatSim;
   private screen: Screen = 'menu';
   /** The campaign phase being played, or null in free play. */
-  private campaign: { phase: Phase; difficulty: Difficulty } | null = null;
+  private campaign: { phase: Phase; difficulty: Difficulty; sector: number; carry: Carry } | null = null;
   /** What the run in progress did, for the challenges of its phase. */
   private runLog = newRunLog();
   /** The challenges the finished run met. */
@@ -117,6 +119,7 @@ export class Game {
       : this.touch && Math.min(window.innerWidth, window.innerHeight) < 900 ? 'low' : 'high';
     this.view = new View(canvas, quality, art);
     this.ui = new Ui(uiRoot, (action) => this.dispatch(action));
+    if (this.save.settings.language === 'pt') speakPortuguese(uiRoot);
     this.sim = this.createAttractSim();
     this.input = new Input(canvas, {
       hover: (x, y) => this.hover(x, y),
@@ -171,11 +174,11 @@ export class Game {
   prepare(): Promise<void> { return this.view.precompile(); }
 
   /** The menu and the journey play a defended field behind their panels. */
-  private get attract(): boolean { return this.screen === 'menu' || this.screen === 'journey'; }
+  private get attract(): boolean { return this.screen === 'menu' || this.screen === 'journey' || (this.screen === 'skills' && this.skillsFrom === 'journey'); }
 
   private get siege(): SiegeSim | null { return this.sim instanceof SiegeSim ? this.sim : null; }
-  /** The lane run's Commander, when this phase fields one. */
-  private get hero(): Sim | null { return this.sim instanceof Sim && this.sim.commander ? this.sim : null; }
+  /** The run's simulation, when it fields the Commander. */
+  private get hero(): CombatSim | null { return this.sim.commander ? this.sim : null; }
 
   /** A defended field that plays itself behind the main menu, in the mode chosen there. */
   private createAttractSim(): CombatSim {
@@ -188,7 +191,7 @@ export class Game {
     this.screen = screen;
     if (screen === 'menu') { this.campaign = null; this.clearStage(); }
     if (screen !== 'playing') this.setFreeCamera(false);
-    const overMenu = screen === 'menu' || screen === 'journey' || screen === 'briefing' || ((screen === 'settings' || screen === 'help') && this.returnScreen === 'menu');
+    const overMenu = screen === 'menu' || screen === 'journey' || screen === 'briefing' || (screen === 'skills' && this.skillsFrom !== 'advance') || ((screen === 'settings' || screen === 'help') && this.returnScreen === 'menu');
     this.ui.setScreen(screen);
     document.body.classList.toggle('over-menu', overMenu);
     this.view.rig.setCinematic(overMenu);
@@ -199,19 +202,34 @@ export class Game {
   /** The phase whose briefing is on screen. */
   private briefing: Phase | null = null;
 
-  private makeStageSim(phase: Phase): CombatSim {
+  /** Skill points earned so far, and the ranks bought with them. */
+  private get points(): number { return skillPoints(this.save.campaign, this.save.challenges); }
+  private get skills(): SkillRanks { return heldSkills(this.save.skills, this.points); }
+
+  /** The simulation of one sector of a phase: a way in, or (past the last of them) the phase itself. */
+  private makeStageSim(phase: Phase, carry?: Carry, sector = phase.sectors.length): CombatSim {
     const difficulty = this.save.settings.difficulty;
-    return phase.mode === 'siege' ? new SiegeSim(difficulty, this.seed, phase.stage as SiegeStage) : new Sim(difficulty, this.seed, phase.stage as LaneStage);
+    const way = phase.sectors[sector];
+    if (way) return new Sim(difficulty, this.seed, way.stage, carry);
+    return phase.mode === 'siege' ? new SiegeSim(difficulty, this.seed, phase.stage as SiegeStage, carry) : new Sim(difficulty, this.seed, phase.stage as LaneStage, carry);
   }
 
   /** Puts the scenery of the phase on show, with the camera angle its mode asks for. */
   private showPhase(phase: Phase, sim: CombatSim, lookId: LookId = phase.look): void {
     const map = sim instanceof SiegeSim ? sim.map : (sim as Sim).map;
     const look = CAMPAIGN_LOOKS[lookId];
-    this.view.applyStage(phase.mode, look, map, phase.mode === 'lane');
+    this.view.applyStage(sim.mode, look, map, sim.mode === 'lane');
     this.audio.setAmbience(look.ambience);
     // The landmark model comes when it comes; the view drops it if another stage is on show by then.
     if (look.place) void loadLandmark(look.id).then((art) => this.view.setStageLandmark(look, art));
+  }
+
+  /** Where the skills screen was opened from. */
+  private skillsFrom: Screen = 'journey';
+
+  private showSkills(): void {
+    this.ui.renderSkills(this.skills, this.points);
+    if (this.screen !== 'skills') this.setScreen('skills');
   }
 
   private showJourney(): void {
@@ -220,7 +238,7 @@ export class Game {
     this.clearStage();
     this.sim = this.createAttractSim();
     this.resetRunState();
-    this.ui.renderJourney(this.save.campaign, this.save.settings.difficulty, this.save.challenges);
+    this.ui.renderJourney(this.save.campaign, this.save.settings.difficulty, this.save.challenges, this.points - pointsSpent(this.skills));
     this.setScreen('journey');
   }
 
@@ -237,20 +255,33 @@ export class Game {
     this.view.warmUp();
   }
 
-  private startCampaignRun(phase: Phase): void {
+  /** Starts a sector of the phase: the first one unless told otherwise, with what the sectors before it left. */
+  private startCampaignRun(phase: Phase, sector = 0, carry: Carry = freshCarry(this.skills)): void {
     this.seed += 1;
     this.briefing = null;
-    this.campaign = { phase, difficulty: this.save.settings.difficulty };
-    this.sim = this.makeStageSim(phase);
+    const way = phase.sectors[sector];
+    this.campaign = { phase, difficulty: this.save.settings.difficulty, sector, carry };
+    this.sim = this.makeStageSim(phase, carry, sector);
     this.resetRunState();
-    this.showPhase(phase, this.sim);
+    this.showPhase(phase, this.sim, way?.look);
     this.setScreen('playing');
-    this.ui.banner(`Phase ${phase.n}`, phase.name);
+    if (way) this.ui.banner(way.name, way.line);
+    else this.ui.banner(`Phase ${phase.n}`, phase.name);
+  }
+
+  /** Whether the run on screen is a way in, with more of the phase after it. */
+  private get onTheWay(): boolean { return !!this.campaign && this.campaign.sector < this.campaign.phase.sectors.length; }
+
+  /** A won way in: the squad moves up. */
+  private advance(): void {
+    if (!this.campaign || !this.onTheWay || this.sim.phase !== 'won') return;
+    const { phase, sector, carry } = this.campaign;
+    this.startCampaignRun(phase, sector + 1, { ...carryOn(phase, this.sim, carry), skills: this.skills });
   }
 
   /** A won phase earns its medal, kept if it is the best on that difficulty. */
   private recordCampaignResult(): void {
-    if (!this.campaign || this.sim.phase !== 'won') return;
+    if (!this.campaign || this.onTheWay || this.sim.phase !== 'won') return;
     recordResult(this.save.campaign, this.campaign.phase, this.campaign.difficulty, medalFor(this.sim.lives, this.sim.maxLives, true));
     watchRun(this.runLog, this.sim);
     this.runMet = challengesMet(this.campaign.phase, this.campaign.difficulty, true, this.runLog);
@@ -642,7 +673,7 @@ export class Game {
     this.audio.unlock();
     switch (action.type) {
       case 'start': this.audio.ui('click'); this.campaign = null; this.startRun(); break;
-      case 'restart': this.audio.ui('click'); if (this.campaign) this.startCampaignRun(this.campaign.phase); else this.startRun(); break;
+      case 'restart': this.audio.ui('click'); if (this.campaign) this.startCampaignRun(this.campaign.phase, this.campaign.sector, { ...this.campaign.carry, skills: this.skills }); else this.startRun(); break;
       case 'campaign': case 'journey': this.audio.ui('click'); this.showJourney(); break;
       case 'phase': {
         const phase = PHASES[action.n - 1];
@@ -650,6 +681,20 @@ export class Game {
         break;
       }
       case 'deploy': if (this.briefing) { this.audio.ui('click'); this.startCampaignRun(this.briefing); } break;
+      case 'direct': if (this.briefing) { this.audio.ui('click'); this.startCampaignRun(this.briefing, this.briefing.sectors.length); } break;
+      case 'advance': if (this.screen === 'advance') { this.audio.ui('click'); this.advance(); } break;
+      case 'skills': this.audio.ui('click'); this.skillsFrom = this.screen; this.showSkills(); break;
+      case 'skillsBack': this.audio.ui('click'); if (this.skillsFrom === 'journey') this.showJourney(); else this.setScreen(this.skillsFrom); break;
+      case 'rank': {
+        const next = buyRank(this.skills, action.id, this.points);
+        if (!next) { this.audio.ui('deny'); break; }
+        this.save.skills = next;
+        writeSave(this.save);
+        this.audio.ui('select');
+        this.showSkills();
+        break;
+      }
+      case 'respec': this.save.skills = {}; writeSave(this.save); this.audio.ui('click'); this.showSkills(); break;
       case 'next': {
         // The last phase of an act ends on its closing before the journey goes on.
         const ending = this.campaign && this.sim.phase === 'won' ? endingOf(this.campaign.phase) : undefined;
@@ -737,10 +782,10 @@ export class Game {
         break;
       case 'cancel': this.cancelTools(); break;
       case 'setting': {
-        const previousQuality = this.save.settings.quality;
+        const previousQuality = this.save.settings.quality, previousLanguage = this.save.settings.language;
         (this.save.settings as unknown as Record<string, unknown>)[action.key] = action.value;
         this.applySettings();
-        if (action.key === 'quality' && previousQuality !== action.value) window.location.reload();
+        if ((action.key === 'quality' && previousQuality !== action.value) || (action.key === 'language' && previousLanguage !== action.value)) window.location.reload();
         break;
       }
     }
@@ -794,6 +839,8 @@ export class Game {
       return;
     }
     if (this.screen === 'journey') { if (code === 'Escape') this.dispatch({ type: 'menu' }); return; }
+    if (this.screen === 'skills') { if (code === 'Escape') this.dispatch({ type: 'skillsBack' }); return; }
+    if (this.screen === 'advance') { if (code === 'Enter' && !event.repeat && !(event.target instanceof HTMLButtonElement)) this.dispatch({ type: 'advance' }); return; }
     if (code === 'Escape' || code === 'KeyP') {
       event.preventDefault();
       if (this.screen === 'playing') { if (code === 'KeyP' || !this.cancelTools()) this.setScreen('paused'); }
@@ -871,11 +918,16 @@ export class Game {
         const sides = [...new Set(this.sim.preview(event.wave - 1).flatMap((p) => (p.side ? [SIDE_NAMES[p.side]] : [])))];
         const from = sides.length ? `From the ${sides.join(', ')}` : '';
         const bonus = event.bonus ? `Early call +${event.bonus}` : '';
-        this.ui.banner(event.boss ? `${event.bossKind === 'ram' ? 'Ram' : 'Queen'} inbound` : `Wave ${event.wave}`, [from, bonus].filter(Boolean).join(' · '), event.boss ? 'danger' : 'info');
+        this.ui.banner(event.champion && (event.boss || !event.bossKind) ? `${event.champion.name} inbound` : event.boss ? `${event.bossKind === 'ram' ? 'Ram' : 'Queen'} inbound` : `Wave ${event.wave}`, [from, bonus].filter(Boolean).join(' · '), event.boss || event.champion ? 'danger' : 'info');
         break;
       }
       case 'waveClear':
         if (event.wave < this.sim.totalWaves) { this.ui.banner('Wave cleared', event.income ? `+${event.bonus} credits · +${event.income} mined` : `+${event.bonus} credits`, 'good'); this.ui.pulse('credits'); }
+        break;
+      case 'lastStand': this.ui.banner('Last stand', 'Every gun at full rate · strike ready', 'danger'); this.ui.pulse('core'); navigator.vibrate?.([80, 40, 80]); break;
+      case 'cache':
+        this.ui.banner('Supplies recovered', event.kind === 'credits' ? `+${event.value} credits` : event.kind === 'repair' ? `+${event.value} integrity` : 'Abilities recharged', 'good');
+        this.ui.pulse(event.kind === 'repair' ? 'core' : 'credits');
         break;
       case 'bossPhase': this.ui.banner('Brood released', '', 'danger'); break;
       case 'escort':
@@ -895,7 +947,7 @@ export class Game {
         if (!this.campaign && this.sim.score > best) { this.save.best[key] = this.sim.score; writeSave(this.save); }
         this.cancelTools();
         this.resultDelay = 1.6;
-        const title = this.siege ? (event.victory ? 'Outpost holds' : 'Base overrun') : (event.victory ? 'Nests sealed' : 'Base breached');
+        const title = this.onTheWay && event.victory ? 'Sector clear' : this.siege ? (event.victory ? 'Outpost holds' : 'Base overrun') : (event.victory ? 'Nests sealed' : 'Base breached');
         this.ui.banner(title, '', event.victory ? 'good' : 'danger');
         break;
       }
@@ -935,7 +987,7 @@ export class Game {
     this.updateCamera(dt);
     if (this.frozen) { this.frameDt = 0; return; }
     const live = this.screen === 'playing' || this.attract;
-    let effectDt = live || this.screen === 'victory' || this.screen === 'defeat' ? dt : 0;
+    let effectDt = live || this.screen === 'victory' || this.screen === 'defeat' || this.screen === 'advance' ? dt : 0;
     if (this.held) effectDt = 0;
     if (this.view.hitStop > 0) {
       this.view.hitStop -= dt;
@@ -958,13 +1010,19 @@ export class Game {
     }
     if (this.sim.over && this.screen === 'playing') {
       this.resultDelay -= dt;
-      if (this.resultDelay <= 0) this.setScreen(this.sim.phase === 'won' ? 'victory' : 'defeat');
+      if (this.resultDelay <= 0) {
+        if (this.sim.phase === 'won' && this.onTheWay) {
+          const { phase, sector, carry } = this.campaign!;
+          this.ui.setAdvance(phase, sector, this.sim, carryOn(phase, this.sim, carry));
+          this.setScreen('advance');
+        } else this.setScreen(this.sim.phase === 'won' ? 'victory' : 'defeat');
+      }
     }
     this.frameDt = effectDt;
     this.view.adapt(dt);
     this.frameTimes.push(dt);
     if (this.frameTimes.length > 120) this.frameTimes.shift();
-    this.audio.setIntensity(this.screen === 'playing' && this.sim.enemies.length ? (this.sim.enemies.some((e) => e.kind === 'leviathan') ? 2 : 1) : 0);
+    this.audio.setIntensity(this.screen === 'playing' && this.sim.enemies.length ? (this.sim.enemies.some((e) => e.kind === 'leviathan' || e.elite?.rank === 'boss' || e.boss) || this.sim.standing > 0 ? 2 : 1) : 0);
   }
 
   private render(): void {
@@ -1017,7 +1075,7 @@ export class Game {
       mode: () => game.sim.mode,
       structures: () => siege()?.structures.map((s) => ({ kind: s.kind, col: s.col, row: s.row, hp: s.hp, maxHp: s.maxHp })) ?? [],
       soldiers: () => siege()?.squad.soldiers.map((s) => ({ x: s.x, z: s.z, hp: s.hp, stance: s.stance })) ?? [],
-      commander: () => { const c = game.sim instanceof Sim ? game.sim.commander : null; return c ? { x: c.x, z: c.z, hp: c.hp, stance: c.stance, goal: c.goal } : null; },
+      commander: () => { const c = game.sim.commander; return c ? { x: c.x, z: c.z, hp: c.hp, stance: c.stance, goal: c.goal } : null; },
       phase: () => game.sim.phase,
       wave: () => game.sim.wave,
       lives: () => game.sim.lives,
@@ -1032,6 +1090,8 @@ export class Game {
       freeCamera: () => game.freeCamera,
       look: () => game.view.lookId,
       campaign: () => game.campaign?.phase.n ?? 0,
+      sector: () => (game.campaign ? game.campaign.sector : -1),
+      pressure: () => ({ pressIn: Number.isFinite(game.sim.pressIn) ? game.sim.pressIn : null, stood: game.sim.stood, champions: game.sim.enemies.flatMap((e) => (e.elite ? [e.elite.name] : [])), crates: game.sim.crates.map((c) => ({ x: c.x, z: c.z, wave: c.wave, kind: c.kind, open: c.open })), skills: { ...game.sim.skills } }),
       challenges: () => ({ met: [...game.runMet], saved: Object.keys(game.save.challenges).sort() }),
       orders: () => ({ offer: game.sim.offer?.map((c) => c.id) ?? null, cards: [...game.sim.cards], prototypes: [...game.sim.prototypes] }),
       stageBuilds: () => game.view.stageBuilds,

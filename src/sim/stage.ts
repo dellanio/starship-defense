@@ -1,5 +1,7 @@
 import type { Side } from './combat.ts';
-import type { Dynamics } from './dynamics.ts';
+import type { CacheKind, Dynamics } from './dynamics.ts';
+import type { CardId } from './cards.ts';
+import type { SkillRanks } from './skills.ts';
 import { CATALOG_ORDER, DIFFICULTY, TOWER_ORDER, WAVES, type Difficulty, type TowerKind, type WaveGroup } from './config.ts';
 import { SIEGE_DIFFICULTY, SIEGE_WAVES, SWELL, type SiegeGroup } from './siege/config.ts';
 import { AMPS, ROCKS, SIDES } from './siege/map.ts';
@@ -11,7 +13,19 @@ import { AMPS, ROCKS, SIDES } from './siege/map.ts';
 
 export interface Economy { credits: number; lives: number }
 
+/** What a run brings with it from before: the Commander's skills, and the cards and credits won in the sector before this one. */
+export interface Carry { skills?: SkillRanks; cards?: readonly CardId[]; credits?: number }
+
+/** A supply crate the Commander has to walk to: it is there from this wave on. */
+export interface Cache { tile: [number, number]; wave: number; kind: CacheKind }
+
 export interface StageRules {
+  /**
+   * Tides (src/game/stages/survival.ts): seconds between the last bug of a wave and the next wave, which comes whether or not the field is clear.
+   * Index = wave - 1; 0 or missing: the wave after it waits for a clear field and the break.
+   */
+  press?: readonly number[];
+  caches?: readonly Cache[];
   /** Towers that may be built. */
   arsenal: readonly TowerKind[];
   strike: boolean;
@@ -86,6 +100,8 @@ export interface LaneStage extends StageRules {
   amps: [number, number][];
   blocked: [number, number][];
   waves: WaveGroup[][];
+  /** How many times each wave's head count was multiplied (index = wave - 1): each bug is that much weaker, cheaper and softer, as in a siege. */
+  swell?: readonly number[];
   /** Covered road tiles (a shed, a tunnel): no tower can pick a bug under them; blasts and mines still reach it. */
   cover?: [number, number][];
   /** Road tiles of ice: a bug on them walks TERRAIN.iceSpeed faster and nothing slows it. */
