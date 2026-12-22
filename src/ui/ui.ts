@@ -645,14 +645,20 @@ export class Ui {
       `<span class="chip ${kind}" title="${ENEMIES[kind].name}: ${ENEMIES[kind].trait}">${ICONS[kind]}<b>${n}</b><small>${ENEMIES[kind].trait}</small></span>`).join('');
   }
 
+  /** What is happening on the ground comes first; a crate still waiting is said when there is nothing more urgent. */
   private hint(s: HudState): string {
+    const said = this.situation(s), { sim } = s;
+    if (said || s.screen !== 'playing' || s.build || sim.wave === 0 || sim.commander?.stance === 'down') return said;
+    return sim.crates.some((c) => !c.open && sim.wave >= c.wave) && Math.floor(sim.time / 8) % 3 === 0 ? 'A supply crate is out there: send the Commander to it' : '';
+  }
+
+  private situation(s: HudState): string {
     const { sim } = s;
     if (s.screen !== 'playing') return '';
     const siege = sim.mode === 'siege';
     if (s.commanding) return s.touch ? 'Tap where the Commander should go' : 'Click where the Commander should go · Esc cancels';
     if (s.supplying) return s.touch ? 'Tap near your towers to drop supplies' : 'Click near your towers to drop supplies · Esc cancels';
     if (s.striking) return s.touch ? `Tap the ${siege ? 'swarm' : 'lane'} to call the artillery strike` : `Click the ${siege ? 'swarm' : 'lane'} to strike · Esc cancels`;
-    if (!s.build && sim.commander?.stance !== 'down' && sim.wave > 0 && sim.crates.some((c) => !c.open && sim.wave >= c.wave) && Math.floor(sim.time / 8) % 3 === 0) return 'A supply crate is out there: send the Commander to it';
     if (s.build && (s.pendingTile || s.pendingRow)) return 'Tap Deploy to confirm';
     if (s.build === 'wall') return s.touch ? 'Drag to draw a wall · two fingers move the view' : 'Drag to draw a wall · right drag moves the view';
     if (s.build) {
