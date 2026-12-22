@@ -108,7 +108,7 @@ export class SiegeSim extends CombatSim {
     this.squad = new Squad(this);
     if (stage.soldiers) for (let i = 0; i < SOLDIER.free; i++) this.squad.hire(true);
     this.hero = stage.dynamics?.commander ? new CommanderUnit(this, this.nextId++, this.heroGround()) : null;
-    this.arrive(carry, stage.caches);
+    this.arrive(carry, stage.caches, stage.pay);
     this.hero?.train();
   }
 

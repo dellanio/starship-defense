@@ -111,7 +111,9 @@ export class CommanderUnit {
     // The ground can close in front of him (a shaft opens, a wall of rock comes up): he looks for another way, or stops.
     if (solid?.(c.x + c.dx * stride, c.z + c.dz * stride) && !solid(c.x, c.z)) {
       this.corners = this.way(c.goal);
-      if (!this.corners.length) c.goal = null;
+      // A way whose first step is barred too is no way: he stays, instead of looking again on every step.
+      const next = this.corners[0], far = next ? Math.hypot(next.x - c.x, next.z - c.z) : 0;
+      if (!next || (far > 1e-4 && solid(c.x + ((next.x - c.x) / far) * Math.min(far, stride), c.z + ((next.z - c.z) / far) * Math.min(far, stride)))) { c.goal = null; this.corners = []; }
       return;
     }
     if (stride >= d - 1e-6) {

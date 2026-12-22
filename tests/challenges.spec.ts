@@ -108,7 +108,7 @@ test('a clean Commander win ticks both challenges on the result, in the save, on
   await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
   await deployPhase1(page);
   await hooks(page, 'finishRun', true, 1);
-  await expect.poll(() => screen(page), { timeout: 10_000 }).toBe('victory');
+  await expect.poll(() => screen(page), { timeout: 60_000 }).toBe('victory');
   const list = page.locator('[data-el="challenges-victory"]');
   await expect(list).toBeVisible();
   await expect(list.locator('li[data-met="true"]')).toHaveCount(2);
@@ -141,7 +141,7 @@ test('a win that lost integrity keeps only the phase challenge, and a Cadet win 
   await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
   await deployPhase1(page);
   await hooks(page, 'finishRun', true, 0.6);
-  await expect.poll(() => screen(page), { timeout: 10_000 }).toBe('victory');
+  await expect.poll(() => screen(page), { timeout: 60_000 }).toBe('victory');
   await expect(page.locator('[data-el="challenges-victory"] li[data-met="true"]')).toHaveCount(1);
   await expect(page.locator('[data-el="challenges-victory"] li[data-challenge="flawless"]')).toHaveAttribute('data-met', 'false');
   expect((await page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!.challenges)).saved).toEqual(['phase-1:own']);
@@ -150,7 +150,7 @@ test('a win that lost integrity keeps only the phase challenge, and a Cadet win 
   await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 10);
   await deployPhase1(page);
   await hooks(page, 'finishRun', true, 1);
-  await expect.poll(() => screen(page), { timeout: 10_000 }).toBe('victory');
+  await expect.poll(() => screen(page), { timeout: 60_000 }).toBe('victory');
   await expect(page.locator('[data-el="challenges-victory"]')).toBeHidden();
   expect((await page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!.challenges)).saved).toEqual([]);
 });

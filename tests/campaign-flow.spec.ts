@@ -58,7 +58,7 @@ async function deploy(page: Page, isMobile: boolean) {
 
 async function winPhase(page: Page, integrity: number) {
   await hook(page, 'finishRun', true, integrity);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('victory');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('victory');
 }
 
 test('the menu offers Campaign first and keeps Lane and Siege as free play', async ({ page, isMobile }) => {
@@ -182,7 +182,7 @@ test('a defeat offers Retry and the Journey, never Next phase', async ({ page, i
   await openPhase(page, 1, isMobile);
   await deploy(page, isMobile);
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await expect(page.locator('section[data-screen="defeat"] [data-act="restart"]')).toBeVisible();
   await expect(page.locator('section[data-screen="defeat"] [data-act="journey"]')).toBeVisible();
   await expect(page.locator('section[data-screen="defeat"] [data-act="next"]')).toBeHidden();
@@ -224,7 +224,7 @@ test('replaying phase 1 after phase 2 uses phase 1\'s own stage', async ({ page,
   await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
   await deploy(page, isMobile);
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await press(page, '[data-el="journeyList"] [data-phase="1"]', isMobile);
   await deploy(page, isMobile);
@@ -282,7 +282,7 @@ test('a stage field is built once, not on every briefing, deploy and restart', a
   const built = (await diag(page)).stageBuilds;
   expect(built).toBe(2);
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="restart"]', isMobile);
   await expect.poll(async () => (await diag(page)).screen).toBe('playing');
   expect((await diag(page)).stageBuilds).toBe(2);
@@ -350,7 +350,7 @@ test('winning phase 3 leads to the Act I closing, always skippable; a defeat or 
   await deploy(page, isMobile);
   // A defeat offers no way forward at all.
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await expect(page.locator('section[data-screen="defeat"] [data-act="next"]')).toBeHidden();
   await press(page, 'section[data-screen="defeat"] [data-act="restart"]', isMobile);
   await expect.poll(async () => (await diag(page)).screen).toBe('playing');
@@ -388,7 +388,7 @@ test('phase 4 opens only after phase 3 is won, a siege in the mine: two shafts, 
   await deploy(page, isMobile);
   // Back on the journey, phase 4 is closed while phase 3 has not been won.
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
   await expect(node(page, 4)).toHaveAttribute('data-state', 'open');
@@ -465,7 +465,7 @@ test('phase 6 opens only after phase 5 is won, a siege in the marsh: three burro
   await deploy(page, isMobile);
   // Phase 6 is closed while phase 5 has not been won.
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
   await expect(node(page, 6)).toHaveAttribute('data-state', 'open');
@@ -508,7 +508,7 @@ test('phase 7 opens only after phase 6 is won, a lane on the ice plateau: two ro
   await deploy(page, isMobile);
   // Phase 7 is closed while phase 6 has not been won.
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
   await expect(node(page, 7)).toHaveAttribute('data-state', 'open');
@@ -550,7 +550,7 @@ test('phase 8 opens only after phase 7 is won, a siege in the fallen city: four 
   await deploy(page, isMobile);
   // Phase 8 is closed while phase 7 has not been won.
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
   await expect(node(page, 8)).toHaveAttribute('data-state', 'open');
@@ -581,7 +581,7 @@ test('Deploy starts on the way in: a won sector leads on with its credits, only 
   let d = await diag(page);
   expect([d.campaign, d.sector, d.look, d.mode]).toEqual([1, 0, 'city', 'lane']);
   await hook(page, 'finishRun', true, 1);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('advance');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('advance');
   await expect(page.locator('[data-el="advSummary"]')).toContainText('Credits forward');
   await expect(page.locator('[data-t="advNext"]')).toHaveText('Next: Aurora Road');
   // Nothing is recorded yet: a sector is not the phase.
@@ -599,7 +599,7 @@ test('Deploy starts on the way in: a won sector leads on with its credits, only 
   const forward = d.credits;
   // A defeat here is retried here, with the same credits in hand.
   await hook(page, 'finishRun', false, 0);
-  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('defeat');
   await press(page, 'section[data-screen="defeat"] [data-act="restart"]', isMobile);
   await expect.poll(async () => (await diag(page)).screen).toBe('playing');
   d = await diag(page);

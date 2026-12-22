@@ -357,7 +357,8 @@ export abstract class CombatSim {
   skillSum(of: Parameters<typeof skillSum>[1]): number { return this.skills ? skillSum(this.skills, of) : 0; }
 
   /** What the run brings with it: skills, and the cards and credits of the sector before. Called by each mode once its base stands. */
-  protected arrive(carry: Carry | undefined, caches: readonly Cache[] | undefined): void {
+  protected arrive(carry: Carry | undefined, caches: readonly Cache[] | undefined, pay?: readonly number[]): void {
+    this.payCurve = pay;
     for (const c of caches ?? []) this.crates.push({ ...this.tileCentre(c.tile[0], c.tile[1]), wave: c.wave, kind: c.kind, held: 0, open: false });
     if (!carry) return;
     this.credits += carry.credits ?? 0;
@@ -692,7 +693,12 @@ export abstract class CombatSim {
   protected cardSum(of: (card: (typeof CARDS)[CardId]) => number | undefined): number { return cardSum(this.cards, of); }
 
   /** A wave's clear bonus with War Bonds (also when a merged early call pays it; never the time skipped in a break). */
-  protected clearPay(bonus: number): number {
+  /** The stage's pay in the wave being fought (`pay`). */
+  private payCurve: readonly number[] | undefined;
+  private get payRate(): number { return this.payCurve?.[Math.max(0, this.wave - 1)] ?? 1; }
+
+  protected clearPay(base: number): number {
+    const bonus = Math.round(base * this.payRate);
     const extra = this.cardSum((c) => c.economy?.clearBonus);
     return extra ? Math.round(bonus * (1 + extra)) : bonus;
   }
@@ -771,8 +777,9 @@ export abstract class CombatSim {
 
   /** A bug of a multiplied wave pays its share; the fractions add up across kills. */
   protected shared(reward: number, e: Enemy): number {
-    if ((e.swell ?? 1) === 1 && this.bounty === 0) return reward;
-    this.bounty += reward * thin.reward(e.swell ?? 1);
+    const pay = this.payRate;
+    if ((e.swell ?? 1) === 1 && this.bounty === 0 && pay === 1) return reward;
+    this.bounty += reward * thin.reward(e.swell ?? 1) * pay;
     const paid = Math.floor(this.bounty + 1e-9);
     this.bounty = Math.max(0, this.bounty - paid);
     return paid;

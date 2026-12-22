@@ -42,7 +42,7 @@ export class Sim extends CombatSim {
     this.map.samplePath(this.map.pathLength, this.probe);
     this.core = { x: this.probe.x, z: this.probe.z };
     this.hero = stage.dynamics?.commander ? new CommanderUnit(this, this.nextId++, this.heroGround()) : null;
-    this.arrive(carry, stage.caches);
+    this.arrive(carry, stage.caches, stage.pay);
     this.hero?.train();
   }
 

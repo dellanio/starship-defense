@@ -53,6 +53,17 @@ export function swellFor(phase: number, waves: number): number[] {
   return Array.from({ length: waves }, (_, i) => Math.round((from + ((to - from) * i) / Math.max(1, waves - 1)) * 100) / 100);
 }
 
+/**
+ * How the pay of a phase climbs, wave by wave, to between 1.75 (phase 1) and 3 times (phase 10): enough for the first guns to reach Mk III and, in the last phases, to earn
+ * veteran ranks, instead of a field full of Mk I guns at the end. The bugs harden with it (`HARDEN`), so a player who leaves the credits unspent falls behind.
+ */
+export function payFor(phase: number, waves: number): number[] {
+  const top = 1.6 + 0.14 * phase;
+  return Array.from({ length: waves }, (_, i) => Math.round((1 + ((top - 1) * i) / Math.max(1, waves - 1)) * 100) / 100);
+}
+/** The bugs' health grows with the pay to this power. */
+const HARDEN = 0.6;
+
 /** Seconds between the last bug of a wave and the next wave of the same tide: shorter with every phase. */
 export const pressFor = (phase: number): number => Math.max(2.5, 8 - 0.6 * (phase - 1));
 
@@ -110,6 +121,8 @@ export function survive<S extends LaneStage | SiegeStage>(phase: number, stage: 
     }
     return out;
   });
+  const pay = payFor(phase, stage.waves.length);
+  waves.forEach((groups, i) => { for (const g of groups) g.hpScale = Math.round(g.hpScale * pay[i] ** HARDEN * 1000) / 1000; });
   if (siege) lean(waves as SiegeGroup[][], arc.tides, sides);
   const base = siege ? (stage as SiegeStage).swell : undefined;
   return {
@@ -117,6 +130,7 @@ export function survive<S extends LaneStage | SiegeStage>(phase: number, stage: 
     waves,
     swell: grown.map((s, i) => s * (base?.[i] ?? 1)),
     press: stage.waves.map((_, i) => (arc.tides.includes(i + 1) || i === stage.waves.length - 1 ? 0 : pressFor(phase))),
+    pay,
     caches: arc.caches,
     cards: { prototypes: prototypeCandidates(phase), ...stage.cards, after: arc.tides },
     // The risk is offered where there is time to read it: in the break before a tide.

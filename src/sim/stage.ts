@@ -25,6 +25,8 @@ export interface StageRules {
    * Index = wave - 1; 0 or missing: the wave after it waits for a clear field and the break.
    */
   press?: readonly number[];
+  /** How many times over a kill and a cleared wave pay (index = wave - 1): what lets the arsenal keep growing to the last wave. Missing: once. */
+  pay?: readonly number[];
   caches?: readonly Cache[];
   /** Towers that may be built. */
   arsenal: readonly TowerKind[];

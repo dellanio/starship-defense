@@ -121,6 +121,14 @@ function choose(sim: SiegeSim, slip: number, scouts = true): [number, number] | 
   return ranked[Math.floor(slip * ranked.length)];
 }
 
+/** How much a gun already reaching a stretch takes off what another is worth there. */
+const SHARE = 1.2;
+/** What the base itself counts for when every bug coming burrows under the wall. */
+const DEEP = 2;
+/** Four guns stand behind the wall and fewer than two beside the outpost: the next one goes there (`choose` has that rule). */
+const postNeeds = (sim: SiegeSim): boolean => !!sim.outpost && sim.towers.length >= 4
+  && sim.towers.filter((t) => Math.max(Math.abs(t.col - sim.outpost!.col), Math.abs(t.row - sim.outpost!.row)) <= 2).length < 2;
+
 /**
  * The expert's tile, by the ground a gun reaches (what rankFor does for the lanes): the road of each burrow counts by the health coming down it in this
  * wave and the next, most at the wall, where the bugs stop to bite, and less where other guns already reach. The walls and the base itself count too.
@@ -129,15 +137,19 @@ function reach(sim: SiegeSim, kind: TowerKind): [number, number] | undefined {
   const load: Partial<Record<Side, number>> = {};
   for (let i = Math.max(0, sim.wave - 1); i <= Math.min(sim.totalWaves - 1, sim.wave); i++) for (const p of sim.preview(i)) load[p.side as Side] = (load[p.side as Side] ?? 0) + p.count * ENEMIES[p.kind].hp;
   const all = Object.values(load).reduce((n, v) => n + v, 0) || 1;
-  const points: { x: number; z: number; w: number }[] = [{ x: 0, z: 0, w: 0.5 }];
+  // What comes up inside the wall (Burrowers) is met at the base, not at the gates.
+  let under = 0;
+  for (let i = Math.max(0, sim.wave - 1); i <= Math.min(sim.totalWaves - 1, sim.wave); i++) for (const p of sim.preview(i)) if (ENEMIES[p.kind].burrow) under += p.count * ENEMIES[p.kind].hp;
+  const points: { x: number; z: number; w: number }[] = [{ x: 0, z: 0, w: 0.5 + (DEEP * under) / all }];
   for (const [side, burrow] of Object.entries(sim.map.burrows) as [Side, { col: number; row: number }][]) {
     if (!load[side]) continue;
     const bx = burrow.col - 12, bz = burrow.row - 9, far = Math.hypot(bx, bz) || 1;
     for (let d = 2; d <= Math.min(8, far); d++) points.push({ x: (bx / far) * d, z: (bz / far) * d, w: (load[side]! / all) * (d >= 4 && d <= 6 ? 1 : 0.5) });
   }
   for (const h of [...sim.holes, ...(sim.holeNext ? [sim.holeNext] : [])]) points.push({ x: h.col - 12, z: h.row - 9, w: 0.5 });
+  if (sim.outpost) points.push({ x: sim.outpost.col - 12, z: sim.outpost.row - 9, w: 0.5 });
   const covered = (x: number, z: number, c: number, r: number, range: number) => Math.hypot(x - (c - 12), z - (r - 9)) <= range;
-  const worth = points.map((p) => p.w / (1 + sim.towers.reduce((n, t) => n + (covered(p.x, p.z, t.col, t.row, TOWERS[t.kind].levels[t.level].range) ? 0.5 * (t.level + 1) : 0), 0)));
+  const worth = points.map((p) => p.w / (1 + sim.towers.reduce((n, t) => n + (covered(p.x, p.z, t.col, t.row, TOWERS[t.kind].levels[t.level].range) ? SHARE * (t.level + 1) : 0), 0)));
   const next = sim.holeNext;
   let best: [number, number] | undefined, most = -1;
   for (let r = 5; r <= 13; r++) for (let c = 8; c <= 16; c++) {
@@ -244,7 +256,7 @@ export function playSiege(
           // The kit plan builds what its roles ask for, and a detector it needs is built past the tower cap of the wave.
           const choice = plan === 'kit' ? pickKind(sim) : null;
           const kind = plan === 'kit' ? choice?.kind : kinds[built % kinds.length];
-          const spot = anywhere ? yardTile(sim, random()) : skill === 'expert' && kind && sim.stage.ground && !sim.outpost ? reach(sim, kind) : choose(sim, how.spread ? random() * how.spread : 0, how.scouts);
+          const spot = anywhere ? yardTile(sim, random()) : skill === 'expert' && kind && sim.stage.ground && !postNeeds(sim) ? reach(sim, kind) : choose(sim, how.spread ? random() * how.spread : 0, how.scouts);
           const line = plan === 'kit' ? guns(sim) : sim.towers;
           const open = !!spot && (line.length < Math.min(SPOTS.length, 5 + sim.wave * 2) || !!choice?.urgent);
           if (open) {

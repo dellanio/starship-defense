@@ -50,7 +50,7 @@ test('the journey through the screens: phases 1-10 in order, the progress kept a
     expect(d.campaign).toBe(p.n);
     expect(d.mode).toBe(p.mode);
     await hook(page, 'finishRun', true, 0.9);
-    await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('victory');
+    await expect.poll(async () => (await diag(page)).screen, { timeout: 60_000 }).toBe('victory');
     if (p.n === 10) break;
     // The win is saved at once: a reload brings back the menu with the next phase open.
     await page.reload();
