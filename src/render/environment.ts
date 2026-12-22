@@ -921,7 +921,7 @@ export class Environment {
     this.info.barren = map.barrenList.length;
     this.info.buildings = map.tallList.length;
     // Acid: a dull yellow-green sheet with a wet shine, no light of its own.
-    if (map.acidList.length) pool(map.acidList, 0x36400f, 0x77802f, new THREE.MeshStandardMaterial({ roughness: 0.14, metalness: 0.2, transparent: true, opacity: 0.9, depthWrite: false }), 0.05);
+    if (map.acidList.length) pool(map.acidList, 0x36400f, 0x77802f, new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false }), 0.05);
     if (map.mudList.length) pool(map.mudList, 0x271c13, 0x3a2c1f, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, transparent: true, opacity: 0.92, depthWrite: false }), 0.045);
     if (map.barrenList.length) {
       // Ballast with two rails and sleepers along the run of the line; a lone tile is a pit with a plank rim.

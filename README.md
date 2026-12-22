@@ -10,6 +10,13 @@ A second mode, **Siege** (stages 1 and 2: up to 200 bugs alive), defends a walle
 player draws and repairs, and a swarm that walks round short detours and chews through the rest. Design in
 `docs/superpowers/specs/2026-11-30-modo-cerco-design.md`.
 
+The **campaign** crosses the colony in ten phases, a road and a wall by turns. Each phase opens with a way in on other ground (an approach sector with its own
+mini boss) and ends in the main sector; the briefing also lets the player go straight to the front. Waves come in tides: within a tide the next wave arrives while
+the last is still being fought, and the field empties only at the end of it, for repairs and a Field Orders card. Every phase brings a bug the ones before it did
+not, a mini boss and a boss. Medals and challenges are worth skill points, spent in three branches (Assault, Engineering, Command) and free to redistribute; the
+Commander is on the field in every phase, with a rifle, and opens supply crates. The pressure curve is one table, `src/game/stages/survival.ts`; the reasons and
+the measured results are in `docs/superpowers/specs/2026-12-22-revisao-sobrevivencia-design.md`. The interface is in English, or in Portuguese from the settings.
+
 Soldiers (one with the base, up to three more for 90 credits) act on their own: they hunt whatever bites the base or
 gets into the yard, sortie through gates with no bug nearby to meet an arriving swarm, and climb the wall to fire
 once it gets there. A fallen one returns after 20 s. Rules in `docs/superpowers/specs/2026-11-30-soldado-design.md`.
@@ -99,6 +106,7 @@ blender --background --factory-startup --python tools/blender/meshy_soldier.py
 
 ```
 npm run balance                 # simulated players on every difficulty (argument: games per row)
+node scripts/autotune.ts 6       # looks for the health factors of a phase (or a way in: 8-way-2) that meet its win-rate targets
 npx playwright test visual      # desktop, portrait and landscape browser tests
 npx playwright test playtest    # full campaign through real input (about half a minute)
 npm run preview                 # then, in a second terminal:

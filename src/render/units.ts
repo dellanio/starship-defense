@@ -23,7 +23,7 @@ const CROWD_REACH = 16;
 const COAT_TINT = new THREE.Color(0.78, 1.25, 0.55);
 const LIFT_IN_CROWD: Partial<Record<EnemyKind, number>> = { mite: 1.6, skitter: 1.3 };
 /** Past this many bugs a lane counts as a crowd too. */
-const LANE_CROWD = 60;
+const LANE_CROWD = 24;
 /** The kinds that carry a health bar in a swarm. */
 const BIG: ReadonlySet<EnemyKind> = new Set(['bulwark', 'warden', 'leviathan', 'ram']);
 /** The Burrower is drawn with the Hatchling's model: darker, bigger, and sunk into the sand while it is underground. */

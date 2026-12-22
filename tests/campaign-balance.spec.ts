@@ -71,22 +71,25 @@ test('the stages respect the spec: sizes, insects and arsenal', () => {
     const waves = stage.waves as { kind: string }[][];
     expect(waves.length, `phase ${n} waves`).toBeGreaterThanOrEqual(5);
     expect(waves.length, `phase ${n} waves`).toBeLessThanOrEqual(8);
-    for (const kind of new Set(waves.flat().map((g) => g.kind))) expect(['skitter', 'strider'], `phase ${n} ${kind}`).toContain(kind);
+    for (const kind of new Set(waves.flat().map((g) => g.kind))) expect(n === 1 ? ['skitter', 'strider'] : ['skitter', 'strider', 'spitter'], `phase ${n} ${kind}`).toContain(kind);
     expect(stage.arsenal, `phase ${n} arsenal`).toEqual(arsenalFor(n));
     expect(stage.arsenal.every((k) => CATALOG_ORDER.includes(k))).toBe(true);
   }
   expect((phase(2).stage as SiegeStage).soldiers).toBe(false);
-  // Phase 3: seven waves, the Hatchling swarm first met, and the Ram alone as the last group of the last wave.
+  // Phase 3: seven waves, the Hatchling swarm first met, the Spitters of phase 2 behind it, and the Ram alone as the last group of the last wave.
   const three = phase(3).stage as LaneStage;
   expect(three.waves).toHaveLength(7);
   expect(three.arsenal).toEqual(arsenalFor(3));
   expect(three.strike).toBe(true);
   const kinds = three.waves.flat().map((g) => g.kind);
-  expect([...new Set(kinds)].sort()).toEqual(['mite', 'ram', 'skitter', 'strider']);
+  expect([...new Set(kinds)].sort()).toEqual(['mite', 'ram', 'skitter', 'spitter', 'strider']);
   expect(three.waves.slice(0, 2).flat().some((g) => g.kind === 'mite')).toBe(false);
   expect(three.waves[2].some((g) => g.kind === 'mite')).toBe(true);
   expect(kinds.filter((k) => k === 'ram')).toHaveLength(1);
-  expect(three.waves[6].at(-1)).toMatchObject({ kind: 'ram', count: 1 });
+  // The Ram is the last to leave the nest, whatever else the wave was given.
+  const last = (g: { delay: number; count: number; gap: number }) => g.delay + (g.count - 1) * g.gap, ram = three.waves[6].find((g) => g.kind === 'ram')!;
+  expect(ram.count).toBe(1);
+  for (const g of three.waves[6]) if (g !== ram) expect(ram.delay, g.kind).toBeGreaterThan(last(g));
 });
 
 test.describe('phase 1, Aurora Road (Lane)', () => targets('phase 1', lane(phase(1).stage as LaneStage)));
@@ -97,7 +100,7 @@ test.describe('phase 3, Echo Canyon (Lane)', () => {
     // Whoever wins has beaten the Ram; a player who never wins at that level (the Commander casual, since stage 4) proves nothing either way.
     let winners = 0;
     for (const [level, who] of [['cadet', 'casual'], ['commander', 'expert'], ['commander', 'kit'], ['ace', 'expert'], ['ace', 'kit']] as [Difficulty, ProfileName][]) {
-      const s = survey(level, who, LANE_SEEDS, 1, phase(3).stage as LaneStage);
+      const s = survey(level, who, LANE_SEEDS, 1, phase(3).stage as LaneStage, undefined, benchCarry(3));
       if (!s.wins) continue;
       winners += 1;
       expect(s.ram, `${level} ${who}`).toBe(1);

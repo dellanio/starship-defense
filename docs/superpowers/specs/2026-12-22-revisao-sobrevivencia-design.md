@@ -49,6 +49,9 @@ ocupado. O campo só esvazia no fim da maré, e aí vêm a pausa, o reparo e a c
 Com mais corpos, cada um tem menos vida, paga menos e morde menos; o que sobe é o total. A curva inteira fica em uma tabela, em
 `src/game/stages/survival.ts`.
 
+Nos cercos, cada maré pesa em um lado do muro, e o lado muda na maré seguinte. O painel da próxima onda mostra de onde ela vem, então a escolha é reforçar
+esse lado ou guardar crédito para o próximo.
+
 ### Inimigos: algo novo em toda fase, um mini chefe e um chefe
 
 | Fase | Inimigo novo | Mini chefe | Chefe |
