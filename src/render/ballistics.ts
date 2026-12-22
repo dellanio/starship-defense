@@ -66,9 +66,9 @@ function streak(): THREE.BufferGeometry {
 interface RoundStyle { body: () => THREE.BufferGeometry; metal: number; ember: number; tracer: number; length: number; width: number; capacity: number }
 
 const ROUNDS: Record<RoundKind, RoundStyle> = {
-  pulse: { body: () => slug(0.17, 0.032), metal: 0xd9ad4e, ember: 0x6a3a08, tracer: 0xffab3d, length: 0.55, width: 0.042, capacity: 120 },
-  arc: { body: () => new THREE.IcosahedronGeometry(0.078, 0), metal: 0xaeb58a, ember: 0x3c4a10, tracer: 0xd8e04a, length: 0.4, width: 0.05, capacity: 40 },
-  rail: { body: () => slug(0.36, 0.055, 8), metal: 0xb9bdc4, ember: 0x5a1c10, tracer: 0xff6a30, length: 0.83, width: 0.075, capacity: 24 },
+  pulse: { body: () => slug(0.17, 0.032), metal: 0xd9ad4e, ember: 0x6a3a08, tracer: 0xffab3d, length: 1.35, width: 0.05, capacity: 120 },
+  arc: { body: () => new THREE.IcosahedronGeometry(0.078, 0), metal: 0xaeb58a, ember: 0x3c4a10, tracer: 0xd8e04a, length: 0.9, width: 0.055, capacity: 40 },
+  rail: { body: () => slug(0.36, 0.055, 8), metal: 0xb9bdc4, ember: 0x5a1c10, tracer: 0xff6a30, length: 1.9, width: 0.08, capacity: 24 },
   nova: { body: () => slug(0.24, 0.058, 8), metal: 0x383d28, ember: 0x120c04, tracer: 0, length: 0, width: 0, capacity: 60 },
   // A thrown saw blade: bright steel with a hot edge, spinning flat, no tracer (it is a solid thing).
   disc: { body: () => blade(0.2, 0.125, 0.022), metal: 0xdde4ee, ember: 0x5a2a10, tracer: 0, length: 0, width: 0, capacity: 24 },
@@ -105,7 +105,7 @@ export class Rounds {
       const body = instanced(`round-${kind}`, style.body(),
         new THREE.MeshStandardMaterial({ color: style.metal, emissive: style.ember, metalness: 0.65, roughness: 0.45 }), style.capacity);
       const tracer = style.tracer ? instanced(`tracer-${kind}`, streak(), new THREE.MeshBasicMaterial({
-        color: new THREE.Color(style.tracer).multiplyScalar(2.6), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        color: new THREE.Color(style.tracer).multiplyScalar(3.6), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       }), style.capacity) : null;
       this.group.add(body);
       if (tracer) this.group.add(tracer);

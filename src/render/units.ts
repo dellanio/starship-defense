@@ -32,6 +32,8 @@ const CAMO_TINT = new THREE.Color(0.42, 0.44, 0.38);
 const STALKER_SIZE = ENEMIES.stalker.radius / ENEMIES.skitter.radius;
 /** How far down it sinks (in model units, before the size) and how long the dive or the rise takes. */
 const SINK = { depth: 0.38, time: 0.3 };
+/** How long a dead bug lies on the field, and how much of that it spends sinking into it (seconds). */
+const CORPSE = { life: 9, sink: 1.5 };
 const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 
@@ -123,6 +125,7 @@ export class Units {
   private readonly pose = { yaw: 0, lift: 0 };
   private readonly shells: THREE.MeshStandardMaterial[] = [];
   private readonly quality: 'high' | 'low';
+  private corpses: { kind: SwarmKind; x: number; z: number; yaw: number; born: number; size: number }[] = [];
 
   constructor(materials: Materials, bugs: BugSet, turrets: TowerArt, dynamicShadows: boolean) {
     this.quality = dynamicShadows ? 'high' : 'low';
@@ -195,8 +198,8 @@ export class Units {
           bool inner = vUv.x > 0.025 && vUv.x < 0.975 && vUv.y > 0.16 && vUv.y < 0.84;
           if (inner) {
             float x = (vUv.x - 0.025) / 0.95;
-            if (x < vBar.x) color = mix(vec3(1.0, 0.12, 0.28), vec3(0.2, 0.95, 0.55), smoothstep(0.2, 0.75, vBar.x));
-            if (vBar.y > 0.0 && vUv.y > 0.5 && x < vBar.y) color = vec3(0.5, 0.55, 1.0);
+            if (x < vBar.x) color = mix(vec3(0.85, 0.1, 0.03), vec3(0.86, 0.62, 0.2), smoothstep(0.15, 0.7, vBar.x));
+            if (vBar.y > 0.0 && vUv.y > 0.5 && x < vBar.y) color = vec3(0.5, 0.42, 0.72);
           }
           gl_FragColor = vec4(color, alpha);
         }`,
@@ -246,7 +249,7 @@ export class Units {
           float turn = fract(atan(vFlat.x, vFlat.y + 1e-5) / 6.2831853);
           float lit = step(turn, vLeft) * step(0.16, fract(turn * 12.0));
           // Dark backing keeps the violet readable on the pale lane.
-          gl_FragColor = vec4(mix(vec3(0.035, 0.02, 0.07), vec3(0.62, 0.46, 1.0), lit), mix(0.42, 0.85, lit));
+          gl_FragColor = vec4(mix(vec3(0.03, 0.02, 0.05), vec3(0.44, 0.32, 0.7), lit), mix(0.3, 0.6, lit));
         }`,
     }), POOL);
     this.shieldRings.name = 'shield-rings';
@@ -255,12 +258,12 @@ export class Units {
     const frost = new THREE.RingGeometry(0.72, 1, 6);
     frost.rotateX(-Math.PI / 2);
     this.slows = this.makeInstanced(frost, new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.35, 0.8, 1.4), transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: new THREE.Color(0.4, 0.55, 0.66), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending,
     }), POOL);
 
     const blob = new THREE.CircleGeometry(1, 20);
     blob.rotateX(-Math.PI / 2);
-    this.shadowBlobs = this.makeInstanced(blob, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }), POOL);
+    this.shadowBlobs = this.makeInstanced(blob, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }), POOL);
     this.ram = new RamModel(materials);
     this.group.add(this.ram.group);
   }
@@ -308,6 +311,39 @@ export class Units {
   }
 
   setBarsVisible(on: boolean): void { this.bars.visible = on; }
+
+  /** The first shell material: what the massed horde wears too. */
+  get shell(): THREE.Material { return this.shells.find((s) => s.side === THREE.FrontSide)!; }
+
+  /** Leaves the dead bug on the ground for a while, on its back with its legs curled in; the oldest goes when the pool is full. */
+  fell(kind: EnemyKind, x: number, z: number): void {
+    const model = modelKind(kind);
+    if (!model || model === 'leviathan') return;
+    const cap = this.quality === 'high' ? 44 : 14;
+    if (this.corpses.length >= cap) this.corpses.shift();
+    this.corpses.push({ kind: model, x, z, yaw: (x * 7.3 + z * 11.9) % 6.283, born: this.shieldUniforms.uTime.value, size: kind === 'burrower' ? BURROWER_SIZE : kind === 'stalker' ? STALKER_SIZE : 1 });
+  }
+
+  clearCorpses(): void { this.corpses.length = 0; }
+
+  private drawCorpses(time: number): void {
+    this.corpses = this.corpses.filter((c) => time - c.born < CORPSE.life);
+    for (const c of this.corpses) {
+      const set = this.enemies.get(c.kind)!, age = time - c.born;
+      const drop = Math.min(1, age / 0.22), sink = Math.max(0, age - CORPSE.life + CORPSE.sink) / CORPSE.sink;
+      const height = c.kind === 'warden' ? 0.16 : 0.24;
+      this.euler.set(0, c.yaw, Math.PI * 0.86 * drop, 'YXZ');
+      this.root.compose(this.pos.set(c.x, height * drop - sink * 0.5, c.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(c.size * 0.92));
+      this.tint.setRGB(0.55, 0.6, 0.45);
+      set.swarm.body.push(this.root, this.tint);
+      for (const mount of set.model.mounts) {
+        this.euler.set(0, mount.yaw, mount.action === 'wing' ? 0.05 : -0.75 * drop, 'YXZ');
+        this.local.compose(this.pos.set(mount.x, mount.y, mount.z), this.quat2.setFromEuler(this.euler), this.scale.setScalar(1));
+        set.swarm.limbs.get(mount.part)!.push(this.m.multiplyMatrices(this.root, this.local), this.tint);
+      }
+    }
+    this.euler.order = 'XYZ';
+  }
 
   /**
    * In a swarm only the bugs nearest the camera get more than the swarm model, however close it comes: the
@@ -402,13 +438,14 @@ export class Units {
       if (e.slow > 0 && slows < POOL) this.slows.setMatrixAt(slows++, this.compose(this.m, e.x, 0.055, e.z, time * 1.5 + e.id, spec.radius * 1.5));
       const damaged = e.hp < e.maxHp - 0.5 || e.shield < e.maxShield - 0.5 || e.kind === 'leviathan' || e.kind === 'ram';
       // In a swarm only the big ones carry a bar.
-      if (damaged && bars < POOL && (!crowd || BIG.has(e.kind))) {
+      if (damaged && bars < POOL && (!(crowd || sim.enemies.length > 24) || BIG.has(e.kind))) {
         const big = e.kind === 'leviathan' || e.kind === 'ram';
         const top = big ? 1.9 : spec.hover + spec.radius + 0.5;
         this.bars.setMatrixAt(bars, this.m.makeTranslation(e.x, top, e.z));
         this.barData.setXYZ(bars++, Math.max(0, e.hp / e.maxHp), e.maxShield ? e.shield / e.maxShield : 0, big ? 1.7 : e.kind === 'mite' ? 0.32 : 0.55);
       }
     }
+    this.drawCorpses(time);
     for (const set of this.enemies.values()) {
       for (const level of this.levels(set)) { level.body.end(); for (const limb of level.limbs.values()) limb.end(); }
     }

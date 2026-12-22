@@ -568,6 +568,8 @@ export abstract class CombatSim {
   abstract callWave(): boolean;
   /** Puts a bug of this kind on the field (lane: `where` is the distance along the path; siege: the point it climbs out at). Tests use it to set a scene. */
   abstract spawn(kind: EnemyKind, hpScale: number, where?: number | { x: number; z: number }): Enemy;
+  /** The bugs still to come up, the next one first: the rest of the wave being fought, then the wave after it. For the view; it changes nothing. */
+  abstract incoming(max: number): { kind: EnemyKind; side?: Side; route?: number }[];
   abstract canBuild(col: number, row: number): boolean;
   abstract place(kind: TowerKind, col: number, row: number): Tower | null;
   abstract sell(id: number): boolean;

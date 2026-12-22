@@ -167,6 +167,12 @@ export class Sim extends CombatSim {
     return true;
   }
 
+  incoming(max: number): { kind: EnemyKind; route?: number }[] {
+    const next = (this.stage.waves[this.wave] ?? []).flatMap((g) => Array.from({ length: g.count }, (_, i) => ({ kind: g.kind, route: g.path ?? 0, at: g.delay + i * g.gap })))
+      .sort((a, b) => a.at - b.at);
+    return [...this.queue, ...next].slice(0, max);
+  }
+
   /** Drops the spawns still waiting in this wave (the test crowd replaces them). */
   clearIncoming(): void { this.queue.length = 0; }
 

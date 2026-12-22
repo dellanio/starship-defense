@@ -64,7 +64,7 @@ interface Window {
     /** Starts a free-play stage offering exactly these towers; names that are not towers yet get Sentinel stand-ins spread over the divisions. */
     startArsenal: (arsenal: string[], mode?: 'lane' | 'siege') => void;
     finishRun: (won: boolean, integrity?: number) => void;
-    startStage: (id: string, crowded?: boolean) => { state: string };
+    startStage: (id: string, crowded?: boolean, look?: import("./render/looks").LookId, armed?: boolean) => { state: string };
     setPausedForScreenshot: (paused: boolean) => void;
     setReducedMotion: (enabled: boolean) => void;
     hideDebugUi: (hidden: boolean) => void;

@@ -20,7 +20,9 @@ import { FREE_LANE_MAP, type LaneMap } from '../sim/laneMap.ts';
 import { FREE_SIEGE_MAP, type SiegeMap } from '../sim/siege/siegeMap.ts';
 import type { LandmarkArt } from './landmarks.ts';
 import { LOOKS, type Look } from './looks.ts';
-import { createMaterials, type Materials } from './kit.ts';
+import type { CampaignLook } from './campaignLooks.ts';
+import { Horde } from './horde.ts';
+import { createMaterials, SHELL_RIM, shellLook, type Materials } from './kit.ts';
 import { PostPipeline, type Quality } from './post.ts';
 import { Units } from './units.ts';
 import { Vfx } from './vfx.ts';
@@ -60,6 +62,9 @@ export class View {
   stageBuilds = 0;
   private hemi!: THREE.HemisphereLight;
   private rim!: THREE.DirectionalLight;
+  /** The floodlights of the campaign's nights (desktop); they stay in the scene, dark in free play, so no shader is rebuilt. */
+  private readonly floods: THREE.SpotLight[] = [];
+  private readonly horde: Horde;
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private revision = -1;
   private readonly rowGhost: THREE.InstancedMesh;
@@ -136,7 +141,8 @@ export class View {
     this.vfx.setPortal(this.environment.portalPosition);
     this.airframes = new Airframes(art.aircraft ?? null, quality === 'low');
     this.scene.add(this.airframes.group, this.mineField.group, this.miniTurrets.group);
-    this.scene.add(this.environment.group, this.units.group, this.vfx.group);
+    this.horde = new Horde(art.bugs, this.units.shell, quality);
+    this.scene.add(this.environment.group, this.units.group, this.vfx.group, this.horde.group);
     this.scene.background = this.environment.bakeBackdrop(this.renderer);
     // Distance haze: the desert fades into the same dust that fills the horizon.
     this.scene.fog = new THREE.Fog(new THREE.Color(...LOOKS.aurora.fog.color), 30, 74);
@@ -258,6 +264,11 @@ export class View {
     this.rim = new THREE.DirectionalLight(0x7f9dff, 1.5);
     this.rim.position.set(7, 5, -10);
     this.scene.add(this.rim);
+    if (!phone) for (let i = 0; i < 4; i++) {
+      const flood = new THREE.SpotLight(0xffffff, 0, 16, 0.5, 0.85, 1.3);
+      this.scene.add(flood, flood.target);
+      this.floods.push(flood);
+    }
   }
 
   /** The scenery of the stage on show: haze, the three lights and the exposure. */
@@ -276,6 +287,23 @@ export class View {
     this.rim.color.setHex(look.lights.rim.color);
     this.rim.intensity = look.lights.rim.intensity;
     this.rim.position.set(...look.lights.rim.pos);
+    const night = (look as Partial<CampaignLook>).night ?? null;
+    this.post.setGrade(night?.grade ?? null);
+    shellLook.uShell.value = night?.shell ?? 1;
+    const rim = night?.shellRim ?? SHELL_RIM;
+    shellLook.uShellRim.value.set(rim[0], rim[1], rim[2]);
+    this.scene.environmentIntensity = night ? 0.5 : 0.85;
+    const spots = night ? (this.stage?.environment ?? this.environment).floodSpots : [];
+    this.floods.forEach((flood, i) => {
+      const spot = spots[i];
+      flood.intensity = spot && night ? night.flood.intensity * spot.power : 0;
+      if (!spot || !night) return;
+      flood.color.setHex(spot.color ?? night.flood.color);
+      flood.position.set(spot.from[0], spot.from[1], spot.from[2]);
+      flood.target.position.set(spot.x, 0, spot.z);
+      flood.angle = spot.angle;
+    });
+    this.horde.setMouths(this.stage?.layout ?? this.mode, night ? (this.stage?.environment ?? this.environment).mouths : null);
     this.shadowRefresh = 1;
   }
 
@@ -416,6 +444,7 @@ export class View {
 
   handle(event: SimEvent): void {
     this.vfx.handle(event);
+    if (event.type === 'kill') this.units.fell(event.kind, event.x, event.z);
     if (event.type === 'spawn') this.portalPulse = 1;
     if (event.type === 'leak') {
       if (this.mode === 'lane') this.danger = 1;
@@ -613,6 +642,7 @@ export class View {
     }
     this.updateHero(sim.mode === 'lane' ? (sim as Sim).commander : null);
     this.units.update(sim, this.time, extraTower, this.rig.camera.position);
+    this.horde.update(sim, this.time);
     this.airframes.update(sim.towers, dt);
     this.mineField.update(sim.mines, dt);
     this.miniTurrets.update(sim.minis);
@@ -666,6 +696,7 @@ export class View {
 
   reset(): void {
     this.vfx.clear();
+    this.units.clearCorpses();
     this.siege?.soldiers.reset();
     this.hero?.view.reset();
     this.post.clear();
@@ -701,6 +732,7 @@ export class View {
     if (this.hero) { this.hero.view.dispose(); this.hero.goal.geometry.dispose(); (this.hero.goal.material as THREE.Material).dispose(); }
     this.rowGhost.geometry.dispose();
     (this.rowGhost.material as THREE.Material).dispose();
+    this.horde.dispose();
     this.units.dispose();
     this.vfx.dispose();
     this.post.dispose();

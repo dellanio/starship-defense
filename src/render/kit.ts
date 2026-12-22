@@ -167,6 +167,10 @@ export function createGearMaterial(maps: { color: THREE.Texture; normal: THREE.T
 }
 
 /** Textured chitin for the bugs. A warm rim keeps dark shells readable against the dark lane. */
+/** How every bug shell is lit, shared by their materials: free play keeps the painted shells and the ember rim; the campaign sets its own (campaignLooks.ts). */
+export const SHELL_RIM = [0.18, 0.0612, 0.0108] as const;
+export const shellLook = { uShell: { value: 1 }, uShellRim: { value: new THREE.Vector3(...SHELL_RIM) } };
+
 export function createShellMaterial(
   maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; glow?: THREE.Texture },
   twoSided: boolean,
@@ -181,10 +185,23 @@ export function createShellMaterial(
     material.emissiveIntensity = 0.75;
   }
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+    Object.assign(shader.uniforms, shellLook);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uShell; uniform vec3 uShellRim;')
+      // The campaign's night: the painted shell turns to near-black chitin that keeps only a trace of its own colour.
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+      float paint = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+      diffuseColor.rgb = mix(vec3(0.011, 0.010, 0.012) + paint * vec3(0.085, 0.078, 0.083), diffuseColor.rgb, uShell);`)
+      // Chitin, not chrome: at night the shell keeps a dull sheen.
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= mix(0.12, 1.0, uShell); roughnessFactor = mix(clamp(roughnessFactor, 0.5, 0.85), roughnessFactor, uShell);')
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
       float rimTerm = pow(max(0.0001, 1.0 - abs(dot(normal, normalize(vViewPosition + vec3(1e-5))))), 3.0);
-      totalEmissiveRadiance += vec3(1.0, 0.34, 0.06) * rimTerm * 0.18;`);
+      vec3 rimTint = vec3(1.0);
+      #ifdef USE_INSTANCING_COLOR
+        rimTint = vColor;
+      #endif
+      totalEmissiveRadiance += uShellRim * rimTint * rimTerm;`);
   };
-  material.customProgramCacheKey = () => 'bug-shell';
+  material.customProgramCacheKey = () => 'bug-shell-2';
   return material;
 }

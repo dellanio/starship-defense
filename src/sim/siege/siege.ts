@@ -251,6 +251,12 @@ export class SiegeSim extends CombatSim {
     return [...merged.values()];
   }
 
+  incoming(max: number): { kind: EnemyKind; side?: Side }[] {
+    const next = (this.stage.waves[this.wave] ?? []).flatMap((g) => Array.from({ length: g.count }, (_, i) => ({ kind: g.kind, side: g.side, at: g.delay + i * g.gap })))
+      .sort((a, b) => a.at - b.at);
+    return [...this.queue.filter((s) => s.hole === undefined), ...next].slice(0, max);
+  }
+
   // ----------------------------------------------------------------- structures
 
   structureAt(col: number, row: number): Structure | undefined {

@@ -6,6 +6,7 @@ import { TERRAIN } from '../sim/dynamics.ts';
 import * as siege from '../sim/siege/map.ts';
 import { FREE_SIEGE_MAP, type SiegeMap } from '../sim/siege/siegeMap.ts';
 import { LOOKS, type Look } from './looks.ts';
+import type { CampaignLook, Night } from './campaignLooks.ts';
 import { LANE_BOARD, SIEGE_BOARD, type Board } from './board.ts';
 import { Builder, createGearMaterial, type Materials, type ModelPart } from './kit.ts';
 import type { LandmarkArt } from './landmarks.ts';
@@ -75,6 +76,12 @@ export class Environment {
   /** The campaign landmark: its block stand-in until the Meshy model arrives (setLandmark). */
   private landmark: { group: THREE.Group; art: LandmarkArt | null; material: THREE.Material | null } | null = null;
   private disposed = false;
+  /** Set for the campaign's looks: floodlit pools, relief in the ground, a rocky trench. */
+  private readonly night: Night | null;
+  /** Where the floodlights stand and what they light (view.ts owns the lights); empty in free play. */
+  readonly floodSpots: { x: number; z: number; from: [number, number, number]; angle: number; power: number; color?: number }[] = [];
+  /** The burrows as the massed horde sees them: where it goes in and which way it trails off. Lane: one per road; siege: N, E, S, W. */
+  readonly mouths: { x: number; z: number; dx: number; dz: number }[] = [];
   /** Length of the lane route this field draws (0 for the siege field), for the diagnostics. */
   readonly drawnPath: number;
   private heat: { points: THREE.Points; base: Float32Array; drifting: boolean } | null = null;
@@ -87,6 +94,7 @@ export class Environment {
     layout: 'lane' | 'siege' = 'lane', look: Look = LOOKS.aurora, map?: LaneMap | SiegeMap) {
     this.board = layout === 'lane' ? LANE_BOARD : SIEGE_BOARD;
     this.look = look;
+    this.night = (look as Partial<CampaignLook>).night ?? null;
     this.rock = look.rocks.tone;
     this.rockDark = look.rocks.dark;
     this.laneMap = layout === 'lane' && map ? map as LaneMap : FREE_LANE_MAP;
@@ -107,6 +115,7 @@ export class Environment {
       this.createBurrow(this.portalPosition.x, this.portalPosition.z, 0);
     } else this.createSiegeField();
     this.createRocks();
+    if (this.night) { this.placeNight(layout); this.createRelief(layout); }
     this.info.landmark = this.look.landmark;
     if (this.look.place) this.info.landmarkModel = 'block';
     this.createLandmark();
@@ -301,7 +310,27 @@ export class Environment {
           }`);
       }
     };
-    material.customProgramCacheKey = () => (salt ? 'salt-flats' : wet || paved || cells ? `wet-ground-${wet}-paved-${paved}-cells-${cells}` : 'desert-sand');
+    const relief = this.night && !this.lowQuality ? this.night.relief : 0;
+    if (relief) {
+      const base = material.onBeforeCompile;
+      material.onBeforeCompile = (shader, renderer) => {
+        base.call(material, shader, renderer);
+        // Relief from the same noise as the colour: ridges and pits that catch the floodlights, deepest away from the packed ground.
+        shader.fragmentShader = shader.fragmentShader
+          .replace('float soft(vec2 p) {', 'float ground(vec2 p);\n          float soft(vec2 p) {')
+          .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+          vec2 at = vSand.xz; float h0 = ground(at);
+          vec2 slope = vec2(ground(at + vec2(0.06, 0.0)) - h0, ground(at + vec2(0.0, 0.06)) - h0) / 0.06;
+          normal = normalize(normal - ${relief.toFixed(2)} * (slope.x * viewMatrix[0].xyz + slope.y * viewMatrix[2].xyz));`)
+          .replace('void main() {', /* glsl */ `float ground(vec2 p) {
+            vec2 w = p + vec2(soft(p * 1.7), soft(p * 1.7 + 31.0)) * 0.9;
+            return soft(w * 0.8) * 0.30 + soft(w * 2.1 + 7.0) * 0.13 + soft(p * 5.3) * 0.055 + soft(p * 13.0) * 0.03;
+          }
+          void main() {`)
+          .replace('float grain = ', 'diffuseColor.rgb *= 0.6 + 0.62 * smoothstep(0.1, 0.4, ground(vSand.xz));\n          float grain = ');
+      };
+    }
+    material.customProgramCacheKey = () => (relief ? `relief-${relief}-` : '') + (salt ? 'salt-flats' : wet || paved || cells ? `wet-ground-${wet}-paved-${paved}-cells-${cells}` : 'desert-sand');
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     this.group.add(mesh);
@@ -899,6 +928,94 @@ export class Environment {
     }
     mesh.receiveShadow = true;
     this.group.add(mesh);
+  }
+
+  /** Floodlights over the road (or round the wall) and the burrows the horde marches on. */
+  private placeNight(layout: 'lane' | 'siege'): void {
+    if (layout === 'lane') {
+      const at = { x: 0, z: 0, dx: 0, dz: 0 }, route = this.laneMap.routes[0];
+      for (const [share, power, angle] of [[0.94, 1, 0.42], [0.66, 0.85, 0.5], [0.36, 0.85, 0.5]] as const) {
+        route.samplePath(route.length * share, at);
+        this.floodSpots.push({ x: at.x, z: at.z, from: [at.x + 3.2, 6.5, at.z - 3.4], angle, power });
+      }
+      // The burrow burns low and red.
+      this.floodSpots.push({ x: this.portalPosition.x + 0.6, z: this.portalPosition.z, from: [this.portalPosition.x - 1.5, 4.5, this.portalPosition.z - 3], angle: 0.6, power: 0.7, color: 0xff5526 });
+      for (const road of this.laneMap.roads) this.mouths.push({ x: road[0].x - 1.1, z: road[0].z, dx: -0.12, dz: road[0].z > 2 ? 0.99 : -0.99 });
+      return;
+    }
+    // One light beyond each stretch of wall, thrown outwards from the base: the swarm arrives into it.
+    for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      this.floodSpots.push({ x: dx * 6.4, z: dz * 6.4, from: [dx * 1.6, 7.5, dz * 1.6], angle: 0.6, power: 1.05 });
+    }
+    for (const side of ['N', 'E', 'S', 'W'] as const) {
+      const t = this.siegeMap.burrows[side];
+      const [dx, dz] = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] }[side];
+      this.mouths.push(t ? { x: siege.tileX(t.col) + dx * 1.6, z: siege.tileZ(t.row) + dz * 1.6, dx, dz } : { x: dx * 14, z: dz * 12, dx, dz });
+    }
+  }
+
+  /** Broken rock: a jagged lip along the road, and stratified ledges round the flat ground, tallest where the camera never looks across them. */
+  private createRelief(layout: 'lane' | 'siege'): void {
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0, flatShading: true });
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), color = new THREE.Color();
+    const put = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, tilt: number, dark: number) => {
+      mesh.setMatrixAt(i, m.compose(p.set(x, y, z), q.setFromEuler(e.set((this.rng() - 0.5) * tilt, this.rng() * PI * 2, (this.rng() - 0.5) * tilt)), s.set(sx, sy, sz)));
+      mesh.setColorAt(i, color.set(this.rng() > 0.45 ? this.rock : this.rockDark).multiplyScalar(dark * (0.75 + this.rng() * 0.5)));
+    };
+    const show = (mesh: THREE.InstancedMesh, count: number, shadows: boolean, name: string) => {
+      mesh.count = count; mesh.name = name; mesh.receiveShadow = true; mesh.castShadow = shadows; this.group.add(mesh);
+    };
+    if (layout === 'lane') {
+      const spots: [number, number][] = [];
+      const pad = (x: number, z: number) => { const t = this.laneMap.tileType(Math.round(x + (COLS - 1) / 2), Math.round(z + (ROWS - 1) / 2)); return t === 'pad' || t === 'amp' || t === 'high'; };
+      for (const road of this.laneMap.roads) for (let i = 1; i < road.length; i += this.lowQuality ? 2 : 1) {
+        const a = road[i - 1], b = road[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        for (const side of [-1, 1]) {
+          const off = 0.52 + this.rng() * 0.05, x = b.x - ((b.z - a.z) / l) * off * side, z = b.z + ((b.x - a.x) / l) * off * side;
+          if (!pad(x, z) || this.rng() < 0.6) spots.push([x, z]);
+        }
+      }
+      const lip = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), material, Math.max(1, spots.length));
+      spots.forEach(([x, z], i) => { const r = 0.045 + this.rng() ** 2 * 0.085; put(lip, i, x, r * 0.3, z, r, r * (0.7 + this.rng() * 0.8), r, 1.4, 0.8); });
+      show(lip, spots.length, false, 'trench-lip');
+    }
+    // Ledges: flat slabs stacked two or three high.
+    const cliffs = this.lowQuality ? 30 : 110;
+    // One weathered block: a boulder whose height is pressed into beds, so its sides read as strata.
+    const slab = stone(1, 23);
+    const bend = slab.attributes.position;
+    for (let i = 0; i < bend.count; i++) {
+      const y = bend.getY(i), bed = Math.round(y * 2.4) / 2.4, step = 1 + 0.16 * (Math.round(y * 2.4) % 2);
+      bend.setXYZ(i, bend.getX(i) * step, (y * 0.3 + bed * 0.7) * 0.62, bend.getZ(i) * step);
+    }
+    slab.computeVertexNormals();
+    const ledges = new THREE.InstancedMesh(slab, material, cliffs * 3);
+    let n = 0;
+    const { flatX, flatZ } = this.board;
+    const place = this.look.place;
+    for (let c = 0; c < cliffs; c++) {
+      let x = 0, z = 0, ok = false;
+      for (let tries = 0; tries < 12 && !ok; tries++) {
+        const t = this.rng() * 4, u = (this.rng() - 0.5) * 2, out = 0.9 + this.rng() ** 1.6 * 5;
+        if (t < 1) { x = u * flatX; z = -flatZ - out; } else if (t < 2) { x = u * flatX; z = flatZ + out; }
+        else if (t < 3) { x = -flatX - out; z = u * flatZ; } else { x = flatX + out; z = u * flatZ; }
+        const mouths = this.mouths.every((o) => Math.hypot(o.x - x, o.z - z) > 2.4 && (((x - o.x) * o.dx + (z - o.z) * o.dz) < 0 || Math.abs((x - o.x) * -o.dz + (z - o.z) * o.dx) > 2.2));
+        ok = mouths && (!place || Math.hypot(place.x - x, place.z - z) > 4);
+      }
+      if (!ok) continue;
+      // The camera stands south (lane) or south-east (siege): rock on that side stays low.
+      const front = layout === 'lane' ? z > flatZ : x > flatX || z > flatZ;
+      const wide = 0.4 + this.rng() * 0.85, tall = (front ? 0.34 : 0.7) + this.rng() * (front ? 0.3 : 1.1);
+      let y = groundHeight(x, z, this.board) - 0.1;
+      const layers = front ? 1 : 2;
+      for (let k = 0; k < layers; k++) {
+        const w = wide * (1 - k * 0.34) * (0.85 + this.rng() * 0.3), h = tall * (0.7 + this.rng() * 0.5);
+        put(ledges, n++, x + (this.rng() - 0.5) * 0.3, y + h / 2, z + (this.rng() - 0.5) * 0.3, w, h, w * (0.6 + this.rng() * 0.4), 0.3, 1.0 + k * 0.12);
+        y += h * 0.92;
+      }
+    }
+    show(ledges, n, !this.lowQuality, 'ledges');
+    this.info.ledges = n;
   }
 
   /** The big thing on the horizon that tells the stage apart; none for the night desert (its bunker is the base). */
