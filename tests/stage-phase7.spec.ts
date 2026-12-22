@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE7 } from '../src/game/stages/phase7.ts';
+import { survive } from '../src/game/stages/survival.ts';
 import { laneMapFor } from '../src/sim/laneMap.ts';
 import { CLEAR_BONUS } from '../src/sim/config.ts';
 import { income, pressureIndex, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
@@ -34,7 +35,8 @@ function distanceToRoads(x: number, z: number): number {
 test('phase 7 is Ice Plateau: a playable Lane of Act III after Acid Marsh, in its own plateau look', () => {
   const phase = PHASES[6];
   expect(phase).toMatchObject({ n: 7, id: 'phase-7', name: 'Ice Plateau', act: 3, mode: 'lane', look: 'plateau', playable: true });
-  expect(phase.stage).toBe(PHASE7);
+  // The written phase with its tides laid over it (survival.ts, 2026-12-22): this file pins the phase as it is written.
+  expect(phase.stage).toEqual(survive(7, PHASE7));
   expect(phase.story.length).toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
 });

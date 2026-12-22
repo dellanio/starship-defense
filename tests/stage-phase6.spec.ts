@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE6 } from '../src/game/stages/phase6.ts';
+import { survive } from '../src/game/stages/survival.ts';
 import { TOWERS } from '../src/sim/config.ts';
 import { creditsAvailable, income, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
 import { CLEAR_REWARD, SOLDIER } from '../src/sim/siege/config.ts';
@@ -21,7 +22,8 @@ const share = (kind: string, wave: number) => (threatByKind(PHASE6, 'commander',
 test('phase 6 is Acid Marsh: a playable Siege of Act III after Fungus Grove, in its own marsh look', () => {
   const phase = PHASES[5];
   expect(phase).toMatchObject({ n: 6, id: 'phase-6', name: 'Acid Marsh', act: 3, mode: 'siege', look: 'marsh', playable: true });
-  expect(phase.stage).toBe(PHASE6);
+  // The written phase with its tides laid over it (survival.ts, 2026-12-22): this file pins the phase as it is written.
+  expect(phase.stage).toEqual(survive(6, PHASE6));
   expect(PHASE6.id).toBe('phase-6');
   expect(phase.story.length, 'a briefing of two or three lines').toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);

@@ -49,7 +49,7 @@ const CHANGES: Record<LookId, Change> = {
   },
   grove: {
     horizon: [0.07, 0.08, 0.06], low: [0.03, 0.036, 0.03], zenith: [0.01, 0.014, 0.012], far: [0.03, 0.036, 0.028], stars: 0.2, fog: [0.055, 0.064, 0.05], exposure: 1.2,
-    hemi: [0x93a08e, 0x3e3a2a, 0.8, 1.4], key: [0xbcc8b8, 1.35, 1.9], rim: [0xc9bd94, 0.9], ground: { sand: 0x3c4030, rust: 0x23281d, pale: 0x5e604a, trodden: 0x67634e }, road: { bed: 0x6a624c, bank: 0x33301f }, night: { flood: { color: 0xffd09a, intensity: 85 } },
+    hemi: [0x93a08e, 0x3e3a2a, 0.8, 1.4], key: [0xbcc8b8, 1.35, 1.9], rim: [0xc9bd94, 0.9], ground: { sand: 0x3c4030, rust: 0x23281d, pale: 0x5e604a, trodden: 0x67634e }, road: { bed: 0x6a624c, bank: 0x33301f }, night: { flood: { color: 0xffd09a, intensity: 85 }, shellRim: [0.13, 0.125, 0.11] },
   },
   marsh: {
     horizon: [0.12, 0.14, 0.135], low: [0.05, 0.063, 0.068], zenith: [0.016, 0.023, 0.03], far: [0.05, 0.062, 0.057], stars: 0.2, moons: MOONS, fog: [0.1, 0.118, 0.112], exposure: 1.05,

@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 import { PHASES, carryOn, freshCarry, skillPoints } from '../src/game/campaign.ts';
 import { heldSkills, parseSave } from '../src/game/storage.ts';
 import { SECTORS } from '../src/game/stages/sectors.ts';
-import { ARCS, benchCarry, benchPoints, pressFor, swellFor } from '../src/game/stages/survival.ts';
+import { PHASE10 } from '../src/game/stages/phase10.ts';
+import { PHASE3 } from '../src/game/stages/phase3.ts';
+import { ARCS, benchCarry, benchPoints, pressFor, survive, swellFor } from '../src/game/stages/survival.ts';
 import { ENEMIES, ELITE, type EnemyKind, type WaveGroup } from '../src/sim/config.ts';
 import { CACHE, STAND } from '../src/sim/dynamics.ts';
 import { LaneMap } from '../src/sim/laneMap.ts';
@@ -211,4 +213,11 @@ test('saves from before the skills and the languages open whole, and a damaged s
   expect(parseSave({ skills: { gunnery: 9, loaders: 'x', nothing: 2, optics: 1.7 } }, false).skills).toEqual({ gunnery: 3, optics: 1 });
   expect(heldSkills({ gunnery: 3 }, 5)).toEqual({});
   expect(heldSkills({ gunnery: 3 }, 6)).toEqual({ gunnery: 3 });
+});
+
+test('laying the tides over a phase leaves the phase as it was written, its Ram and its Queen included', () => {
+  const before = JSON.stringify([PHASE3, PHASE10]);
+  expect(survive(3, PHASE3)).toEqual(survive(3, PHASE3));
+  expect(survive(10, PHASE10)).toEqual(PHASES[9].stage);
+  expect(JSON.stringify([PHASE3, PHASE10])).toBe(before);
 });

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE8 } from '../src/game/stages/phase8.ts';
+import { survive } from '../src/game/stages/survival.ts';
 import { TOWERS } from '../src/sim/config.ts';
 import { creditsAvailable, income, pressureIndex, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
 import { CLEAR_REWARD } from '../src/sim/siege/config.ts';
@@ -22,7 +23,8 @@ const sides = (wave: number) => new Set(PHASE8.waves[wave - 1].map((g) => g.side
 test('phase 8 is Fallen City: a playable Siege of Act III after Ice Plateau, in its own city look', () => {
   const phase = PHASES[7];
   expect(phase).toMatchObject({ n: 8, id: 'phase-8', name: 'Fallen City', act: 3, mode: 'siege', look: 'city', playable: true });
-  expect(phase.stage).toBe(PHASE8);
+  // The written phase with its tides laid over it (survival.ts, 2026-12-22): this file pins the phase as it is written.
+  expect(phase.stage).toEqual(survive(8, PHASE8));
   expect(phase.story.length, 'a briefing of two or three lines').toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
 });

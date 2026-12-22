@@ -3,13 +3,14 @@ import { play } from '../scripts/bots.ts';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE4 } from '../src/game/stages/phase4.ts';
 import { PHASE5 } from '../src/game/stages/phase5.ts';
+import { survive } from '../src/game/stages/survival.ts';
 import { laneMapFor } from '../src/sim/laneMap.ts';
 import { CLEAR_BONUS } from '../src/sim/config.ts';
 import { creditsAvailable, income, pressureIndex, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { arsenalFor, type LaneStage } from '../src/sim/stage.ts';
 import { checkCampaignLook } from './helpers/campaign-look.ts';
-import { legacyStage } from './helpers/legacy-arsenal.ts';
+import { writtenLegacy } from './helpers/legacy-arsenal.ts';
 
 /**
  * Plan Task K1.7: phase 5, Fungus Grove (Lane), the second stage of Act II. Eight waves in the sawtooth O P P B P P B F on a long serpentine
@@ -37,7 +38,8 @@ function distanceToRoute(x: number, z: number): number {
 test('phase 5 is Fungus Grove: a playable Lane of Act II after Mine Seven, in its own grove look', () => {
   const phase = PHASES[4];
   expect(phase).toMatchObject({ n: 5, id: 'phase-5', name: 'Fungus Grove', act: 2, mode: 'lane', look: 'grove', playable: true });
-  expect(phase.stage).toBe(PHASE5);
+  // The written phase with its tides laid over it (survival.ts, 2026-12-22): this file pins the phase as it is written.
+  expect(phase.stage).toEqual(survive(5, PHASE5));
   expect(PHASE5.id).toBe('phase-5');
   expect(phase.story.length, 'a briefing of two or three lines').toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
@@ -88,16 +90,16 @@ test('every pad is within reach of a gun and no pad, amp or blocked tile sits on
   expect(PHASE5.amps.length).toBe(2);
 });
 
-test('the pressure shape follows the sawtooth: .5 opener, pressure 1.0-1.1, .6 breathers in waves 4 and 7, the final wave at 1.15; Commander is hardened 2.46x over the law', () => {
+test('the pressure shape follows the sawtooth: .5 opener, pressure 1.0-1.1, .6 breathers in waves 4 and 7, the final wave at 1.15; Commander is hardened over the law', () => {
   const shape = PHASE5.waves.map((_, i) => pressureShape(PHASE5, i + 1));
   const want = [0.5, 1.0, 1.05, 0.6, 1.02, 1.1, 0.6, 1.15];
   want.forEach((w, i) => expect(shape[i], `wave ${i + 1}`).toBeCloseTo(w, 1));
   for (const i of [3, 6]) expect(shape[i], `wave ${i + 1} is a breather`).toBeLessThan(0.65);
   for (const i of [1, 2, 4, 5, 7]) expect(shape[i], `wave ${i + 1} is a pressure wave`).toBeGreaterThanOrEqual(0.95);
-  // The role-aware players win every difficulty at the law (K1.7 ledger); the stage hardens Commander and Ace, Cadet keeps the waves as they are.
-  // Hull factors of the difficulty retune of 2026-12-12 (were 2.12 and 1.94).
-  expect(PHASE5.hp).toEqual({ commander: 2.46, ace: 2.31 });
-  PHASE5.waves.forEach((_, i) => expect(pressureIndex(PHASE5, 'commander', i + 1), `wave ${i + 1}`).toBeCloseTo(2.46 * shape[i], 10));
+  // The role-aware players win every difficulty at the law (K1.7 ledger); the stage hardens every difficulty.
+  // Hull factors set on 2026-12-22 for the tides, the skills and the climbing pay (were 2.46 and 2.31, Cadet 1).
+  expect(PHASE5.hp).toEqual({ cadet: 1.951, commander: 3.146, ace: 3.023 });
+  PHASE5.waves.forEach((_, i) => expect(pressureIndex(PHASE5, 'commander', i + 1), `wave ${i + 1}`).toBeCloseTo(3.146 * shape[i], 10));
 });
 
 test('the first phase where the Extractor pays: a breather leaves at least 220 credits of slack for its Mk I and Mk II, on both of them', () => {
@@ -141,16 +143,17 @@ test('the run starts: the sim takes the stage, builds its eight towers and refus
 
 test('the kit expert uses the new towers on this trail; the patient economy player earns more and wins, the rusher who buys Extractors first is punished', () => {
   // Measured on phase 5 as it was before the open arsenal (tests/helpers/legacy-arsenal.ts): this is about the towers and the Extractor.
-  const PHASE5 = legacyStage<LaneStage>(5);
-  const kit = play('commander', 'kit', 1, PHASE5);
+  // Without the tides: with a wave every few seconds and pay that climbs, saving in a breather is another game.
+  const stage = writtenLegacy<LaneStage>(5);
+  const kit = play('commander', 'kit', 1, stage);
   expect(kit.won).toBe(true);
   for (const kind of ['disc', 'rail', 'flak', 'polymer']) expect(kit.built?.[kind] ?? 0, `${kind} is built`).toBeGreaterThanOrEqual(1);
   expect(kit.built?.extractor, 'the plain kit never builds an Extractor').toBeUndefined();
-  const patient = play('commander', 'greedyBreather', 1, PHASE5);
+  const patient = play('commander', 'greedyBreather', 1, stage);
   expect(patient.won).toBe(true);
   expect(patient.built?.extractor ?? 0, 'the patient player owns Extractors').toBeGreaterThanOrEqual(1);
   expect(patient.earned!, 'and takes in more credits than the plain kit').toBeGreaterThan(kit.earned! * 1.1);
-  const rusher = play('commander', 'greedyAlways', 1, PHASE5);
+  const rusher = play('commander', 'greedyAlways', 1, stage);
   expect(rusher.won, 'Extractors before guns lose early').toBe(false);
   expect(rusher.wave).toBeLessThanOrEqual(5);
 });

@@ -105,7 +105,7 @@ export function survive<S extends LaneStage | SiegeStage>(phase: number, stage: 
   const waves = (stage.waves as Group[][]).map((groups, i) => {
     const wave = i + 1, s = grown[i];
     const own = arc.replaces === wave ? groups.slice(0, -1) : groups;
-    const out: Group[] = own.map((g) => (g.kind === 'ram' || g.kind === 'leviathan' ? g : { ...g, count: Math.round(g.count * s), gap: g.gap / s }));
+    const out: Group[] = own.map((g) => (g.kind === 'ram' || g.kind === 'leviathan' ? { ...g } : { ...g, count: Math.round(g.count * s), gap: g.gap / s }));
     const total = () => out.reduce((sum, g) => sum + weight(g, siege, s), 0);
     const mean = groups[0].hpScale;
     for (const [k, n] of arc.newcomers.entries()) {

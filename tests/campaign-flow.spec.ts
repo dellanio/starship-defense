@@ -613,7 +613,9 @@ test('Deploy starts on the way in: a won sector leads on with its credits, only 
   await press(page, '[data-skill="gunnery"]', isMobile);
   await press(page, '[data-skill="gunnery"]', isMobile);
   await expect(page.locator('[data-t="skillPoints"]')).toContainText('2 of 5');
-  await press(page, '[data-skill="gunnery"]', isMobile);
+  // The third rank costs more than what is left: the button is off, and pressing it anyway spends nothing.
+  await expect(page.locator('[data-skill="gunnery"]')).toHaveAttribute('aria-disabled', 'true');
+  await page.locator('[data-skill="gunnery"]').click({ force: true });
   await expect(page.locator('[data-t="skillPoints"]')).toContainText('2 of 5');
   const fits = await page.locator('.modal.skills').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height <= innerHeight);
   expect(fits).toBe(true);

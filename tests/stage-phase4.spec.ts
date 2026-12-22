@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE4 } from '../src/game/stages/phase4.ts';
+import { survive } from '../src/game/stages/survival.ts';
 import { TOWERS } from '../src/sim/config.ts';
 import { creditsAvailable, income, pressureIndex, threat, threatByKind } from '../src/sim/economics.ts';
 import { CLEAR_REWARD } from '../src/sim/siege/config.ts';
@@ -21,7 +22,8 @@ const share = (kind: string, wave: number) => (threatByKind(PHASE4, 'commander',
 test('phase 4 is Mine Seven: a playable Siege of Act II after Echo Canyon, in its own mine look', () => {
   const phase = PHASES[3];
   expect(phase).toMatchObject({ n: 4, id: 'phase-4', name: 'Mine Seven', act: 2, mode: 'siege', look: 'mine', playable: true });
-  expect(phase.stage).toBe(PHASE4);
+  // The written phase with its tides laid over it (survival.ts, 2026-12-22): this file pins the phase as it is written.
+  expect(phase.stage).toEqual(survive(4, PHASE4));
   expect(PHASE4.id).toBe('phase-4');
   expect(phase.story.length, 'a briefing of two or three lines').toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
@@ -51,7 +53,7 @@ test('the pressure follows the sawtooth: .5 opener, pressure 1.15-1.3, a .7 brea
   const pi = PHASE4.waves.map((_, i) => pressureIndex(PHASE4, 'commander', i + 1));
   const want = [0.51, 1.15, 1.26, 0.72, 1.22, 1.32, 1.33];
   const k = (PHASE4.hp?.commander ?? 1) / 1.2;
-  expect(PHASE4.hp?.commander).toBe(1.65);
+  expect(PHASE4.hp?.commander, 'set on 2026-12-22 for the tides, the skills and the climbing pay (was 1.65)').toBe(2.746);
   want.forEach((w, i) => expect(pi[i] / k, `wave ${i + 1}`).toBeCloseTo(w, 1));
   // The three waves of the second block are never easier than the breather's neighbours.
   expect(pi[3]).toBeLessThan(0.65 * Math.min(pi[2], pi[4]));
