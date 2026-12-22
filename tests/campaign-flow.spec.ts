@@ -49,8 +49,9 @@ async function openPhase(page: Page, n: number, isMobile: boolean) {
   await screenActive(page, 'briefing');
 }
 
+/** Straight to the front: the phase itself, without its way in. */
 async function deploy(page: Page, isMobile: boolean) {
-  await press(page, 'section[data-screen="briefing"] [data-act="deploy"]', isMobile);
+  await press(page, 'section[data-screen="briefing"] [data-act="direct"]', isMobile);
   await expect.poll(async () => (await diag(page)).screen).toBe('playing');
   await page.waitForTimeout(1800);
 }
@@ -96,7 +97,7 @@ test('a phase opens a briefing with its story and the scenery of the stage behin
   await openPhase(page, 1, isMobile);
   await expect(page.locator('[data-el="story"] p')).toHaveCount(3);
   await expect(page.locator('section[data-screen="briefing"] h2')).toHaveText('Aurora Road');
-  await expect(page.locator('section[data-screen="briefing"] [data-act="deploy"]')).toBeVisible();
+  await expect(page.locator('section[data-screen="briefing"] [data-act="direct"]')).toBeVisible();
   expect((await diag(page)).look).toBe('aurora');
   await press(page, 'section[data-screen="briefing"] [data-act="journey"]', isMobile);
   await screenActive(page, 'journey');
@@ -568,5 +569,56 @@ test('phase 8 opens only after phase 7 is won, a siege in the fallen city: four 
   const seen = await arsenalCards(page, isMobile);
   for (const k of ['drone', 'radar', 'overclock', 'tesla', 'optical', 'extractor']) expect(seen, k).toContain(k);
   expect(seen, 'from phase 4 on the whole arsenal').toEqual(sorted(arsenalFor(8)));
+  expect(errors).toEqual([]);
+});
+
+test('Deploy starts on the way in: a won sector leads on with its credits, only the phase itself gives the medal, and its points buy skills', async ({ page, isMobile }) => {
+  const errors = await boot(page);
+  await openPhase(page, 1, isMobile);
+  await expect(page.locator('[data-t="briefWay"]')).toHaveText('Way in: Colony Gate');
+  await press(page, 'section[data-screen="briefing"] [data-act="deploy"]', isMobile);
+  await expect.poll(async () => (await diag(page)).screen).toBe('playing');
+  let d = await diag(page);
+  expect([d.campaign, d.sector, d.look, d.mode]).toEqual([1, 0, 'city', 'lane']);
+  await hook(page, 'finishRun', true, 1);
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('advance');
+  await expect(page.locator('[data-el="advSummary"]')).toContainText('Credits forward');
+  await expect(page.locator('[data-t="advNext"]')).toHaveText('Next: Aurora Road');
+  // Nothing is recorded yet: a sector is not the phase.
+  expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('aegis-line:v1') ?? '{}').campaign ?? {}))).toEqual([]);
+  // The skills open from here and lead back here.
+  await press(page, 'section[data-screen="advance"] [data-act="skills"]', isMobile);
+  await screenActive(page, 'skills');
+  await expect(page.locator('[data-skill]')).toHaveCount(12);
+  await press(page, 'section[data-screen="skills"] [data-act="skillsBack"]', isMobile);
+  await screenActive(page, 'advance');
+  await press(page, 'section[data-screen="advance"] [data-act="advance"]', isMobile);
+  await expect.poll(async () => (await diag(page)).screen).toBe('playing');
+  d = await diag(page);
+  expect([d.sector, d.look]).toEqual([1, 'aurora']);
+  const forward = d.credits;
+  // A defeat here is retried here, with the same credits in hand.
+  await hook(page, 'finishRun', false, 0);
+  await expect.poll(async () => (await diag(page)).screen, { timeout: 8000 }).toBe('defeat');
+  await press(page, 'section[data-screen="defeat"] [data-act="restart"]', isMobile);
+  await expect.poll(async () => (await diag(page)).screen).toBe('playing');
+  d = await diag(page);
+  expect([d.sector, d.credits]).toEqual([1, forward]);
+  await winPhase(page, 1);
+  await press(page, 'section[data-screen="victory"] [data-act="journey"]', isMobile);
+  await expect(node(page, 1)).toHaveAttribute('data-medal', '3');
+  // Three marks and two challenges: five points, spent on the journey's skills screen and kept across a reload.
+  await expect(page.locator('[data-t="skillBadge"]')).toHaveText('5 free');
+  await press(page, 'section[data-screen="journey"] [data-act="skills"]', isMobile);
+  await press(page, '[data-skill="gunnery"]', isMobile);
+  await press(page, '[data-skill="gunnery"]', isMobile);
+  await expect(page.locator('[data-t="skillPoints"]')).toContainText('2 of 5');
+  await press(page, '[data-skill="gunnery"]', isMobile);
+  await expect(page.locator('[data-t="skillPoints"]')).toContainText('2 of 5');
+  const fits = await page.locator('.modal.skills').evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height <= innerHeight);
+  expect(fits).toBe(true);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('aegis-line:v1')!).skills)).toEqual({ gunnery: 2 });
+  await press(page, 'section[data-screen="skills"] [data-act="respec"]', isMobile);
+  await expect(page.locator('[data-t="skillPoints"]')).toContainText('5 of 5');
   expect(errors).toEqual([]);
 });

@@ -566,6 +566,7 @@ export class SiegeSim extends CombatSim {
       const a = (i / count) * Math.PI * 2, x = e.x + Math.cos(a) * 0.4, z = e.z + Math.sin(a) * 0.4;
       const mite = this.spawn('mite', siegeHpScale(this.wave) * hp * thin.hp(e.swell ?? 1), this.blocked(x, z) ? { x: e.x, z: e.z } : { x, z });
       mite.swell = e.swell;
+      mite.newborn = true;
     }
   }
 

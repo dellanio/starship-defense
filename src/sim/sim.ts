@@ -79,6 +79,7 @@ export class Sim extends CombatSim {
   private hatch(e: Enemy, hp: number, dist: number): void {
     const mite = this.spawn('mite', waveHpScale(this.wave, this.difficulty) * hp * thin.hp(e.swell ?? 1), dist, e.route ?? 0);
     mite.swell = e.swell;
+    mite.newborn = true;
   }
 
   get totalWaves(): number { return this.stage.waves.length; }

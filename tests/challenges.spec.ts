@@ -88,11 +88,11 @@ test.describe('rules', () => {
 });
 
 const hooks = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([name, rest]) => (window.__THREE_GAME_TEST_HOOKS__ as unknown as Record<string, (...a: unknown[]) => unknown>)[name as string](...(rest as unknown[])), [fn, args]);
-/** Menu, journey, briefing of phase 1, Deploy: a real campaign run. */
+/** Menu, journey, briefing of phase 1, straight to the front: a real campaign run. */
 async function deployPhase1(page: Page) {
   await page.locator('[data-act="campaign"]').first().click();
   await page.locator('[data-el="journeyList"] [data-phase="1"]').click();
-  await page.locator('section[data-screen="briefing"] [data-act="deploy"]').click();
+  await page.locator('section[data-screen="briefing"] [data-act="direct"]').click();
   await expect.poll(() => screen(page)).toBe('playing');
   await page.waitForTimeout(1200);
 }

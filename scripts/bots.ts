@@ -6,6 +6,7 @@ import type { LaneMap } from '../src/sim/laneMap.ts';
 import { FREE_LANE_STAGE, type Carry, type LaneStage } from '../src/sim/stage.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { economyMove, gunLine, guns, pickKind, settleOffer, type EconomyMode } from './kit.ts';
+import { leadSquad } from './hero.ts';
 import type { CardId } from '../src/sim/cards.ts';
 
 export interface Profile {
@@ -248,6 +249,7 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
       const lead = [...sim.enemies].sort((a, b) => b.dist - a.dist)[3];
       sim.strike(lead.x, lead.z);
     }
+    if (profile.strike && tick % 30 === 0) leadSquad(sim, profile.spread < 1);
     // Ten seconds to look around before calling the first wave; later waves start on their own.
     if (sim.phase === 'ready' && tick > 600) sim.callWave();
     settleOffer(sim, cards);

@@ -36,7 +36,7 @@ export const ARCS: Record<number, Arc> = {
   3: { tides: [2, 5], champions: [mini(5, 'spitter', 'Alpha Spitter')], newcomers: [bug('spitter', 5, 2, 1)], caches: [{ tile: [9, 5], wave: 3, kind: 'credits' }, { tile: [15, 9], wave: 5, kind: 'charge' }] },
   4: { tides: [2, 5], champions: [mini(5, 'spitter', 'Alpha Spitter'), boss(7, 'bulwark', 'Foreman')], newcomers: [bug('spitter', 4, 3, 1)], replaces: 7, caches: [{ tile: [12, 3], wave: 3, kind: 'credits' }, { tile: [12, 16], wave: 5, kind: 'repair' }] },
   5: { tides: [3, 6], champions: [mini(5, 'bulwark', 'Alpha Bulwark'), boss(8, 'bloater', 'Matriarch')], newcomers: [bug('bloater', 3, 2, 1), bug('spitter', 6, 3, 1)], replaces: 8, caches: [{ tile: [8, 2], wave: 3, kind: 'credits' }, { tile: [9, 6], wave: 6, kind: 'charge' }] },
-  6: { tides: [2, 5], champions: [mini(5, 'bloater', 'Alpha Broodsac'), boss(7, 'burrower', 'Tunneler')], newcomers: [bug('bloater', 4, 2, 1)], caches: [{ tile: [12, 16], wave: 2, kind: 'credits' }, { tile: [19, 9], wave: 5, kind: 'repair' }] },
+  6: { tides: [2, 5], champions: [mini(5, 'bloater', 'Alpha Broodsac'), boss(7, 'burrower', 'Tunneler')], newcomers: [bug('bloater', 4, 2, 1)], caches: [{ tile: [15, 14], wave: 2, kind: 'credits' }, { tile: [19, 9], wave: 5, kind: 'repair' }] },
   7: { tides: [3, 6], champions: [mini(5, 'burrower', 'Alpha Burrower'), boss(8, 'warden', 'Stormwing', 0.16)], newcomers: [bug('spitter', 5, 3, 1)], caches: [{ tile: [3, 4], wave: 3, kind: 'credits' }, { tile: [16, 6], wave: 6, kind: 'charge' }] },
   8: { tides: [3, 6], champions: [mini(5, 'warden', 'Alpha Flyer', 0.1), boss(8, 'stalker', 'Reaper')], newcomers: [bug('spitter', 5, 3, 1), bug('bloater', 6, 2, 1)], replaces: 8, caches: [{ tile: [12, 2], wave: 2, kind: 'credits' }, { tile: [19, 9], wave: 4, kind: 'repair' }, { tile: [5, 9], wave: 6, kind: 'charge' }] },
   9: { crowd: 1.35, tides: [2, 4], champions: [mini(4, 'stalker', 'Alpha Stalker'), boss(6, 'ram', 'Furnace Ram')], newcomers: [bug('mender', 2, 2, 1), bug('bloater', 5, 3, 1)], caches: [{ tile: [3, 3], wave: 2, kind: 'credits' }, { tile: [14, 6], wave: 4, kind: 'charge' }] },
@@ -59,6 +59,28 @@ export const pressFor = (phase: number): number => Math.max(2.5, 8 - 0.6 * (phas
 type Group = WaveGroup & Partial<SiegeGroup>;
 /** The health a group brings before the wave's own factor. */
 const weight = (g: Group, siege: boolean, swell: number): number => g.count * ENEMIES[g.kind].hp * (siege ? SIEGE_ENEMIES[g.kind].hp : 1) * g.hpScale * (g.kind === 'ram' || g.kind === 'leviathan' ? 1 : thin.hp(swell));
+
+/** In a siege every tide leans on one side of the wall: this much more comes from there, and as much less from the others. */
+const LEAN = 1.9;
+
+/** Moves bugs of each wave towards the side its tide leans on, keeping the wave as heavy as it was. The side changes with every tide. */
+function lean(waves: SiegeGroup[][], tides: readonly number[], sides: SiegeStage['burrows']): void {
+  let tide = 0;
+  waves.forEach((groups, i) => {
+    const plain = groups.filter((g) => !g.elite && g.kind !== 'leviathan' && g.kind !== 'ram');
+    const heads = (list: SiegeGroup[]) => list.reduce((n, g) => n + g.count * ENEMIES[g.kind].hp * SIEGE_ENEMIES[g.kind].hp * g.hpScale, 0);
+    // The tide's side, or the next one round that this wave comes from at all.
+    const side = sides.map((_, k) => sides[(tide + k) % sides.length]).find((s) => plain.some((g) => g.side === s));
+    const front = plain.filter((g) => g.side === side), rest = plain.filter((g) => g.side !== side);
+    const f = heads(front), r = heads(rest);
+    if (f > 0 && r > 0) {
+      const more = Math.min(LEAN, 1 + (r * 0.55) / f), less = (f + r - f * more) / r;
+      for (const g of front) { g.count = Math.max(1, Math.round(g.count * more)); g.gap /= more; }
+      for (const g of rest) { g.count = Math.max(1, Math.round(g.count * less)); g.gap /= less; }
+    }
+    if (tides.includes(i + 1)) tide += 1;
+  });
+}
 
 /** The arc of a phase laid over its stage. */
 export function survive<S extends LaneStage | SiegeStage>(phase: number, stage: S): S {
@@ -88,6 +110,7 @@ export function survive<S extends LaneStage | SiegeStage>(phase: number, stage: 
     }
     return out;
   });
+  if (siege) lean(waves as SiegeGroup[][], arc.tides, sides);
   const base = siege ? (stage as SiegeStage).swell : undefined;
   return {
     ...stage,

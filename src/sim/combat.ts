@@ -45,6 +45,8 @@ export interface Enemy {
   swell?: number;
   /** Seconds left driven on by a Howler. */
   haste?: number;
+  /** Just out of a Broodsac: the blast that burst it does not touch it. Gone once it has aged a step. */
+  newborn?: boolean;
   /** Seconds until a Spitter's next glob or a Mender's next pulse. */
   trait?: number;
 }
@@ -1163,6 +1165,7 @@ export abstract class CombatSim {
 
   /** `pierce` (0 to 1) is the share of armor the hit ignores; 0 is the ordinary rule. */
   damage(e: Enemy, amount: number, source: Tower | null, ignoreArmor: boolean, pierce = 0): void {
+    if (e.newborn && e.age === 0) return;
     if (!e.alive) return;
     // Underground only a detector reaches it: not an ordinary tower, a splash, a strike or a soldier's round.
     // Mines are the exception: a buried bug that crosses one sets it off and takes the blast.

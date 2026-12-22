@@ -253,8 +253,8 @@ class Splats {
           float mask = max(pool, drop);
           if (mask < 0.02) discard;
           float depth = clamp(pool * (1.0 - r / max(edge, 0.1)) + drop * 0.35, 0.0, 1.0);
-          vec3 color = mix(vec3(0.045, 0.17, 0.004), vec3(0.24, 0.66, 0.025), depth);
-          color += vec3(0.25, 0.5, 0.08) * smoothstep(0.72, 1.0, sin(vUv.x * 9.0 + seed * 5.0) * sin(vUv.y * 8.0 - seed * 2.0)) * pool;
+          vec3 color = mix(vec3(0.018, 0.06, 0.003), vec3(0.09, 0.235, 0.012), depth);
+          color += vec3(0.13, 0.27, 0.04) * smoothstep(0.72, 1.0, sin(vUv.x * 9.0 + seed * 5.0) * sin(vUv.y * 8.0 - seed * 2.0)) * pool;
           gl_FragColor = vec4(color, mask * (1.0 - smoothstep(0.55, 1.0, t)) * 0.9);
         }`,
     });
@@ -330,7 +330,7 @@ export class Vfx {
   constructor(private readonly rng: () => number, private readonly feedback: Feedback, private readonly lowQuality: boolean) {
     this.sparks = new Particles(lowQuality ? 1400 : 3600, true);
     this.smoke = new Particles(lowQuality ? 180 : 500, false);
-    this.splats = new Splats(lowQuality ? 70 : 200);
+    this.splats = new Splats(lowQuality ? 64 : 200);
     this.ordnance = createOrdnance(lowQuality);
     this.group.add(this.splats.mesh, this.smoke.mesh, this.sparks.mesh, this.decals.group, this.rounds.group,
       ...Object.values(this.ordnance).map((pool) => pool.mesh));
@@ -713,8 +713,6 @@ export class Vfx {
         // Droplets fly out and fall; the pool stays on the deck.
         this.burst(event.x, event.y, event.z, C.goo, Math.round(7 + big * 9), 2 + big, 0.48, 0.06 + big * 0.018, 1.3, 8, 0.25);
         this.splats.add(event.x, event.z, spec.radius * this.rand(2.6, 3.6), 14, this.time, this.rand(0, TAU));
-        // Gore is thrown clear of the body: a smaller second stain a little away from it.
-        if (!this.lowQuality) this.splats.add(event.x + this.rand(-0.5, 0.5), event.z + this.rand(-0.5, 0.5), spec.radius * this.rand(1, 1.8), 11, this.time, this.rand(0, TAU));
         if (event.kind === 'bulwark' || event.kind === 'leviathan') {
           this.decals.add('wave', event.x, event.z, 0.2, spec.radius * 4, 0.55, C.goo, 0.8);
           this.light(event.x, 1, event.z, C.goo, 7, 0.35);

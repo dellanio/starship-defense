@@ -3,9 +3,9 @@ import { ENEMIES } from './config.ts';
 import { COMMANDER } from './dynamics.ts';
 
 /**
- * The Commander (docs/superpowers/plans/2026-12-10-dinamica.md, phase 4): one hero on foot in the lane campaign phases.
- * He walks straight to the spot he is sent to, rallies the towers around him (they fire faster), watches the nearest bug,
- * and is bitten by the ground bugs that reach him. He does not shoot: see `COMMANDER.range`. The fields mirror a soldier's so the same view can draw him.
+ * The Commander (docs/superpowers/plans/2026-12-10-dinamica.md, phase 4): one hero on foot in the campaign phases.
+ * He walks to the spot he is sent to (round what is solid), rallies the towers around him (they fire faster), shoots the nearest bug
+ * where the stage gives him his rifle, and is bitten by the ground bugs that reach him. The fields mirror a soldier's so the same view can draw him.
  */
 export interface Commander {
   id: number; x: number; y: number; z: number; dx: number; dz: number; hp: number; maxHp: number;
@@ -67,6 +67,10 @@ export class CommanderUnit {
     if (c.stance === 'down') return false;
     const { minX, maxX, minZ, maxZ } = this.ground;
     c.goal = { x: Math.max(minX, Math.min(maxX, x)), z: Math.max(minZ, Math.min(maxZ, z)) };
+    this.corners = this.open(c.x, c.z, c.goal.x, c.goal.z) ? [] : this.way(c.goal);
+    // What he was sent to may be solid: he goes to the nearest ground he can stand on.
+    const end = this.corners.at(-1);
+    if (end) c.goal = { x: end.x, z: end.z };
     this.sim.events.push({ type: 'command', x: c.goal.x, z: c.goal.z });
     return true;
   }
@@ -93,23 +97,87 @@ export class CommanderUnit {
     if (this.bitten(dt) && !c.moving) this.watch();
   }
 
+  /** Corners still ahead of him on the way to his goal, when something solid stands on the straight line. */
+  private corners: { x: number; z: number }[] = [];
+
   private walk(dt: number): void {
     const c = this.unit;
     if (!c.goal) return;
-    const dx = c.goal.x - c.x, dz = c.goal.z - c.z, d = Math.hypot(dx, dz);
+    const at = this.corners[0] ?? c.goal;
+    const dx = at.x - c.x, dz = at.z - c.z, d = Math.hypot(dx, dz);
     const stride = Math.min(d, COMMANDER.speed * dt);
     if (d > 1e-4) { c.dx = dx / d; c.dz = dz / d; }
     const solid = this.ground.solid;
+    // The ground can close in front of him (a shaft opens, a wall of rock comes up): he looks for another way, or stops.
     if (solid?.(c.x + c.dx * stride, c.z + c.dz * stride) && !solid(c.x, c.z)) {
-      // Slides along what stops him; with no way on he stays where he is.
-      const alongX = !solid(c.x + Math.sign(dx) * stride, c.z) && Math.abs(dx) > 0.05, alongZ = !solid(c.x, c.z + Math.sign(dz) * stride) && Math.abs(dz) > 0.05;
-      if (!alongX && !alongZ) { c.goal = null; return; }
-      if (alongX && (!alongZ || Math.abs(dx) >= Math.abs(dz))) { c.x += Math.sign(dx) * stride; c.dx = Math.sign(dx); c.dz = 0; }
-      else { c.z += Math.sign(dz) * stride; c.dx = 0; c.dz = Math.sign(dz); }
-    } else if (stride >= d - 1e-6) { c.x = c.goal.x; c.z = c.goal.z; c.goal = null; }
-    else { c.x += c.dx * stride; c.z += c.dz * stride; }
+      this.corners = this.way(c.goal);
+      if (!this.corners.length) c.goal = null;
+      return;
+    }
+    if (stride >= d - 1e-6) {
+      c.x = at.x; c.z = at.z;
+      if (this.corners.length) this.corners.shift(); else c.goal = null;
+      if (this.corners.length === 0 && c.goal && Math.hypot(c.goal.x - c.x, c.goal.z - c.z) < 1e-6) c.goal = null;
+    } else { c.x += c.dx * stride; c.z += c.dz * stride; }
     c.walked += stride;
     if (stride > 1e-4) c.moving = true;
+  }
+
+  /** Whether he can walk straight from one point to the other. */
+  private open(ax: number, az: number, bx: number, bz: number): boolean {
+    const solid = this.ground.solid;
+    if (!solid) return true;
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1));
+    for (let i = 1; i <= n; i++) if (solid(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n)) return false;
+    return true;
+  }
+
+  /**
+   * The corners of a way round what is solid, the last one being where he ends: the goal, or the nearest ground to it that he can stand on.
+   * Empty when he can go nowhere nearer. A flood over half-tile steps, then only the corners a straight walk needs.
+   */
+  private way(goal: { x: number; z: number }): { x: number; z: number }[] {
+    const c = this.unit, solid = this.ground.solid;
+    if (!solid) return [];
+    const S = 0.5, { minX, maxX, minZ, maxZ } = this.ground;
+    const cols = Math.floor((maxX - minX) / S) + 1, rows = Math.floor((maxZ - minZ) / S) + 1;
+    const px = (i: number) => minX + (i % cols) * S, pz = (i: number) => minZ + Math.floor(i / cols) * S;
+    const from = new Int32Array(cols * rows).fill(-1);
+    const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, v));
+    let start = -1, near = Infinity;
+    const cc = Math.round((c.x - minX) / S), cr = Math.round((c.z - minZ) / S);
+    for (let r = clamp(cr - 1, rows); r <= clamp(cr + 1, rows); r++) for (let k = clamp(cc - 1, cols); k <= clamp(cc + 1, cols); k++) {
+      const i = r * cols + k, d = Math.hypot(px(i) - c.x, pz(i) - c.z);
+      if (d < near && !solid(px(i), pz(i)) && this.open(c.x, c.z, px(i), pz(i))) { near = d; start = i; }
+    }
+    if (start < 0) return [];
+    from[start] = start;
+    const queue = [start];
+    let best = start, gap = Infinity;
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head], k = i % cols, r = Math.floor(i / cols), d = Math.hypot(px(i) - goal.x, pz(i) - goal.z);
+      if (d < gap - 1e-9) { gap = d; best = i; }
+      for (const [dk, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nk = k + dk, nr = r + dr, j = nr * cols + nk;
+        if (nk < 0 || nr < 0 || nk >= cols || nr >= rows || from[j] >= 0 || solid(px(j), pz(j)) || solid(px(i) + (dk * S) / 2, pz(i) + (dr * S) / 2)) continue;
+        from[j] = i;
+        queue.push(j);
+      }
+    }
+    if (gap >= Math.hypot(goal.x - c.x, goal.z - c.z) - 1e-6 && gap > S) return [];
+    const steps = [{ x: px(best), z: pz(best) }];
+    for (let i = best; from[i] !== i; i = from[i]) steps.push({ x: px(from[i]), z: pz(from[i]) });
+    steps.reverse();
+    if (this.open(px(best), pz(best), goal.x, goal.z)) steps.push({ x: goal.x, z: goal.z });
+    const out: { x: number; z: number }[] = [];
+    for (let at: { x: number; z: number } = c, i = 0; i < steps.length;) {
+      let far = i;
+      for (let j = steps.length - 1; j > i; j--) if (this.open(at.x, at.z, steps[j].x, steps[j].z)) { far = j; break; }
+      at = steps[far];
+      out.push(at);
+      i = far + 1;
+    }
+    return out;
   }
 
   /** Ground bugs within reach bite; he heals once he has been left alone for a while. False if the bites put him down. */

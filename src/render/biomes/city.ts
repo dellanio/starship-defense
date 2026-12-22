@@ -67,6 +67,8 @@ export function createCity(ctx: BiomeContext): BiomeHandle {
   const nearLandmark = (x: number, z: number) => !!place && Math.hypot(x - place.x, z - place.z) < 4;
   const taken = (x: number, z: number) => ctx.blocked(x, z) || nearLandmark(x, z);
   const area = { x0: -32, x1: 32, z0: -26, z1: 24 };
+  // The lane camera stands south: whatever is tall stays beyond the far edge of the board.
+  const hides = (z: number) => ctx.layout === 'lane' && z > -board.flatZ;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
   const concrete = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadow = false) => {
@@ -80,13 +82,13 @@ export function createCity(ctx: BiomeContext): BiomeHandle {
   };
 
   // Ruins: building shells 2 to 5 units tall and loose wall stretches, all beyond the wall, never on the field.
-  const shellSpots = scatter({ rng, count: low ? 8 : 14, area, blocked: (x, z) => taken(x, z) || taken(x + 1.5, z + 1.5) || taken(x - 1.5, z - 1.5), minGap: 3.6 });
+  const shellSpots = scatter({ rng, count: low ? 8 : 14, area, blocked: (x, z) => hides(z) || taken(x, z) || taken(x + 1.5, z + 1.5) || taken(x - 1.5, z - 1.5), minGap: 3.6 });
   const shells = instanced(shellGeometry(3), concrete, shellSpots.length, true);
   shellSpots.forEach((f, i) => {
     const w = 2.4 + (f.scale - 0.75) * 3, h = 2 + (f.scale - 0.75) * 6;
     shells.setMatrixAt(i, m.compose(p.set(f.x, ground(f.x, f.z) - 0.05, f.z), q.setFromEuler(e.set(0, Math.round(f.yaw / (PI / 2)) * (PI / 2) + (noise2(f.x, f.z) - 0.5) * 0.2, 0)), s.set(w, h, w)));
   });
-  const wallSpots = scatter({ rng, count: low ? 10 : 18, area, blocked: (x, z) => taken(x, z) || taken(x + 1, z) || taken(x - 1, z), minGap: 2.2 });
+  const wallSpots = scatter({ rng, count: low ? 10 : 18, area, blocked: (x, z) => hides(z) || taken(x, z) || taken(x + 1, z) || taken(x - 1, z), minGap: 2.2 });
   const walls = instanced(wallGeometry(11), concrete, wallSpots.length, true);
   wallSpots.forEach((f, i) => walls.setMatrixAt(i, m.compose(p.set(f.x, ground(f.x, f.z) - 0.05, f.z), q.setFromEuler(e.set(0, f.yaw, (noise2(f.z, f.x) - 0.5) * 0.12)), s.set(1.8 + f.scale, 1.2 + f.scale * 1.4, 1.6))));
 

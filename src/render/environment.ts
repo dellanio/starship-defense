@@ -93,7 +93,8 @@ export class Environment {
   constructor(private readonly materials: Materials, private readonly rng: () => number, private readonly lowQuality: boolean,
     layout: 'lane' | 'siege' = 'lane', look: Look = LOOKS.aurora, map?: LaneMap | SiegeMap) {
     this.board = layout === 'lane' ? LANE_BOARD : SIEGE_BOARD;
-    this.look = look;
+    // A landmark placed for the siege's camera would stand before the lane's: there it moves to the far side.
+    this.look = layout === 'lane' && look.place && look.place.z > 0 ? { ...look, place: { ...look.place, z: -look.place.z - 2.5 } } : look;
     this.night = (look as Partial<CampaignLook>).night ?? null;
     this.rock = look.rocks.tone;
     this.rockDark = look.rocks.dark;
@@ -657,6 +658,7 @@ export class Environment {
     const walls = this.look.backdrop === 'canyon';
     // A look that dresses the blocked tiles itself (the lava of the Ash Fields) gets no clutter on them.
     if (this.look.blockedTiles === 'biome') return;
+    if (this.look.id === 'city') { this.createHouses(); return; }
     this.placeProps(this.laneMap.blocked.map(([c, r], i) => ({
       prop: walls ? prop((matte) => {
         this.boulder(matte, 0, 0.34, 0, 0.5 + this.rng() * 0.12);
@@ -666,6 +668,40 @@ export class Environment {
       }) : variants[i % variants.length](),
       matrix: new THREE.Matrix4().makeRotationY(this.rng() * PI * 2).setPosition(tileX(c), 0, tileZ(r)),
     })));
+  }
+
+  /**
+   * The colony's streets: a low prefab house on every blocked tile, two in a row making one longer block. Some still have a lamp on behind the
+   * window, some are torn open. The ones south of the road, between it and the camera, are ruins no higher than a bug.
+   */
+  private createHouses(): void {
+    const blocked = new Set(this.laneMap.blocked.map(([c, r]) => `${c},${r}`));
+    const road = this.laneMap.roads[0];
+    const houses = this.laneMap.blocked.map(([c, r]) => {
+      const b = new Builder(), x = tileX(c), z = tileZ(r);
+      const hides = road.some((p) => Math.abs(p.x - x) < 1.2 && p.z < z && z - p.z < 3);
+      const ruin = hides || this.rng() < 0.22, h = ruin ? 0.26 + this.rng() * 0.16 : 0.62 + ((c >> 1) % 3) * 0.13 + this.rng() * 0.08;
+      const joined = blocked.has(`${c + 1},${r}`), wall = [0x6d675a, 0x5d6259, 0x74695a][((c >> 1) + r) % 3];
+      b.box([joined ? 1.02 : 0.88, h, 0.84], wall, [joined ? 0.06 : 0, h / 2, 0], [0, 0, 0], 0.02);
+      if (ruin) {
+        // Torn open: a dark hollow, one wall left standing and its bricks on the ground.
+        b.box([0.7, 0.04, 0.62], 0x17181a, [0, h, 0], [0, 0, 0], 0);
+        b.box([0.12, 0.3, 0.8], wall, [-0.36, h + 0.08, 0], [0, 0, 0.06], 0.01);
+        for (let i = 0; i < 4; i++) b.box([0.16, 0.1, 0.12], 0x504c43, [(this.rng() - 0.5) * 0.9, 0.05 + (i % 2) * h, 0.3 + this.rng() * 0.25], [0.2, this.rng() * 3, 0.1], 0.01);
+      } else {
+        b.box([joined ? 1.06 : 0.96, 0.06, 0.94], 0x3b3e3c, [joined ? 0.06 : 0, h + 0.03, 0], [0, 0, 0], 0.01);
+        b.box([0.24, 0.13, 0.2], 0x555a55, [(this.rng() - 0.5) * 0.4, h + 0.12, (this.rng() - 0.5) * 0.4], [0, this.rng() * 0.4, 0], 0.01);
+        // The front looks south, at the camera: a door and a window, dark or lit.
+        b.box([0.18, 0.36, 0.03], 0x2a2c2b, [-0.22, 0.18, 0.425], [0, 0, 0], 0);
+        if (this.rng() < 0.4) b.box([0.26, 0.13, 0.03], 0xffb25e, [0.16, h * 0.6, 0.425], [0, 0, 0], 0, 0.8);
+        else b.box([0.26, 0.13, 0.03], 0x191c1e, [0.16, h * 0.6, 0.425], [0, 0, 0], 0);
+      }
+      return { part: b.build(), matrix: new THREE.Matrix4().makeTranslation(x, 0, z) };
+    });
+    if (!houses.length) return;
+    this.part(this.bake(houses), this.matte, true).name = 'houses';
+    for (const { part } of houses) { part.hull?.dispose(); part.glow?.dispose(); }
+    this.info.houses = houses.length;
   }
 
   /** The outpost the swarm is after: bunker, blast door, wall, floodlights and antenna. */
@@ -794,9 +830,11 @@ export class Environment {
     const { COLS: cols, ROWS: rows } = siege;
     // Corner ticks mark the tiles without covering the sand.
     const tick = new Builder();
+    // At night they are dots: the picture belongs to the swarm, and the tile lights up under the pointer anyway.
+    const long = this.night ? 0.05 : 0.13;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      tick.box([0.13, 0.006, 0.022], 0x2e2118, [sx * 0.38, 0.003, sz * 0.435], [0, 0, 0], 0);
-      tick.box([0.022, 0.006, 0.13], 0x2e2118, [sx * 0.435, 0.003, sz * 0.38], [0, 0, 0], 0);
+      tick.box([long, 0.006, 0.022], 0x2e2118, [sx * 0.38, 0.003, sz * 0.435], [0, 0, 0], 0);
+      tick.box([0.022, 0.006, long], 0x2e2118, [sx * 0.435, 0.003, sz * 0.38], [0, 0, 0], 0);
     }
     const geometry = tick.build().hull!;
     const open: siege.Tile[] = [];
@@ -846,13 +884,45 @@ export class Environment {
       mesh.renderOrder = 1;
       this.group.add(mesh);
     };
+    // A pool: one skin over all its tiles, its shore rounded off and ragged instead of following the squares, a paler rim where it laps the ground.
+    const pool = (tiles: siege.Tile[], color: number, rim: number, material: THREE.MeshStandardMaterial, y: number) => {
+      const wet = new Set(tiles.map((t) => `${t.col},${t.row}`)), CUT = 3;
+      const at = (c: number, r: number) => (wet.has(`${c},${r}`) ? 1 : 0);
+      const near = new Set<string>();
+      for (const t of tiles) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) near.add(`${t.col + dc},${t.row + dr}`);
+      const spots: number[] = [], shades: number[] = [], deep = new THREE.Color(color), pale = new THREE.Color(rim), c = new THREE.Color();
+      const vertex = (gx: number, gz: number) => {
+        const c0 = Math.floor(gx), r0 = Math.floor(gz), fx = gx - c0, fz = gz - r0;
+        const cover = (at(c0, r0) * (1 - fx) + at(c0 + 1, r0) * fx) * (1 - fz) + (at(c0, r0 + 1) * (1 - fx) + at(c0 + 1, r0 + 1) * fx) * fz + (noise2(gx * 2.3 + 7, gz * 2.3 + 3) - 0.5) * 0.34;
+        const depth = THREE.MathUtils.smoothstep(cover, 0.4, 0.8);
+        c.copy(pale).lerp(deep, depth).multiplyScalar(0.82 + noise2(gx * 0.7, gz * 0.7) * 0.4);
+        spots.push(siege.tileX(0) + gx, y, siege.tileZ(0) + gz);
+        shades.push(c.r, c.g, c.b, THREE.MathUtils.smoothstep(cover, 0.24, 0.48));
+      };
+      for (const key of near) {
+        const [col, row] = key.split(',').map(Number);
+        for (let i = 0; i < CUT; i++) for (let k = 0; k < CUT; k++) {
+          const x0 = col - 0.5 + i / CUT, z0 = row - 0.5 + k / CUT, x1 = x0 + 1 / CUT, z1 = z0 + 1 / CUT;
+          for (const [x, z] of [[x0, z0], [x0, z1], [x1, z0], [x1, z0], [x0, z1], [x1, z1]]) vertex(x, z);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(spots.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 4));
+      material.vertexColors = true;
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 1;
+      this.group.add(mesh);
+    };
     this.info.acid = map.acidList.length;
     this.info.mud = map.mudList.length;
     this.info.barren = map.barrenList.length;
     this.info.buildings = map.tallList.length;
     // Acid: a dull yellow-green sheet with a wet shine, no light of its own.
-    if (map.acidList.length) sheet(map.acidList, new THREE.MeshStandardMaterial({ color: 0x5d6a22, roughness: 0.1, metalness: 0.25, transparent: true, opacity: 0.8, depthWrite: false }), 0.05);
-    if (map.mudList.length) sheet(map.mudList, new THREE.MeshStandardMaterial({ color: 0x33261b, roughness: 0.55, metalness: 0.05, transparent: true, opacity: 0.9, depthWrite: false }), 0.045);
+    if (map.acidList.length) pool(map.acidList, 0x36400f, 0x77802f, new THREE.MeshStandardMaterial({ roughness: 0.14, metalness: 0.2, transparent: true, opacity: 0.9, depthWrite: false }), 0.05);
+    if (map.mudList.length) pool(map.mudList, 0x271c13, 0x3a2c1f, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, transparent: true, opacity: 0.92, depthWrite: false }), 0.045);
     if (map.barrenList.length) {
       // Ballast with two rails and sleepers along the run of the line; a lone tile is a pit with a plank rim.
       sheet(map.barrenList, new THREE.MeshStandardMaterial({ color: 0x24221f, roughness: 1, metalness: 0 }), 0.04, 1);
@@ -939,7 +1009,7 @@ export class Environment {
         this.floodSpots.push({ x: at.x, z: at.z, from: [at.x + 3.2, 6.5, at.z - 3.4], angle, power });
       }
       // The burrow burns low and red.
-      this.floodSpots.push({ x: this.portalPosition.x + 0.6, z: this.portalPosition.z, from: [this.portalPosition.x - 1.5, 4.5, this.portalPosition.z - 3], angle: 0.6, power: 0.7, color: 0xff5526 });
+      this.floodSpots.push({ x: this.portalPosition.x + 0.6, z: this.portalPosition.z, from: [this.portalPosition.x - 1.5, 4.5, this.portalPosition.z - 3], angle: 0.5, power: 0.3, color: 0xff5526 });
       for (const road of this.laneMap.roads) this.mouths.push({ x: road[0].x - 1.1, z: road[0].z, dx: -0.12, dz: road[0].z > 2 ? 0.99 : -0.99 });
       return;
     }
@@ -1005,7 +1075,7 @@ export class Environment {
       if (!ok) continue;
       // The camera stands south (lane) or south-east (siege): rock on that side stays low.
       const front = layout === 'lane' ? z > flatZ : x > flatX || z > flatZ;
-      const wide = 0.4 + this.rng() * 0.85, tall = (front ? 0.34 : 0.7) + this.rng() * (front ? 0.3 : 1.1);
+      const wide = (0.4 + this.rng() * 0.85) * (front ? 0.6 : 1), tall = (front ? 0.34 : 0.7) + this.rng() * (front ? 0.3 : 1.1);
       let y = groundHeight(x, z, this.board) - 0.1;
       const layers = front ? 1 : 2;
       for (let k = 0; k < layers; k++) {

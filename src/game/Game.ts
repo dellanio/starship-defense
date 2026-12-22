@@ -1146,18 +1146,20 @@ export class Game {
         return { state: name };
       },
       /** Starts a stage of the campaign by id, as a run in progress (development builds only). */
-      startStage: (id: string, crowded = false, look?: LookId, armed = false) => {
+      startStage: (id: string, crowded = false, look?: LookId, armed = false, way = 0) => {
         const phase = PHASES.find((p) => p.look === id);
         if (!phase) throw new Error(`Unknown stage: ${id}`);
         this.seed += 1;
-        const sim = this.makeStageSim(phase);
+        // `way` 1 or 2: one of the sectors on the way in, in its own look.
+        const sector = phase.sectors[way - 1];
+        const sim = this.makeStageSim(phase, undefined, sector ? way - 1 : undefined);
         if (armed) armStage(sim);
         if (crowded) { if (sim instanceof SiegeSim) crowd(sim); else laneCrowd(sim as Sim); }
         this.campaign = null;
         this.sim = sim;
         this.resetRunState();
         // Each stage in the scenery of its phase (or the look asked for: a look is designed on its phase's field before the phase wears it).
-        this.showPhase(phase, sim, look);
+        this.showPhase(phase, sim, look ?? sector?.look);
         this.setScreen('playing');
         this.view.render(this.sim, { tile: null, build: null, selected: null, strike: null }, 0);
         this.view.rig.snap();

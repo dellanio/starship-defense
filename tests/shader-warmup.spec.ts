@@ -26,7 +26,7 @@ test('the opening scene and the briefing warm-up compile only the shaders play d
   await press('[data-el="journeyList"] [data-phase="7"]');
   await expect(page.locator('section[data-screen="briefing"].active')).toHaveCount(1);
   await page.waitForTimeout(3000);
-  await press('section[data-screen="briefing"] [data-act="deploy"]');
+  await press('section[data-screen="briefing"] [data-act="direct"]');
   await expect.poll(async () => page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!.screen)).toBe('playing');
   await page.waitForTimeout(2500);
   const briefed = await programs(page);

@@ -5,6 +5,7 @@ import { TERRAIN } from '../sim/dynamics.ts';
 import { limbPose, modelKind, pickDetail, STRIDE, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
 import { createGearMaterial, createShellMaterial, type Materials, type ModelPart } from './kit.ts';
 import { towerModel, type TowerModel } from './models.ts';
+import { GROWN, GROWTH_CAPACITY, growth } from './growths.ts';
 import { RamModel } from './ramModel.ts';
 import { allMaps, type TowerArt, type TowerMaps, type TowerSkin } from './towerModels.ts';
 
@@ -21,6 +22,8 @@ const CROWD_REACH = 16;
 /** What a polymer coat does to a bug's colour: less red and blue, more green. */
 const COAT_TINT = new THREE.Color(0.78, 1.25, 0.55);
 const LIFT_IN_CROWD: Partial<Record<EnemyKind, number>> = { mite: 1.6, skitter: 1.3 };
+/** Past this many bugs a lane counts as a crowd too. */
+const LANE_CROWD = 60;
 /** The kinds that carry a health bar in a swarm. */
 const BIG: ReadonlySet<EnemyKind> = new Set(['bulwark', 'warden', 'leviathan', 'ram']);
 /** The Burrower is drawn with the Hatchling's model: darker, bigger, and sunk into the sand while it is underground. */
@@ -108,6 +111,8 @@ export class Units {
   private readonly gears: THREE.MeshStandardMaterial[] = [];
   private readonly gearMaps: THREE.Texture[] = [];
   private enemies = new Map<EnemyKind, EnemySet>();
+  /** What the newer kinds grow on a borrowed body (growths.ts). */
+  private readonly growths = new Map<EnemyKind, PartInstances>();
   /** Siege: the bugs drawn with more than the swarm model this frame. */
   private readonly closest = new Map<number, 'near' | 'far'>();
   private readonly bars: THREE.InstancedMesh;
@@ -160,6 +165,7 @@ export class Units {
       const make = (hull: THREE.BufferGeometry) => new PartInstances(this.group, { hull, glow: null }, gear, materials.glow, 90, true);
       this.skins.set(kind, { skin, base: make(skin.base), head: make(skin.head), barrel: skin.barrel ? make(skin.barrel) : null });
     }
+    for (const kind of GROWN) this.growths.set(kind, new PartInstances(this.group, growth(kind), materials.hull, materials.glow, GROWTH_CAPACITY, false));
     for (const kind of ENEMY_KINDS) {
       const model = bugs[kind];
       const capacity = kind === 'leviathan' ? 4 : BUG_CAPACITY;
@@ -388,9 +394,11 @@ export class Units {
     for (const set of this.enemies.values()) {
       for (const level of this.levels(set)) { level.body.begin(); for (const limb of level.limbs.values()) limb.begin(); }
     }
+    for (const g of this.growths.values()) g.begin();
     let bars = 0, shields = 0, rings = 0, slows = 0, blobs = 0;
     this.ram.begin();
-    const crowd = sim.mode === 'siege';
+    // A lane full of a tide is drawn like a siege: near models for the closest few, the light one for the rest.
+    const crowd = sim.mode === 'siege' || sim.enemies.length > LANE_CROWD;
     if (crowd) this.rankByCamera(sim, eye);
     for (const e of sim.enemies) {
       const model = modelKind(e.kind);
@@ -431,6 +439,7 @@ export class Units {
           level.limbs.get(mount.part)!.push(this.m.multiplyMatrices(this.root, this.local), this.tint);
         }
         this.euler.order = 'XYZ';
+        this.growths.get(e.kind)?.push(this.compose(this.m, e.x, bob, e.z, yaw, Math.max(0.05, appear) * grown), this.tint.setRGB(1 + flash, 1 + flash, 1 + flash));
       } else if (e.boss) this.ram.pose(e, time, appear);
       if (blobs < POOL) this.shadowBlobs.setMatrixAt(blobs++, this.compose(this.m, e.x, 0.045, e.z, 0, spec.radius * 1.4 * grown));
       if (e.shield > 0) {
@@ -459,6 +468,7 @@ export class Units {
     for (const set of this.enemies.values()) {
       for (const level of this.levels(set)) { level.body.end(); for (const limb of level.limbs.values()) limb.end(); }
     }
+    for (const g of this.growths.values()) g.end();
     const finish = (mesh: THREE.InstancedMesh, count: number) => {
       mesh.count = count;
       mesh.visible = count > 0;
@@ -492,6 +502,7 @@ export class Units {
       for (const map of Object.values(set.model.maps ?? {})) map.dispose();
     }
     this.ram.dispose();
+    for (const g of this.growths.values()) g.dispose();
     for (const shell of this.shells) shell.dispose();
     for (const mesh of [this.bars, this.shields, this.shieldRings, this.slows, this.shadowBlobs]) {
       mesh.geometry.dispose();

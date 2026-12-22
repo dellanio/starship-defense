@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { survey, type ProfileName } from '../scripts/bots.ts';
 import { playSiege, type SiegeSkill } from '../scripts/siege-bot.ts';
 import { PHASES } from '../src/game/campaign.ts';
+import { SECTORS } from '../src/game/stages/sectors.ts';
+import { benchCarry } from '../src/game/stages/survival.ts';
 import { CATALOG_ORDER, type Difficulty } from '../src/sim/config.ts';
 import { arsenalFor, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
 
@@ -14,20 +16,22 @@ import { arsenalFor, type LaneStage, type SiegeStage } from '../src/sim/stage.ts
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'rules are platform independent'));
 test.describe.configure({ timeout: 600_000 });
 
+// Every phase is played with what a player who came there in order holds: two skill points for each phase before, and the credits of a won way in.
+const carryFor = (stage: LaneStage | SiegeStage) => { const n = PHASES.findIndex((p) => p.stage === stage) + 1; return n ? benchCarry(n) : undefined; };
 const LANE_SEEDS = 20;
 const SIEGE_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 // Plan 2026-12-08-arsenal-aberto: each target is measured with the better of two players of the same skill, the legacy one (the free-play
 // guns of the stage, cycled) and the role-aware kit (any arsenal). A real player can play either way, so neither the floors nor the ceilings may
 // rest on the weaker of the two.
-const laneRate = (stage: LaneStage, level: Difficulty, who: ProfileName): number => survey(level, who, who === 'idle' ? 1 : LANE_SEEDS, 1, stage).wins;
+const laneRate = (stage: LaneStage, level: Difficulty, who: ProfileName): number => survey(level, who, who === 'idle' ? 1 : LANE_SEEDS, 1, stage, undefined, carryFor(stage)).wins;
 const lane = (stage: LaneStage) => (level: Difficulty, who: string): number => {
   const r = who === 'idle' ? laneRate(stage, level, 'idle') : Math.max(laneRate(stage, level, who as ProfileName), laneRate(stage, level, who === 'expert' ? 'kit' : who === 'scatter' ? 'kitScatter' : 'kitCasual'));
   console.log(stage.id, level, who, `${Math.round(r * 100)}%`);
   return r;
 };
 const siegeRate = (stage: SiegeStage, level: Difficulty, plan: 'defence' | 'kit', who: string): number =>
-  SIEGE_SEEDS.map((seed) => playSiege(level, plan, seed, { skill: who as SiegeSkill, stage })).filter((x) => x.won).length / SIEGE_SEEDS.length;
+  SIEGE_SEEDS.map((seed) => playSiege(level, plan, seed, { skill: who as SiegeSkill, stage, carry: carryFor(stage) })).filter((x) => x.won).length / SIEGE_SEEDS.length;
 const siege = (stage: SiegeStage) => (level: Difficulty, who: string): number => {
   const r = who === 'idle'
     ? SIEGE_SEEDS.map((seed) => playSiege(level, 'idle', seed, { stage })).filter((x) => x.won).length / SIEGE_SEEDS.length
@@ -114,3 +118,22 @@ test.describe('phase 8, Fallen City (Siege)', () => targets('phase 8', siege(pha
 test.describe('phase 9, Ash Fields (Lane)', () => targets('phase 9', lane(phase(9).stage as LaneStage)));
 // Phase 10 is the last Siege, all twenty towers, measured with the siege bots as phases 2-8.
 test.describe('phase 10, Mother Nest (Siege)', () => targets('phase 10', siege(phase(10).stage as SiegeStage)));
+
+/** The ways in: short, fought with the skills alone. They are meant to be won, and to cost integrity; nobody walks through one. */
+test.describe('the ways in', () => {
+  for (const [n, sectors] of Object.entries(SECTORS)) for (const sector of sectors) {
+    const play = (level: Difficulty, who: ProfileName) => {
+      const rate = (p: ProfileName) => survey(level, p, who === 'idle' ? 1 : LANE_SEEDS, 1, sector.stage, undefined, { skills: benchCarry(Number(n)).skills }).wins;
+      const r = who === 'idle' ? rate('idle') : Math.max(rate(who), rate(who === 'expert' ? 'kit' : 'kitCasual'));
+      console.log(sector.stage.id, level, who, `${Math.round(r * 100)}%`);
+      return r;
+    };
+    test(`${sector.stage.id}, ${sector.name}: idle loses, an expert gets through, a casual needs Cadet`, () => {
+      for (const level of ['cadet', 'commander', 'ace'] as Difficulty[]) expect(play(level, 'idle'), level).toBe(0);
+      expect(play('cadet', 'casual')).toBeGreaterThanOrEqual(0.8);
+      expect(play('commander', 'expert')).toBeGreaterThanOrEqual(0.9);
+      expect(play('commander', 'casual')).toBeLessThanOrEqual(0.75);
+      expect(play('ace', 'expert')).toBeGreaterThanOrEqual(0.7);
+    });
+  }
+});

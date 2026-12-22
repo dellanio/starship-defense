@@ -3,6 +3,7 @@ import { survey } from '../scripts/bots.ts';
 import { pickCard } from '../scripts/kit.ts';
 import { playSiege } from '../scripts/siege-bot.ts';
 import { PHASES } from '../src/game/campaign.ts';
+import { benchCarry } from '../src/game/stages/survival.ts';
 import { CARDS, type CardId, type DrawContext } from '../src/sim/cards.ts';
 import { ARCHETYPES, cardCredits, creditsAvailable, effectiveDps, strikeDps, type ArchetypeId } from '../src/sim/economics.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
@@ -56,9 +57,9 @@ for (const n of [4, 5]) {
       expect(phase.stage.cards, `phase ${n} offers cards`).toBeDefined();
       const pair = extremes(phase)[end];
       const wins = phase.mode === 'siege'
-        ? Array.from({ length: SEEDS }, (_, i) => playSiege('commander', 'defence', i + 1, { stage: phase.stage as SiegeStage, cards: pair })).filter((r) => r.won).length / SEEDS
+        ? Array.from({ length: SEEDS }, (_, i) => playSiege('commander', 'defence', i + 1, { stage: phase.stage as SiegeStage, cards: pair, carry: benchCarry(n) })).filter((r) => r.won).length / SEEDS
         // The better of the two simulated experts, as in tests/campaign-balance.spec.ts: on a phase with marked pads the legacy one is the stronger.
-        : Math.max(survey('commander', 'kit', SEEDS, 1, phase.stage as LaneStage, pair).wins, survey('commander', 'expert', SEEDS, 1, phase.stage as LaneStage, pair).wins);
+        : Math.max(survey('commander', 'kit', SEEDS, 1, phase.stage as LaneStage, pair, benchCarry(n)).wins, survey('commander', 'expert', SEEDS, 1, phase.stage as LaneStage, pair, benchCarry(n)).wins);
       console.log(`phase ${n} ${end} ${pair.join('+')}: ${Math.round(wins * 100)}%`);
       expect(wins).toBeGreaterThanOrEqual(0.7);
     });

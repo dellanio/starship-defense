@@ -44,7 +44,7 @@ test('the journey through the screens: phases 1-10 in order, the progress kept a
     await press(page, `[data-el="journeyList"] [data-phase="${p.n}"]`, isMobile);
     await screenActive(page, 'briefing');
     await expect(page.locator('section[data-screen="briefing"] h2')).toHaveText(p.name);
-    await press(page, 'section[data-screen="briefing"] [data-act="deploy"]', isMobile);
+    await press(page, 'section[data-screen="briefing"] [data-act="direct"]', isMobile);
     await expect.poll(async () => (await diag(page)).screen).toBe('playing');
     const d = await diag(page);
     expect(d.campaign).toBe(p.n);

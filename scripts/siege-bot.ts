@@ -7,6 +7,7 @@ import { START, colAt, inYard, rowAt } from '../src/sim/siege/map.ts';
 import { SiegeSim } from '../src/sim/siege/siege.ts';
 import { FREE_SIEGE_STAGE, type Carry, type SiegeStage } from '../src/sim/stage.ts';
 import { guns, pickKind, settleOffer } from './kit.ts';
+import { leadSquad } from './hero.ts';
 import type { CardId } from '../src/sim/cards.ts';
 
 /** How well the `defence` plan is played, after the profiles of the lane bots. */
@@ -120,6 +121,33 @@ function choose(sim: SiegeSim, slip: number, scouts = true): [number, number] | 
   return ranked[Math.floor(slip * ranked.length)];
 }
 
+/**
+ * The expert's tile, by the ground a gun reaches (what rankFor does for the lanes): the road of each burrow counts by the health coming down it in this
+ * wave and the next, most at the wall, where the bugs stop to bite, and less where other guns already reach. The walls and the base itself count too.
+ */
+function reach(sim: SiegeSim, kind: TowerKind): [number, number] | undefined {
+  const load: Partial<Record<Side, number>> = {};
+  for (let i = Math.max(0, sim.wave - 1); i <= Math.min(sim.totalWaves - 1, sim.wave); i++) for (const p of sim.preview(i)) load[p.side as Side] = (load[p.side as Side] ?? 0) + p.count * ENEMIES[p.kind].hp;
+  const all = Object.values(load).reduce((n, v) => n + v, 0) || 1;
+  const points: { x: number; z: number; w: number }[] = [{ x: 0, z: 0, w: 0.5 }];
+  for (const [side, burrow] of Object.entries(sim.map.burrows) as [Side, { col: number; row: number }][]) {
+    if (!load[side]) continue;
+    const bx = burrow.col - 12, bz = burrow.row - 9, far = Math.hypot(bx, bz) || 1;
+    for (let d = 2; d <= Math.min(8, far); d++) points.push({ x: (bx / far) * d, z: (bz / far) * d, w: (load[side]! / all) * (d >= 4 && d <= 6 ? 1 : 0.5) });
+  }
+  for (const h of [...sim.holes, ...(sim.holeNext ? [sim.holeNext] : [])]) points.push({ x: h.col - 12, z: h.row - 9, w: 0.5 });
+  const covered = (x: number, z: number, c: number, r: number, range: number) => Math.hypot(x - (c - 12), z - (r - 9)) <= range;
+  const worth = points.map((p) => p.w / (1 + sim.towers.reduce((n, t) => n + (covered(p.x, p.z, t.col, t.row, TOWERS[t.kind].levels[t.level].range) ? 0.5 * (t.level + 1) : 0), 0)));
+  const next = sim.holeNext;
+  let best: [number, number] | undefined, most = -1;
+  for (let r = 5; r <= 13; r++) for (let c = 8; c <= 16; c++) {
+    if (!sim.canBuild(c, r) || CORE.some(([x, y]) => x === c && y === r) || (next && Math.max(Math.abs(c - next.col), Math.abs(r - next.row)) <= 1)) continue;
+    const score = points.reduce((n, p, i) => n + (covered(p.x, p.z, c, r, TOWERS[kind].levels[0].range) ? worth[i] : 0), 0) - Math.hypot(c - 12, r - 9) * 0.002;
+    if (score > most) { most = score; best = [c, r]; }
+  }
+  return best;
+}
+
 /** Any tile inside the wall that takes a gun, picked by `slip` alone. */
 function yardTile(sim: SiegeSim, slip: number): [number, number] | undefined {
   const tiles: [number, number][] = [];
@@ -213,13 +241,13 @@ export function playSiege(
             if (sim.place(watch.kind, watch.spot[0], watch.spot[1])) { built_[watch.kind] = (built_[watch.kind] ?? 0) + 1; firstWave[watch.kind] ??= sim.wave; continue; }
             if (sim.credits < TOWERS[watch.kind].levels[0].cost) { saving = true; break; }
           }
-          const spot = anywhere ? yardTile(sim, random()) : choose(sim, how.spread ? random() * how.spread : 0, how.scouts);
           // The kit plan builds what its roles ask for, and a detector it needs is built past the tower cap of the wave.
           const choice = plan === 'kit' ? pickKind(sim) : null;
+          const kind = plan === 'kit' ? choice?.kind : kinds[built % kinds.length];
+          const spot = anywhere ? yardTile(sim, random()) : skill === 'expert' && kind && sim.stage.ground && !sim.outpost ? reach(sim, kind) : choose(sim, how.spread ? random() * how.spread : 0, how.scouts);
           const line = plan === 'kit' ? guns(sim) : sim.towers;
           const open = !!spot && (line.length < Math.min(SPOTS.length, 5 + sim.wave * 2) || !!choice?.urgent);
           if (open) {
-            const kind = plan === 'kit' ? choice?.kind : kinds[built % kinds.length];
             if (kind && sim.place(kind, spot[0], spot[1])) { built++; built_[kind] = (built_[kind] ?? 0) + 1; firstWave[kind] ??= sim.wave; }
           } else {
             const next = line.filter((t) => sim.upgradeCost(t) !== null).sort((a, b) => a.level - b.level || (a.vet ?? 0) - (b.vet ?? 0) || b.kills - a.kills)[0];
@@ -242,6 +270,7 @@ export function playSiege(
       const target = near[0].attacking && Math.hypot(near[0].x, near[0].z) < 2.6 ? near[0] : near.length >= 10 ? near[4] : null;
       if (target) sim.strike(target.x, target.z);
     }
+    if (defence && how.strike && tick % 30 === 0) leadSquad(sim, !anywhere);
     // Ten seconds to prepare before the first wave; later ones start on their own.
     if (sim.phase === 'ready' && tick > 600) sim.callWave();
     // A Field Orders offer is settled at once; a lent tower joins the build cycle where it stands in it.
