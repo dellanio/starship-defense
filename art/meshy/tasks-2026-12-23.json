@@ -1,0 +1,30 @@
+{
+ "credits": 174,
+ "note": "Textures of the committed sources were reduced from 2k PNG to 1k WebP; the originals are at Meshy under these ids.",
+ "tasks": {
+  "spitter": {
+   "image": "01a2a0b6-fae5-7063-a259-fe2fe823534c",
+   "model": "01a2a0b7-9a15-74b9-ac0b-09e6c6b3aa72"
+  },
+  "bloater": {
+   "image": "01a2a0b6-fa54-7606-a9cc-e0cd04dc5d0d",
+   "model": "01a2a0b7-9976-7604-a29f-ff30aaffb988"
+  },
+  "mender": {
+   "image": "01a2a0b6-fb2b-7052-b3fb-0803924a5e63",
+   "model": "01a2a0b7-9aa9-75db-a703-b1568b82f558"
+  },
+  "howler": {
+   "image": "01a2a0b6-f989-712e-8381-2f038e9b4c5d",
+   "model": "01a2a0b7-9b13-7566-85e8-b495687156e5"
+  },
+  "burrower": {
+   "image": "01a2a0b6-fb37-7080-b607-581c50f6e1a7",
+   "model": "01a2a0b7-9a98-75ed-b906-ad42ecd5efab"
+  },
+  "stalker": {
+   "image": "01a2a0b6-fab0-7524-b7d4-11707cd6fd6f",
+   "model": "01a2a0b7-9ad0-7078-a74c-bb799f2fef79"
+  }
+ }
+}

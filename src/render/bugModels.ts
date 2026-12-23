@@ -1,18 +1,15 @@
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { EnemyKind } from '../sim/config.ts';
 import type { ModelPart } from './kit.ts';
 import { loadAtlasMap } from './atlasMap.ts';
 
-/** The kinds with a model of their own in the swarm: every enemy but the Ram (ramModel.ts) and the stand-ins below. */
-export type SwarmKind = Exclude<EnemyKind, 'ram' | StandInKind>;
-
-/** Kinds with no model of their own yet: they are drawn with another kind's model, tinted and sized by the renderer (a real model costs Meshy credits). */
-export type StandInKind = 'burrower' | 'stalker' | 'spitter' | 'bloater' | 'mender' | 'howler';
-export const STAND_IN: Record<StandInKind, SwarmKind> = { burrower: 'mite', stalker: 'skitter', spitter: 'strider', bloater: 'bulwark', mender: 'mite', howler: 'skitter' };
+/** The kinds drawn by the swarm renderer: every enemy but the Ram, which has a renderer of its own (ramModel.ts). */
+export type SwarmKind = Exclude<EnemyKind, 'ram'>;
 /** The model a kind is drawn with, or null for the Ram. */
-export const modelKind = (kind: EnemyKind): SwarmKind | null => kind === 'ram' ? null : kind in STAND_IN ? STAND_IN[kind as StandInKind] : kind as SwarmKind;
+export const modelKind = (kind: EnemyKind): SwarmKind | null => kind === 'ram' ? null : kind;
 
 /** The swarm: Meshy models cut into animated parts, see tools/blender/meshy_bug.py. */
 
@@ -54,6 +51,7 @@ const GLOW = 2.6;
 /** Asset folder of each kind under src/assets/swarm/. */
 export const SWARM: Record<SwarmKind, string> = {
   mite: 'hatchling', skitter: 'scout', strider: 'warrior', bulwark: 'tanker', warden: 'flyer', leviathan: 'queen',
+  burrower: 'burrower', stalker: 'stalker', spitter: 'spitter', bloater: 'bloater', mender: 'mender', howler: 'howler',
 };
 
 /** Keeps exactly the attributes the instanced materials read, as plain floats. */
@@ -106,7 +104,7 @@ function readParts(scene: THREE.Object3D, prefix: string) {
 }
 
 /** Triangles a bug seen by the hundred may cost. The Queen is never one of a hundred. */
-export const SWARM_TRIANGLES: Partial<Record<SwarmKind, number>> = { mite: 220, skitter: 340, strider: 480, bulwark: 640, warden: 400 };
+export const SWARM_TRIANGLES: Partial<Record<SwarmKind, number>> = { mite: 220, skitter: 340, strider: 480, bulwark: 640, warden: 400, burrower: 360, stalker: 380, spitter: 520, bloater: 560, mender: 560, howler: 520 };
 
 const trianglesOf = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
@@ -167,10 +165,11 @@ export async function parseBug(buffer: ArrayBuffer, kind: SwarmKind): Promise<Bu
   return { ...near, far: level, swarm: budget ? lighten(level, budget) : undefined };
 }
 
-/** Where a kind's textures sit in the shared 3x2 atlas (same order as tools/atlas_swarm.py). */
+const ATLAS = { columns: 4, rows: 3 };
+/** Where a kind's textures sit in the shared 4x3 atlas (same order as tools/atlas_swarm.py). */
 export function atlasCell(kind: SwarmKind): { column: number; row: number } {
   const index = Object.keys(SWARM).indexOf(kind);
-  return { column: index % 3, row: Math.floor(index / 3) };
+  return { column: index % ATLAS.columns, row: Math.floor(index / ATLAS.columns) };
 }
 
 /** Moves a model's texture coordinates into its atlas cell, just inside the edges. */
@@ -180,7 +179,7 @@ function intoAtlas(model: BugModel, kind: SwarmKind): void {
   const geometries = [model, model.far, ...(model.swarm ? [model.swarm] : [])].flatMap((level) => [level.body.hull!, ...Object.values(level.limbs)]);
   for (const geometry of geometries) {
     const uv = geometry.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (column + inside(uv.getX(i))) / 3, (row + inside(uv.getY(i))) / 2);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (column + inside(uv.getX(i))) / ATLAS.columns, (row + inside(uv.getY(i))) / ATLAS.rows);
   }
 }
 
@@ -217,10 +216,12 @@ export function pickDetail(distance: number, quality: 'high' | 'low', crowd = fa
 }
 
 /** Gait cycles per tile travelled, matched to leg length so feet do not skate. */
-export const STRIDE: Record<SwarmKind, number> = { mite: 20, skitter: 13, strider: 9.5, bulwark: 9, warden: 6, leviathan: 4.6 };
+export const STRIDE: Record<SwarmKind, number> = { mite: 20, skitter: 13, strider: 9.5, bulwark: 9, warden: 6, leviathan: 4.6, burrower: 13, stalker: 11, spitter: 10, bloater: 8.5, mender: 11, howler: 9.5 };
 
-const SWING = 0.34;
-const LIFT = 0.42;
+export const SWING = 0.34;
+export const LIFT = 0.42;
+/** Radians per second. */
+export const WINGBEAT = 34;
 
 /**
  * Pose of one limb. stride advances with distance walked, time drives the wingbeat.
@@ -234,10 +235,39 @@ export function limbPose(mount: BugMount, stride: number, time: number, out = { 
     out.lift = Math.max(0, -Math.cos(s)) * LIFT;
   } else if (mount.action === 'wing') {
     out.yaw = mount.yaw;
-    out.lift = 0.22 + Math.sin(time * 34 + mount.phase) * 0.5;
+    out.lift = 0.22 + Math.sin(time * WINGBEAT + mount.phase) * 0.5;
   } else {
     out.yaw = mount.yaw;
     out.lift = Math.max(0, Math.sin(stride * 0.5 + mount.phase)) ** 3 * 0.35;
   }
   return out;
+}
+
+/** How a limb moves, as the shader of a jointed bug reads it (kit.ts); 0 is the body, which does not. */
+const ACTION_CODE: Record<LimbAction, number> = { walk: 1, wing: 2, scythe: 3 };
+
+/**
+ * Body and every limb in one geometry. Each vertex knows its hip (aHinge) and its limb's rest yaw, phase, side and action (aLimb), so the shader poses
+ * the legs as limbPose does and a whole kind costs one draw call instead of one per limb. The eyes come along: their vertices carry the light they give
+ * in aHinge and -1 for an action.
+ */
+export function jointed(level: BugLevel, mounts: BugMount[]): THREE.BufferGeometry {
+  const mark = (geometry: THREE.BufferGeometry, hinge: number[], limb: number[]) => {
+    const piece = geometry.clone(), n = piece.getAttribute('position').count;
+    const fill = (values: number[]) => new THREE.BufferAttribute(Float32Array.from({ length: n * values.length }, (_, i) => values[i % values.length]), values.length);
+    piece.setAttribute('aHinge', fill(hinge));
+    piece.setAttribute('aLimb', fill(limb));
+    return piece;
+  };
+  const pieces = [mark(level.body.hull!, [0, 0, 0], [0, 0, 0, 0]),
+    ...mounts.map((m) => mark(level.limbs[m.part], [m.x, m.y, m.z], [m.yaw, m.phase, m.side, ACTION_CODE[m.action]]))];
+  const eyes = level.body.glow!.clone(), light = eyes.getAttribute('color'), n = light.count;
+  eyes.deleteAttribute('color');
+  eyes.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  eyes.setAttribute('aHinge', light);
+  eyes.setAttribute('aLimb', new THREE.BufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 === 3 ? -1 : 0)), 4));
+  pieces.push(eyes);
+  const merged = mergeGeometries(pieces, false)!;
+  for (const piece of pieces) piece.dispose();
+  return merged;
 }

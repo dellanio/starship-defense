@@ -22,3 +22,27 @@ for (const stage of STAGES) {
     expect(r.textures).toBeLessThanOrEqual(isMobile ? 40 : 60);
   });
 }
+
+/** The heaviest a phase gets: the whole arsenal standing, a late wave on the field and the shadow map being redrawn as the walls fall. */
+for (const [stage, wave] of [['marsh', 6], ['grove', 7], ['plateau', 7], ['city', 7], ['nest', 7]] as const) {
+  test(`wave budget: ${stage} armed in wave ${wave + 1} stays inside the global caps`, async ({ page, isMobile }) => {
+    test.setTimeout(90_000);
+    await page.goto('/');
+    await page.waitForFunction(() => (window.__THREE_GAME_DIAGNOSTICS__?.frame ?? 0) > 3);
+    await hooks(page, 'seed', 7);
+    await hooks(page, 'startStage', stage, false, undefined, true, 0);
+    await hooks(page, 'jumpToWave', wave);
+    await hooks(page, 'fastForward', 8);
+    const worst = { triangles: 0, calls: 0, textures: 0 };
+    for (let i = 0; i < 5; i++) {
+      await page.waitForTimeout(900);
+      const r = await page.evaluate(() => window.__THREE_GAME_DIAGNOSTICS__!.renderer);
+      for (const key of ['triangles', 'calls', 'textures'] as const) worst[key] = Math.max(worst[key], r[key]);
+      await hooks(page, 'fastForward', 6);
+    }
+    console.log(`WAVE-BUDGET ${JSON.stringify({ stage, ...worst })}`);
+    expect(worst.triangles).toBeLessThanOrEqual(isMobile ? 300_000 : 600_000);
+    expect(worst.calls).toBeLessThanOrEqual(isMobile ? 160 : 300);
+    expect(worst.textures).toBeLessThanOrEqual(isMobile ? 40 : 60);
+  });
+}

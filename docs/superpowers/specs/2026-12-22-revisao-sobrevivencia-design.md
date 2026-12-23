@@ -125,3 +125,22 @@ Limites destes números:
 - O casual simulado não usa artilharia, EMP nem o Comandante. A distância entre ele e o Cadet (0 a 20% contra 100%) é grande; falta saber onde cai uma pessoa.
 - Nos cercos a taxa de vitória salta com centésimos no fator de vida. Os valores são repetíveis, com sementes fixas, e não estáveis a qualquer mudança.
 - O especialista simulado dos cercos passou a escolher posições pela cobertura e a usar Comandante, Supply e EMP. As taxas não se comparam com as de antes.
+
+## Modelos próprios dos seis insetos novos (2026-12-23)
+
+Burrower, Stalker, Spitter, Broodsac, Mender e Howler deixaram os corpos emprestados e têm modelo do Meshy (174 créditos: seis imagens a 9 e seis
+modelos a 20). Os chefes e mini chefes que usam essas espécies (Salt Tyrant, Matriarch e outros) ganham o modelo junto, em tamanho maior.
+
+O orçamento de desenho só era testado sem torres no campo. Com o arsenal montado e uma onda final, o celular passava do teto de 160 chamadas e
+300 mil triângulos, e a cidade passava dos 600 mil no desktop. Medido no pior quadro, contando o redesenho do mapa de sombras:
+
+| | Teto | Antes | Depois |
+|---|---|---|---|
+| Celular, chamadas | 160 | 209 | 154 |
+| Celular, triângulos | 300 mil | 446 mil | 297 mil |
+| Desktop, chamadas | 300 | 225 | 214 |
+| Desktop, triângulos | 600 mil | 623 mil | 580 mil |
+
+O que mudou: cada inseto é uma malha só, com pernas e olhos no shader; as marcas do chão do cerco são planas; o cenário do celular e as casas da cidade
+usam caixas sem chanfro; no celular só a cabeça das torres projeta sombra, e o marco e as ruínas distantes não projetam. `tests/scenery-budget.spec.ts`
+agora mede também a onda cheia com o arsenal montado. A folga do celular em triângulos é de 1%: a próxima adição ao cenário precisa pagar por si.

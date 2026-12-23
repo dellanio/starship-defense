@@ -351,7 +351,7 @@ export class Environment {
       b.box([0.16, 0.006, 0.02], 0x26271f, [0, 0.032, 0], [0, 0, 0], 0);
       b.box([0.02, 0.006, 0.16], 0x26271f, [0, 0.032, 0], [0, 0, 0], 0);
     };
-    const pad = new Builder();
+    const pad = new Builder(!this.lowQuality);
     plate(pad);
     const geometry = pad.build().hull!;
     const pads: [number, number][] = [];
@@ -369,7 +369,7 @@ export class Environment {
 
     // High ground: a concrete ledge with the plate on top, a ramp up one side and a range mast at a corner.
     if (this.laneMap.high.length) {
-      const ledge = new Builder();
+      const ledge = new Builder(!this.lowQuality);
       ledge.box([0.98, TERRAIN.lift, 0.98], CONCRETE, [0, TERRAIN.lift / 2, 0], [0, 0, 0], 0.03);
       ledge.box([1.06, 0.05, 1.06], CONCRETE_DARK, [0, 0.025, 0], [0, 0, 0], 0.02);
       for (const s of [-1, 1]) ledge.box([0.98, 0.03, 0.07], WARNING, [0, TERRAIN.lift + 0.005, s * 0.455], [0, 0, 0], 0);
@@ -377,7 +377,7 @@ export class Environment {
       ledge.cyl(0.022, 0.028, 0.95, 6, 0x2a2c24, [0.43, TERRAIN.lift + 0.475, -0.43]);
       ledge.box([0.2, 0.11, 0.012], WARNING, [0.33, TERRAIN.lift + 0.87, -0.43], [0, 0, 0], 0);
       const ledgePart = ledge.build();
-      const top = new Builder();
+      const top = new Builder(!this.lowQuality);
       plate(top);
       const topPart = top.build();
       this.part(this.bake(this.laneMap.high.flatMap(([c, r]) => [
@@ -388,11 +388,11 @@ export class Environment {
     }
 
     // Damage-boost tiles are ammunition dumps with a hazard ring.
-    const amp = new Builder();
+    const amp = new Builder(!this.lowQuality);
     plate(amp);
     amp.torus(0.36, 0.024, WARNING, [0, 0.036, 0], undefined, 1.25, PI * 2, 6);
     const ampPart = amp.build();
-    const crates = new Builder();
+    const crates = new Builder(!this.lowQuality);
     for (const [x, y, z, yaw] of [[-0.12, 0.09, -0.06, 0.2], [0.13, 0.09, 0.05, -0.35], [0, 0.23, 0, 0.55]]) {
       crates.box([0.24, 0.13, 0.17], OLIVE, [x, y, z], [0, yaw, 0], 0.012);
       crates.box([0.245, 0.025, 0.175], BRASS, [x, y + 0.025, z], [0, yaw, 0], 0);
@@ -536,7 +536,7 @@ export class Environment {
     if (map.cover.length) {
       // One bay of shed per covered tile: corrugated roof on four posts, open along the road so the bugs walk through and vanish under it.
       const steel = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.materials.textures[1], roughness: 0.8, metalness: 0.35 });
-      const bay = new Builder();
+      const bay = new Builder(!this.lowQuality);
       bay.box([1.04, 0.05, 1.3], 0x4a4f3c, [0, 0.74, 0], [0, 0, 0], 0.01);
       for (let i = -3; i <= 3; i++) bay.box([1.04, 0.03, 0.05], 0x3a3e30, [0, 0.78, i * 0.2], [0, 0, 0], 0);
       for (const z of [-0.62, 0.62]) {
@@ -564,7 +564,7 @@ export class Environment {
     if (map.vents.length) {
       // A cracked cone of dark rock with embers in its throat; the ring that shows its reach is drawn by the view while it burns.
       const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-      const vent = new Builder();
+      const vent = new Builder(!this.lowQuality);
       vent.cyl(0.2, 0.46, 0.22, 7, 0x2a2420, [0, 0.11, 0]);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * PI * 2 + 0.4;
@@ -613,7 +613,7 @@ export class Environment {
 
   private createStructures(): void {
     const prop = (build: (matte: Builder, metal: Builder) => void): Prop => {
-      const matte = new Builder(), metal = new Builder();
+      const matte = new Builder(!this.lowQuality), metal = new Builder(!this.lowQuality);
       build(matte, metal);
       return { matte: matte.build(), metal: metal.build() };
     };
@@ -678,7 +678,7 @@ export class Environment {
     const blocked = new Set(this.laneMap.blocked.map(([c, r]) => `${c},${r}`));
     const road = this.laneMap.roads[0];
     const houses = this.laneMap.blocked.map(([c, r]) => {
-      const b = new Builder(), x = tileX(c), z = tileZ(r);
+      const b = new Builder(false), x = tileX(c), z = tileZ(r);
       const hides = road.some((p) => Math.abs(p.x - x) < 1.2 && p.z < z && z - p.z < 3);
       const ruin = hides || this.rng() < 0.22, h = ruin ? 0.26 + this.rng() * 0.16 : 0.62 + ((c >> 1) % 3) * 0.13 + this.rng() * 0.08;
       const joined = blocked.has(`${c + 1},${r}`), wall = [0x6d675a, 0x5d6259, 0x74695a][((c >> 1) + r) % 3];
@@ -707,7 +707,7 @@ export class Environment {
   /** The outpost the swarm is after: bunker, blast door, wall, floodlights and antenna. */
   private createBase(): void {
     const { x, z } = this.corePosition;
-    const matte = new Builder(), metal = new Builder();
+    const matte = new Builder(!this.lowQuality), metal = new Builder(!this.lowQuality);
     // Bunker, facing west down the lane.
     matte.box([1.35, 0.8, 1.7], CONCRETE, [0.45, 0.4, 0], [0, 0, 0], 0.06);
     matte.box([1.05, 0.28, 1.3], CONCRETE_DARK, [0.55, 0.93, 0], [0, 0, 0], 0.08);
@@ -784,7 +784,7 @@ export class Environment {
     burrow.position.set(x, 0, z);
     burrow.rotation.y = yaw;
     this.group.add(burrow);
-    const matte = new Builder();
+    const matte = new Builder(!this.lowQuality);
     // An arch of broken earth around a mouth that opens east.
     for (let i = 0; i <= 10; i++) {
       const a = (i / 10) * PI;
@@ -802,7 +802,7 @@ export class Environment {
       matte.cone(0.09, length, 5, CHITIN, [-0.02, h * (0.78 + length * 0.3), w * (0.8 + length * 0.3)], [Math.atan2(w, h), 0, -0.25]);
       matte.cone(0.035, length * 0.35, 5, BONE, [0.03 + length * 0.1, h * (0.78 + length * 0.68), w * (0.8 + length * 0.68)], [Math.atan2(w, h), 0, -0.3]);
     }
-    this.part(matte.build(), this.matte, true, burrow).position.set(-0.05, 0, 0);
+    this.part(matte.build(), this.matte, !this.lowQuality, burrow).position.set(-0.05, 0, 0);
 
     const mouth = new THREE.Mesh(
       new THREE.CircleGeometry(0.66, 32, 0, PI),
@@ -829,12 +829,13 @@ export class Environment {
   private createSiegeField(): void {
     const { COLS: cols, ROWS: rows } = siege;
     // Corner ticks mark the tiles without covering the sand.
-    const tick = new Builder();
+    const tick = new Builder(!this.lowQuality);
     // At night they are dots: the picture belongs to the swarm, and the tile lights up under the pointer anyway.
     const long = this.night ? 0.05 : 0.13;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      tick.box([long, 0.006, 0.022], 0x2e2118, [sx * 0.38, 0.003, sz * 0.435], [0, 0, 0], 0);
-      tick.box([0.022, 0.006, long], 0x2e2118, [sx * 0.435, 0.003, sz * 0.38], [0, 0, 0], 0);
+      // Flat on the sand, only their top ever shows: hundreds of tiles as boxes cost more than the whole swarm.
+      tick.add(new THREE.PlaneGeometry(long, 0.022), 0x2e2118, [sx * 0.38, 0.006, sz * 0.435], [-PI / 2, 0, 0]);
+      tick.add(new THREE.PlaneGeometry(0.022, long), 0x2e2118, [sx * 0.435, 0.006, sz * 0.38], [-PI / 2, 0, 0]);
     }
     const geometry = tick.build().hull!;
     const open: siege.Tile[] = [];
@@ -844,7 +845,7 @@ export class Environment {
     open.forEach((t, i) => ticks.setMatrixAt(i, m.makeTranslation(siege.tileX(t.col), 0, siege.tileZ(t.row))));
     ticks.receiveShadow = true;
     this.group.add(ticks);
-    const rocks = new Builder();
+    const rocks = new Builder(!this.lowQuality);
     this.info.rocks = this.siegeMap.rockList.length;
     for (const t of this.siegeMap.rockList) {
       if (this.siegeMap.isTall(t.col, t.row)) continue;
@@ -855,7 +856,7 @@ export class Environment {
     this.part(rocks.build(), this.matte);
     this.createSiegeGround();
     for (const t of this.siegeMap.ampList) {
-      const b = new Builder();
+      const b = new Builder(!this.lowQuality);
       b.torus(0.4, 0.026, WARNING, [0, 0.02, 0], undefined, 1.25, PI * 2, 6);
       for (const [x, z, a] of [[-0.12, -0.06, 0.2], [0.13, 0.08, -0.35]]) {
         b.box([0.24, 0.13, 0.17], OLIVE, [x, 0.07, z], [0, a, 0], 0.012);
@@ -926,7 +927,7 @@ export class Environment {
     if (map.barrenList.length) {
       // Ballast with two rails and sleepers along the run of the line; a lone tile is a pit with a plank rim.
       sheet(map.barrenList, new THREE.MeshStandardMaterial({ color: 0x24221f, roughness: 1, metalness: 0 }), 0.04, 1);
-      const line = new Builder(), pit = new Builder();
+      const line = new Builder(!this.lowQuality), pit = new Builder(!this.lowQuality);
       for (const z of [-0.2, 0.2]) line.box([1, 0.035, 0.035], 0x6b6258, [0, 0.07, z], [0, 0, 0], 0);
       for (let i = -2; i <= 2; i++) line.box([0.09, 0.03, 0.62], 0x3a2c1e, [i * 0.22, 0.045, 0], [0, 0, 0], 0);
       pit.cyl(0.36, 0.3, 0.05, 8, 0x0c0b0a, [0, 0.045, 0]);
@@ -942,7 +943,7 @@ export class Environment {
     if (map.tallList.length) {
       // What is left of a city block: a concrete shell of uneven height, dark window rows, a broken top.
       const blocks = map.tallList.map((t) => {
-        const b = new Builder(), h = 0.95 + this.rng() * 0.75;
+        const b = new Builder(!this.lowQuality), h = 0.95 + this.rng() * 0.75;
         b.box([0.96, h, 0.96], 0x5b5a52, [0, h / 2, 0], [0, 0, 0], 0.01);
         for (let y = 0.3; y < h - 0.15; y += 0.3) { b.box([0.98, 0.09, 0.7], 0x1c1d1a, [0, y, 0], [0, 0, 0], 0); b.box([0.7, 0.09, 0.98], 0x1c1d1a, [0, y, 0], [0, 0, 0], 0); }
         b.box([0.5, 0.22, 0.44], 0x4a4942, [(this.rng() - 0.5) * 0.4, h + 0.09, (this.rng() - 0.5) * 0.4], [0, this.rng(), 0.12], 0.01);
@@ -954,7 +955,7 @@ export class Environment {
     }
     if (map.outpost) {
       // The pump: a tank on a concrete pad, a beam pump beside it and a pipe run towards the base.
-      const b = new Builder();
+      const b = new Builder(!this.lowQuality);
       b.box([0.92, 0.06, 0.92], 0x6a685f, [0, 0.03, 0], [0, 0, 0], 0.01);
       b.cyl(0.26, 0.26, 0.5, 12, OLIVE, [-0.14, 0.31, -0.1]);
       b.cyl(0.27, 0.27, 0.04, 12, BRASS, [-0.14, 0.5, -0.1]);
@@ -976,7 +977,9 @@ export class Environment {
     const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, flatShading: true });
     const count = this.lowQuality ? 110 : 260;
     const stacks = this.lowQuality ? 16 : 34;
-    const mesh = new THREE.InstancedMesh(geometry, material, count + stacks);
+    // A phone draws the loose stones, a few pixels each, with the plainest geometry there is.
+    const loose = new THREE.InstancedMesh(this.lowQuality ? new THREE.IcosahedronGeometry(1, 0) : geometry, material, count);
+    const high = new THREE.InstancedMesh(geometry, material, stacks);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
     const color = new THREE.Color();
     for (let i = 0; i < count + stacks; i++) {
@@ -993,11 +996,11 @@ export class Environment {
       p.set(x, groundHeight(x, z, this.board) + size * (tall ? 0.5 : 0.2), z);
       q.setFromEuler(e.set(this.rng() * (tall ? 0.3 : PI), this.rng() * PI, this.rng() * (tall ? 0.3 : PI)));
       s.set(size, size * (tall ? 1.1 + this.rng() : 0.6), size * (0.7 + this.rng() * 0.5));
-      mesh.setMatrixAt(i, m.compose(p, q, s));
-      mesh.setColorAt(i, color.set(this.rng() > 0.5 ? this.rock : this.rockDark).multiplyScalar(0.8 + this.rng() * 0.45));
+      const mesh = tall ? high : loose, at = tall ? i - count : i;
+      mesh.setMatrixAt(at, m.compose(p, q, s));
+      mesh.setColorAt(at, color.set(this.rng() > 0.5 ? this.rock : this.rockDark).multiplyScalar(0.8 + this.rng() * 0.45));
     }
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
+    for (const mesh of [loose, high]) { mesh.receiveShadow = true; this.group.add(mesh); }
   }
 
   /** Floodlights over the road (or round the wall) and the burrows the horde marches on. */
@@ -1094,7 +1097,7 @@ export class Environment {
     if (this.look.landmark === 'bridge') { this.createBridge(); return; }
     if (this.look.landmark !== 'pump') return;
     const STEEL = 0x8f979a, RUST = 0x8a4a33, DARK = 0x4f504a, SALT = 0xcfc7b6;
-    const b = new Builder();
+    const b = new Builder(!this.lowQuality);
     b.box([3.4, 0.3, 2.2], SALT, [0, 0.15, 0], [0, 0, 0], 0.05);
     // Storage tank with a domed lid.
     b.cyl(1.05, 1.05, 2.1, 20, STEEL, [-2.2, 1.35, 0.2]);
@@ -1131,7 +1134,7 @@ export class Environment {
   private createLandmarkBlock(): void {
     const place = this.look.place!;
     const DARK = 0x4f504a, MID = 0x7d786c, RUST = 0x7a4a33, PALE = 0xb9b2a2;
-    const b = new Builder();
+    const b = new Builder(!this.lowQuality);
     switch (this.look.landmark) {
       case 'headframe':
         for (const x of [-0.18, 0.18]) b.box([0.05, 1, 0.05], DARK, [x, 0.5, 0], [0, 0, x > 0 ? -0.12 : 0.12], 0);
@@ -1181,7 +1184,8 @@ export class Environment {
     const place = this.look.place!;
     const material = createGearMaterial(art.maps, this.lowQuality);
     const mesh = new THREE.Mesh(this.lowQuality ? art.lod : art.geometry, material);
-    mesh.castShadow = true;
+    // A phone redraws its shadow map every time the board changes: the landmark stands far from it and would be a tenth of that frame.
+    mesh.castShadow = !this.lowQuality;
     mesh.receiveShadow = true;
     mesh.userData.shared = true;
     const group = new THREE.Group();
@@ -1200,7 +1204,7 @@ export class Environment {
   /** A road bridge that once crossed the canyon, its deck snapped in the middle and one half hanging from the pier. */
   private createBridge(): void {
     const STONE = 0x8a5236, DARK = 0x56301f, STEEL = 0x5a4a42, DECK = 0x7a6a5c;
-    const b = new Builder();
+    const b = new Builder(!this.lowQuality);
     for (const side of [-1, 1]) {
       // Pier and abutment on each side.
       b.box([1.6, 5.2, 1.5], STONE, [side * 9.6, 2.6, 0], [0, 0, 0], 0.05);

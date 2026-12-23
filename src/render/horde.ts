@@ -14,6 +14,8 @@ import { groundHeight } from './terrain.ts';
 
 /** A kind drawn in the mass; the rest (the Queen, the Ram) arrive on their own. */
 const MASSED: SwarmKind[] = ['mite', 'skitter', 'strider', 'bulwark'];
+/** In the dark beyond the lights the newer kinds are massed as the nearest of those four shapes: a mesh each would cost a draw call for a few dim pixels. */
+const MASSED_AS: Partial<Record<EnemyKind, SwarmKind>> = { burrower: 'mite', stalker: 'skitter', spitter: 'strider', bloater: 'bulwark', mender: 'mite', howler: 'skitter' };
 const CAPACITY = { high: 150, low: 48 };
 /** How fast the mass closes up when bugs leave its head, tiles per second. */
 const MARCH = 1.6;
@@ -134,7 +136,7 @@ export class Horde {
 
   /** Follows the queue: bugs leave from its head, and a new wave walks in from behind. */
   private assign(waiting: readonly { kind: EnemyKind; side?: Side; route?: number }[]): void {
-    const kinds = waiting.map((w) => ({ kind: modelKind(w.kind), mouth: this.mouthOf(w.side, w.route) }))
+    const kinds = waiting.map((w) => ({ kind: MASSED_AS[w.kind] ?? modelKind(w.kind), mouth: this.mouthOf(w.side, w.route) }))
       .filter((w): w is { kind: SwarmKind; mouth: number } => !!w.kind && MASSED.includes(w.kind) && w.mouth >= 0);
     const key = kinds.map((k) => `${k.kind[0]}${k.kind[1]}${k.mouth}`).join('');
     if (key === this.key) return;

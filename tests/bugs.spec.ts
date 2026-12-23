@@ -2,8 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import * as THREE from 'three';
-import { limbPose, parseBug, pickDetail, SWARM, type BugModel, type BugMount, type BugSet, type LimbAction, type SwarmKind } from '../src/render/bugModels.ts';
-import { GROWN, growth, triangles as growthTriangles } from '../src/render/growths.ts';
+import { jointed, limbPose, modelKind, parseBug, pickDetail, SWARM, type BugModel, type BugMount, type BugSet, type LimbAction, type SwarmKind } from '../src/render/bugModels.ts';
 import { Vfx } from '../src/render/vfx.ts';
 import { ENEMIES, type EnemyKind } from '../src/sim/config.ts';
 import { createSeededRandom } from '../src/utils/random.ts';
@@ -11,16 +10,20 @@ import { createSeededRandom } from '../src/utils/random.ts';
 // Checks the models cut by tools/blender/meshy_bug.py plus the limb animation math; no browser needed.
 test.beforeEach(({}, info) => test.skip(info.project.name !== 'desktop-chrome', 'assets are platform independent'));
 
-// The Ram is not part of the swarm: it has its own model (tests/ram-render.spec.ts); the Burrower borrows the Hatchling's until it has one.
+// The Ram is not part of the swarm: it has its own model (tests/ram-render.spec.ts).
 const KINDS = (Object.keys(ENEMIES) as EnemyKind[]).filter((k): k is SwarmKind => k in SWARM);
 /** Triangle ceilings per bug at each detail level: swarm kinds stay light. */
 const BUDGET: Record<SwarmKind, { near: number; far: number }> = {
   mite: { near: 3000, far: 1000 }, skitter: { near: 5000, far: 1700 }, strider: { near: 9000, far: 2800 },
   bulwark: { near: 10_000, far: 3300 }, warden: { near: 6600, far: 2200 }, leviathan: { near: 17_000, far: 7500 },
+  burrower: { near: 5500, far: 1900 }, stalker: { near: 5500, far: 1900 }, spitter: { near: 6600, far: 2100 },
+  bloater: { near: 6600, far: 2100 }, mender: { near: 6600, far: 2100 }, howler: { near: 6600, far: 2100 },
 };
 const LIMBS: Record<SwarmKind, Partial<Record<LimbAction, number>>> = {
   mite: { walk: 4 }, skitter: { walk: 4 }, strider: { walk: 4, scythe: 2 }, bulwark: { walk: 6 },
   warden: { wing: 4 }, leviathan: { walk: 6, scythe: 2 },
+  // The Burrower's tiny middle legs stay on its body.
+  burrower: { walk: 4 }, stalker: { walk: 4 }, spitter: { walk: 6 }, bloater: { walk: 6 }, mender: { walk: 6 }, howler: { walk: 4 },
 };
 
 const asset = (kind: SwarmKind, name: string) => join(process.cwd(), 'src/assets/swarm', SWARM[kind], name);
@@ -137,14 +140,14 @@ test('sizes read at a glance from hatchling to queen', () => {
   for (const kind of KINDS) expect(width(kind), kind).toBeLessThanOrEqual(ENEMIES[kind].radius * 4.6);
 });
 
-test('textures are web sized, and only the queen has a glowing sac map', () => {
+test('textures are web sized, and only a sac, a pair of bladders and a lamp glow', () => {
   for (const kind of KINDS) {
     for (const name of ['color.webp', 'normal.webp', 'orm.webp']) {
       const bytes = statSync(asset(kind, name)).size;
       expect(bytes, `${kind} ${name}`).toBeGreaterThan(2_000);
       expect(bytes, `${kind} ${name}`).toBeLessThan(450_000);
     }
-    expect(existsSync(asset(kind, 'glow.webp')), kind).toBe(kind === 'leviathan');
+    expect(existsSync(asset(kind, 'glow.webp')), kind).toBe(['leviathan', 'spitter', 'mender'].includes(kind));
   }
 });
 
@@ -190,7 +193,7 @@ test('wings flap together over time while scythes keep their aim', () => {
 });
 
 test('enemy names describe the swarm', () => {
-  expect(KINDS.map((k) => ENEMIES[k].name)).toEqual(['Scout', 'Strider', 'Hatchling', 'Bulwark', 'Flyer', 'Queen']);
+  expect(KINDS.map((k) => ENEMIES[k].name)).toEqual(['Scout', 'Strider', 'Hatchling', 'Bulwark', 'Flyer', 'Queen', 'Burrower', 'Stalker', 'Spitter', 'Broodsac', 'Mender', 'Howler']);
 });
 
 const quiet = { shake: () => {}, shockwave: () => {}, flash: () => {}, hitStop: () => {} };
@@ -221,11 +224,29 @@ test('the queen bursts into more goo than a hatchling, and splats are recycled',
   expect(goo(vfx).instanceMatrix.count).toBeLessThanOrEqual(64);
 });
 
-test('the four new bugs wear growths of their own, each light enough for a whole wave', () => {
-  expect([...GROWN].sort()).toEqual(['bloater', 'howler', 'mender', 'spitter']);
-  for (const kind of GROWN) {
-    const count = growthTriangles(growth(kind));
-    expect(count, kind).toBeGreaterThan(0);
-    expect(count, kind).toBeLessThanOrEqual(600);
+test('no two kinds share a body: every enemy but the Ram is drawn with a model of its own', () => {
+  const swarm = (Object.keys(ENEMIES) as EnemyKind[]).filter((k) => k !== 'ram');
+  expect([...KINDS].sort()).toEqual([...swarm].sort());
+  expect(new Set(KINDS.map((k) => SWARM[k])).size).toBe(swarm.length);
+  for (const kind of KINDS) expect(modelKind(kind), kind).toBe(kind);
+  expect(modelKind('ram')).toBeNull();
+});
+
+test('a jointed bug is one mesh that carries every leg at its hip and the eyes as light', () => {
+  for (const kind of KINDS) {
+    const model = bugs[kind], level = model.swarm ?? model.far;
+    const whole = jointed(level, model.mounts), limb = whole.getAttribute('aLimb'), hinge = whole.getAttribute('aHinge');
+    const size = (g: THREE.BufferGeometry) => g.index!.count / 3;
+    const parts = size(level.body.hull!) + size(level.body.glow!) + model.mounts.reduce((n, m) => n + size(level.limbs[m.part]), 0);
+    expect(size(whole), kind).toBe(parts);
+    const hips = new Set<string>();
+    let lit = 0;
+    for (let i = 0; i < limb.count; i++) {
+      if (limb.getW(i) > 0) hips.add([hinge.getX(i), hinge.getY(i), hinge.getZ(i)].map((v) => v.toFixed(3)).join());
+      if (limb.getW(i) < 0 && hinge.getX(i) + hinge.getY(i) + hinge.getZ(i) > 1) lit++;
+    }
+    expect(hips.size, `${kind} hips`).toBe(model.mounts.length);
+    expect(lit, `${kind} eyes`).toBeGreaterThan(0);
+    whole.dispose();
   }
 });

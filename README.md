@@ -39,11 +39,14 @@ npm run preview    # http://127.0.0.1:4188
 
 ### Insects
 
-The six insects are Meshy AI models (image-to-3D, smart topology) generated from the crops in
-`art/meshy/reference/`; the untouched downloads are `art/meshy/<name>-source.glb`. `tools/blender/meshy_bug.py`
+The twelve insects are Meshy AI models (image-to-3D, smart topology). The first six were generated from the crops in
+`art/meshy/reference/`; the burrower, stalker, spitter, bloater, mender and howler from images made in Meshy too
+(`art/meshy/previews/`, tasks in `art/meshy/tasks-2026-12-23.json`). The downloads are `art/meshy/<name>-source.glb`,
+untouched for the first six and with 1k WebP textures for the others. `tools/blender/meshy_bug.py`
 separates their legs, claws and wings, builds a near and a far detail level (the few-hundred-triangle level used by
 the siege swarm is derived from the far one at load time, `src/render/bugModels.ts`) and shrinks the textures into
-`src/assets/swarm/<name>/`. `tools/atlas_swarm.py` (needs Pillow) then packs them into the four atlases the game loads:
+`src/assets/swarm/<name>/`. `tools/atlas_swarm.py` (needs Pillow) then packs them into the four atlases (4 x 3 cells) the game loads.
+In the game a bug is one mesh whose legs move in the shader (`jointed`), except the detailed levels that cast a shadow:
 
 ```
 blender --background --factory-startup --python tools/blender/meshy_bug.py
@@ -51,6 +54,7 @@ python tools/atlas_swarm.py
 npx playwright test bugs towers
 ```
 
+Without a Blender install, `pip install bpy==4.5.18` (Python 3.11) runs the same script: `python tools/blender/meshy_bug.py -- spitter`.
 Add `-- queen flyer` to rebuild only those. The limb and eye selections in that script were measured on these
 exact meshes, so a newly generated model needs its entry checked. The earlier hand-built, vertex-coloured swarm
 is kept for reference (`tools/blender/bugs.py`, `art/bugs.blend`, `art/bugs-lowpoly.glb`) and is not used by the game.
