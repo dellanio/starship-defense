@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './spotSkip.ts';
 import { ENEMIES, STRIKE, TOWERS, type TowerKind } from '../sim/config.ts';
 import * as lane from '../sim/map.ts';
 import type { CombatSim, SimEvent, Tower } from '../sim/combat.ts';
@@ -42,6 +43,9 @@ export interface Cursor {
   /** Siege: the wall piece picked for repair or sale. */
   picked?: { col: number; row: number } | null;
 }
+
+/** How much stronger the shells' outline is on a phone, in the campaign's nights. */
+const PHONE_RIM = 1.9;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -293,7 +297,9 @@ export class View {
     this.post.setGrade(night?.grade ?? null);
     shellLook.uShell.value = night?.shell ?? 1;
     const rim = night?.shellRim ?? SHELL_RIM;
-    shellLook.uShellRim.value.set(rim[0], rim[1], rim[2]);
+    // A phone has no floodlights and shows a bug a few pixels wide: its outline is what tells one from the next.
+    const lift = night && phone ? PHONE_RIM : 1;
+    shellLook.uShellRim.value.set(rim[0] * lift, rim[1] * lift, rim[2] * lift);
     this.scene.environmentIntensity = night ? 0.5 : 0.85;
     const spots = night ? (this.stage?.environment ?? this.environment).floodSpots : [];
     this.floods.forEach((flood, i) => {

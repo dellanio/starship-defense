@@ -32,16 +32,16 @@ const CHANGES: Record<LookId, Change> = {
   aurora: {
     horizon: [0.05, 0.028, 0.026], low: [0.012, 0.013, 0.03], zenith: [0.003, 0.005, 0.017], far: [0.022, 0.011, 0.012], fog: [0.045, 0.024, 0.022], exposure: 1.12,
     hemi: [0x8894b8, 0x5a3a28, 0.72, 1.35], key: [0xb9c4de, 1.35, 1.9], rim: [0x8fa2c8, 1.3],
-    ground: { sand: 0x7a452b, rust: 0x43231a, pale: 0xa06c47, trodden: 0x6b412c }, road: { bed: 0x6f4e38, bank: 0x3d241a }, night: {},
+    ground: { sand: 0x7a452b, rust: 0x43231a, pale: 0xa06c47, trodden: 0x6b412c }, road: { bed: 0x6f4e38, bank: 0x3d241a }, night: { shellRim: [0.115, 0.1, 0.09] },
   },
   salt: {
     horizon: [0.11, 0.12, 0.14], low: [0.04, 0.048, 0.07], zenith: [0.008, 0.011, 0.026], far: [0.07, 0.075, 0.09], stars: 0.8, sun: null, moons: MOONS, fog: [0.09, 0.098, 0.115], exposure: 0.95,
-    hemi: [0x98a4b8, 0x6b6454, 0.62, 1.15], key: [0xc6cfdd, 1.2, 1.7, [-6, 11, 6]], rim: [0xa9b9d0, 1.0], ground: { sand: 0x8b8577, rust: 0x625d54, pale: 0xa39c8c, trodden: 0x857e70 }, night: { flood: { color: 0xffc27a, intensity: 60 }, relief: 0.6 },
+    hemi: [0x98a4b8, 0x6b6454, 0.62, 1.4], key: [0xc6cfdd, 1.2, 2.1, [-6, 11, 6]], rim: [0xa9b9d0, 1.0], ground: { sand: 0x8b8577, rust: 0x625d54, pale: 0xa39c8c, trodden: 0x857e70 }, night: { flood: { color: 0xffc27a, intensity: 60 }, relief: 0.6 },
   },
   canyon: {
     horizon: [0.17, 0.06, 0.035], low: [0.05, 0.022, 0.03], zenith: [0.01, 0.01, 0.024], far: [0.05, 0.018, 0.016], stars: 0.7, sun: null, moons: MOONS, fog: [0.085, 0.034, 0.024], exposure: 1.1,
     hemi: [0x8c88a4, 0x5a3020, 0.72, 1.3], key: [0xc9b8bc, 1.45, 2.0, [-10, 7.5, 6]], rim: [0xd08a60, 1.1],
-    ground: { sand: 0x7f4630, rust: 0x4a271c, pale: 0xa0694a, trodden: 0x69412f }, rocks: { tone: 0x6e4634, dark: 0x43291f }, road: { bed: 0x76523b, bank: 0x3d231a }, night: {},
+    ground: { sand: 0x7f4630, rust: 0x4a271c, pale: 0xa0694a, trodden: 0x69412f }, rocks: { tone: 0x6e4634, dark: 0x43291f }, road: { bed: 0x76523b, bank: 0x3d231a }, night: { shellRim: [0.115, 0.1, 0.09] },
   },
   mine: {
     horizon: [0.07, 0.062, 0.066], low: [0.03, 0.03, 0.04], zenith: [0.008, 0.01, 0.02], far: [0.03, 0.027, 0.029], stars: 0.4, fog: [0.06, 0.053, 0.055], exposure: 1.32,
@@ -57,7 +57,7 @@ const CHANGES: Record<LookId, Change> = {
   },
   plateau: {
     horizon: [0.14, 0.165, 0.19], low: [0.05, 0.066, 0.09], zenith: [0.01, 0.017, 0.034], far: [0.1, 0.12, 0.145], stars: 0.7, fog: [0.12, 0.142, 0.165], exposure: 0.92,
-    hemi: [0x9dadc0, 0x6b7a86, 0.6, 1.1], key: [0xc8d4e0, 1.15, 1.6], rim: [0xaec2d6, 0.9], ground: { sand: 0x8b98a3, rust: 0x5f6d79, pale: 0xaab4bc, trodden: 0x7f8c97 }, road: { bed: 0x7d868d, bank: 0x4a555f }, night: { flood: { color: 0xffbf78, intensity: 60 }, relief: 0.6 },
+    hemi: [0x9dadc0, 0x6b7a86, 0.6, 1.1], key: [0xc8d4e0, 1.15, 1.6], rim: [0xaec2d6, 0.9], ground: { sand: 0x8b98a3, rust: 0x5f6d79, pale: 0xaab4bc, trodden: 0x7f8c97 }, road: { bed: 0x7d868d, bank: 0x4a555f }, night: { shellRim: [0.105, 0.105, 0.115], flood: { color: 0xffbf78, intensity: 60 }, relief: 0.6 },
   },
   city: {
     horizon: [0.085, 0.095, 0.115], low: [0.036, 0.045, 0.062], zenith: [0.01, 0.014, 0.025], far: [0.045, 0.054, 0.066], fog: [0.08, 0.09, 0.108], exposure: 1.02,
@@ -65,7 +65,7 @@ const CHANGES: Record<LookId, Change> = {
   },
   ash: {
     horizon: [0.12, 0.085, 0.066], low: [0.055, 0.045, 0.042], zenith: [0.02, 0.019, 0.022], far: [0.05, 0.042, 0.038], sun: null, stars: 0.1, fog: [0.092, 0.07, 0.058], exposure: 1.15,
-    hemi: [0x8f8a88, 0x4a3024, 0.72, 1.3], key: [0xc4b8b0, 1.35, 1.85], rim: [0xd08c5c, 1.0], ground: { sand: 0x57524d, rust: 0x2c2826, pale: 0x76706a, trodden: 0x625c55 }, road: { bed: 0x807a73, bank: 0x2f2b28 }, night: { flood: { color: 0xff9f58, intensity: 95 } },
+    hemi: [0x8f8a88, 0x4a3024, 0.72, 1.3], key: [0xc4b8b0, 1.35, 1.85], rim: [0xd08c5c, 1.0], ground: { sand: 0x57524d, rust: 0x2c2826, pale: 0x76706a, trodden: 0x625c55 }, road: { bed: 0x807a73, bank: 0x2f2b28 }, night: { shellRim: [0.17, 0.135, 0.11], flood: { color: 0xff9f58, intensity: 95 } },
   },
   nest: {
     horizon: [0.035, 0.026, 0.022], low: [0.03, 0.022, 0.02], zenith: [0.01, 0.008, 0.008], far: [0.05, 0.036, 0.03], fog: [0.042, 0.032, 0.027], exposure: 1.3,
