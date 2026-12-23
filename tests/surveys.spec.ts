@@ -4,7 +4,8 @@ import { playSiege } from '../scripts/siege-bot.ts';
 import { PHASES } from '../src/game/campaign.ts';
 import type { LaneStage, SiegeStage } from '../src/sim/stage.ts';
 import { countersFor, massOf } from './helpers/rule1.ts';
-import { legacyStage } from './helpers/legacy-arsenal.ts';
+import { benchCarry } from '../src/game/stages/survival.ts';
+import { writtenLegacy } from './helpers/legacy-arsenal.ts';
 
 /**
  * Plan Task C2, the bot surveys of the advisor notes that the pure rules cannot make:
@@ -44,7 +45,7 @@ for (const phase of PHASES.filter((p) => p.n >= 4)) {
 
 test('phase 6: the Burrower crowd is beaten without a detector, so R1.4 does not hold it to one', () => {
   const p = PHASES[5];
-  const runs = Array.from({ length: 10 }, (_, i) => playSiege('commander', 'defence', i + 1, { stage: p.stage as SiegeStage, track: true }));
+  const runs = Array.from({ length: 10 }, (_, i) => playSiege('commander', 'defence', i + 1, { stage: p.stage as SiegeStage, track: true, carry: benchCarry(6) })); // with the skills a player who came in order holds
   // Since the difficulty retune of 2026-12-12 the expert wins Commander 65 to 85% of the time, not always: the floor follows that target (was 0.9).
   expect(runs.filter((r) => r.won).length / runs.length).toBeGreaterThanOrEqual(0.6);
   expect(runs.filter((r) => r.firstWave?.optical !== undefined && r.firstWave.optical <= massOf(p.stage, 'burrower')! - 1).length, 'no detector before the mass').toBe(0);
@@ -52,7 +53,7 @@ test('phase 6: the Burrower crowd is beaten without a detector, so R1.4 does not
 
 test('Extractor greed on phase 5: the patient player wins as often as the expert and takes in at least 12% more; the rusher is punished', () => {
   // The Extractor's design, measured on phase 5 as it was before the open arsenal (tests/helpers/legacy-arsenal.ts).
-  const stage = legacyStage<LaneStage>(5);
+  const stage = writtenLegacy<LaneStage>(5);
   const kit = survey('commander', 'kit', 20, 1, stage);
   const patient = survey('commander', 'greedyBreather', 20, 1, stage);
   const rusher = survey('commander', 'greedyAlways', 20, 1, stage);
@@ -64,7 +65,7 @@ test('Extractor greed on phase 5: the patient player wins as often as the expert
 
 test('Extractor greed on phase 7: the rusher is punished; the patient player is too (ledger C2: four waves after the first breather do not pay it back)', () => {
   // The Extractor's design, measured on phase 7 as it was before the open arsenal (tests/helpers/legacy-arsenal.ts).
-  const stage = legacyStage<LaneStage>(7);
+  const stage = writtenLegacy<LaneStage>(7);
   const kit = survey('commander', 'kit', 20, 1, stage);
   const patient = survey('commander', 'greedyBreather', 20, 1, stage);
   const rusher = survey('commander', 'greedyAlways', 20, 1, stage);

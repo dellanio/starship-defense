@@ -3,6 +3,7 @@ import { PHASES } from '../src/game/campaign.ts';
 import { CATALOG_ORDER, TOWERS, type Role, type TowerKind } from '../src/sim/config.ts';
 import { ARCHETYPES, cardCredits, type Archetype, creditsAvailable, cumulativeCost, effectiveDps, income, perCredit, pressureShape, strikeDps, threat, threatByKind, type ArchetypeId, type Mode } from '../src/sim/economics.ts';
 import { CARDS, type CardId, type DrawContext } from '../src/sim/cards.ts';
+import { WRITTEN } from './helpers/legacy-arsenal.ts';
 import { FREE_LANE_STAGE, prototypeCandidates, type LaneStage, type SiegeStage } from '../src/sim/stage.ts';
 
 /**
@@ -175,6 +176,8 @@ test('meta: a tower without a tier row is reported', () => {
 /** Which archetype each bug kind is judged as. */
 const ARCH_OF: Record<string, ArchetypeId> = {
   mite: 'swarm', skitter: 'swarm', strider: 'line', bulwark: 'armored', warden: 'shielded', leviathan: 'boss', ram: 'boss', stalker: 'camo', burrower: 'burrow',
+  // The survival revision of 2026-12-22, by their health, shield and armor.
+  spitter: 'line', bloater: 'line', mender: 'shielded', howler: 'line',
 };
 const HIDDEN = ['stalker', 'burrower'];
 const detects = (k: string) => TOWERS[k as TowerKind]?.roles.includes('detect') || k === 'mines' || k === 'radar';
@@ -233,7 +236,12 @@ test('meta: R1 can fail', () => {
 
 // --------------------------------------------------------------------------------------------- Rule 3
 
-/** `pattern`: one letter per wave. O opener, P pressure, B breather, F final pressure wave with the boss. */
+/**
+ * Read on the phase as it is written (WRITTEN): the tides laid over it since 2026-12-22 (survival.ts) trade the empty breather for a break between tides and
+ * a pressure that climbs, which tests/survival.spec.ts holds. The written sawtooth still decides what each wave is made of.
+ *
+ * `pattern`: one letter per wave. O opener, P pressure, B breather, F final pressure wave with the boss.
+ */
 function r3Violations(stage: LaneStage | SiegeStage, pattern: string): string[] {
   const out: string[] = [];
   const waves = stage.waves.length;
@@ -268,23 +276,23 @@ function r3Violations(stage: LaneStage | SiegeStage, pattern: string): string[] 
 
 for (const phase of PLAYABLE) {
   test(`R3 holds on phase ${phase.n}`, () => {
-    const pattern = phase.stage.pattern;
+    const stage = WRITTEN[phase.n - 1], pattern = stage.pattern;
     expect(pattern, `phase ${phase.n} declares its sawtooth pattern`).toBeDefined();
-    expect(r3Violations(phase.stage, pattern!)).toEqual([]);
+    expect(r3Violations(stage, pattern!)).toEqual([]);
   });
 }
 test('meta: R3 can fail', () => {
   // Phase 3 (PI .48 1.03 .84 1.22 .89 1.01 .93) is shipped and has no true breather: calling wave 3 one must be reported (its PI is .84, over 0.65).
-  const p3 = PHASES[2].stage;
+  const p3 = WRITTEN[2];
   const bad = r3Violations(p3, 'OPBPPPF');
   expect(bad.some((v) => v.startsWith('R3.3 w3')), bad.join('; ')).toBe(true);
   expect(r3Violations(p3, 'OPP')[0]).toContain('letters');
   // The final wave must be the boss wave in the band 1.0-1.2: phase 3's last wave (.93) is under it.
   expect(r3Violations(p3, 'OPPPPPF').some((v) => v.startsWith('R3.5 final wave')), 'P3 final PI .93 < 1.0').toBe(true);
   // A phase-1 style opener (PI .48) is inside the band; an opener twice as hard is not.
-  expect(r3Violations(PHASES[0].stage, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(false);
+  expect(r3Violations(WRITTEN[0], 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(false);
   // The opener's own threat doubled (wave 1 twice as big, hp unchanged) leaves the band; a Commander hardening of the whole stage does not, it is the shape that is judged.
-  const p1 = PHASES[0].stage as LaneStage;
+  const p1 = WRITTEN[0] as LaneStage;
   const bigOpener: LaneStage = { ...p1, waves: [p1.waves[0].map((x) => ({ ...x, hpScale: x.hpScale * 2.2 })), ...p1.waves.slice(1)] };
   expect(r3Violations(bigOpener, 'OPPPPF').some((v) => v.startsWith('R3.1 opener'))).toBe(true);
   const hardened: LaneStage = { ...p1, hp: { commander: 2.2 } };
@@ -294,7 +302,7 @@ test('meta: R3 can fail', () => {
 test('meta: R3.6 asks for the extractor slack only where the extractor can be built, and can fail', () => {
   // Phase 3 has a breather-shaped wave 3 only on paper (PI .84 after 1.03): the slack it leaves is far under the 220 credits of Mk I + Mk II.
   // Phase 3 without the Extractor, as it was before the open arsenal (plan 2026-12-08-arsenal-aberto).
-  const p3 = { ...PHASES[2].stage, arsenal: PHASES[2].stage.arsenal.filter((k) => k !== 'extractor') } as (typeof PHASES)[number]['stage'];
+  const p3 = { ...WRITTEN[2], arsenal: WRITTEN[2].arsenal.filter((k) => k !== 'extractor') } as LaneStage;
   const withExtractor = { ...p3, arsenal: [...p3.arsenal, 'extractor' as TowerKind] } as typeof p3;
   const asked = r3Violations(withExtractor, 'OPBPPPF');
   expect(asked.some((v) => v.startsWith('R3.6 w3')), asked.join('; ')).toBe(true);

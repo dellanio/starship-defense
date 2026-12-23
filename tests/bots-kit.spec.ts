@@ -243,7 +243,8 @@ test('siege: the defence plan replays exactly as before, and the kit plan builds
   const PHASE4 = { ...PHASE4_OPEN, arsenal: ['pulse', 'flak', 'polymer', 'cryo', 'nova'] as TowerKind[], dynamics: undefined };
   // Phase 2 was recorded again on 2026-12-12, when the pump outside the wall came in: with the Sentinel alone the bot no longer holds it.
   // And once more the same day after the difficulty retune (Commander hull 0.7 to 1.1): it now falls a wave earlier.
-  expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 })).toMatchObject({ won: false, wave: 5, lives: 0, maxLives: 160, towers: 15, walls: 38, kills: 168, peak: 42, soldiers: 0 });
+  // Recorded again on 2026-12-22 for the tides (survival.ts) and their tougher bugs: with the Sentinel alone the pump is lost in wave 3, the base untouched.
+  expect(playSiege('commander', 'defence', 1, { skill: 'expert', stage: PHASE2 })).toMatchObject({ won: false, wave: 3, lives: 160, maxLives: 160, towers: 10, walls: 40, kills: 64, peak: 16, soldiers: 0 });
   // The role-aware plan reads the arsenal of phase 4 and builds each of its roles; the economy tower is never part of a siege plan's mix.
   const kit = playSiege('commander', 'kit', 1, { skill: 'expert', stage: PHASE4 });
   expect(Object.keys(kit.built ?? {}).sort()).toEqual(['cryo', 'flak', 'nova', 'polymer', 'pulse']);

@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/** Off Windows (cloud, CI) the GPU backend and the browser come from the environment: PW_ANGLE=swiftshader, PW_EXECUTABLE=/path/to/chromium. */
+const angle = process.env.PW_ANGLE ?? 'd3d11';
+const executablePath = process.env.PW_EXECUTABLE;
+const channel = executablePath ? undefined : process.env.PW_CHANNEL ?? 'chrome';
+
 export default defineConfig({
   testDir: './tests',
   // One worker: parallel headless WebGL contexts contend for the GPU, and the
@@ -13,7 +18,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5188',
     trace: 'retain-on-failure',
-    launchOptions: { args: ['--enable-gpu', '--use-angle=d3d11'] },
+    launchOptions: { args: angle === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--enable-gpu', `--use-angle=${angle}`], ...(executablePath ? { executablePath } : {}) },
     screenshot: 'only-on-failure',
   },
   webServer: {
@@ -33,7 +38,7 @@ export default defineConfig({
         // bundled headless shell, which has no GPU backend and falls back to
         // SwiftShader (CPU) — roughly 4x slower raster and meaningless FPS.
         // The full Chromium build renders headless on the real GPU.
-        channel: process.env.PW_CHANNEL ?? 'chrome',
+        channel,
         viewport: { width: 1280, height: 720 },
       },
     },
@@ -46,7 +51,7 @@ export default defineConfig({
       use: {
         ...devices['iPhone 13'],
         defaultBrowserType: 'chromium',
-        channel: process.env.PW_CHANNEL ?? 'chrome',
+        channel,
       },
     },
     {
@@ -54,7 +59,7 @@ export default defineConfig({
       use: {
         ...devices['iPhone 13 landscape'],
         defaultBrowserType: 'chromium',
-        channel: process.env.PW_CHANNEL ?? 'chrome',
+        channel,
       },
     },
   ],

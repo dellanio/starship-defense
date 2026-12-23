@@ -58,7 +58,8 @@ export const PHASE2: SiegeStage = {
   // Cadet forgives, Ace asks for good play: the same waves, tougher or softer bugs.
   // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
   // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
-  hp: { cadet: 0.45, commander: 1.1, ace: 1.04 },
+  // Set on 2026-12-22 for the tides, the skills and the climbing pay (survival.ts), with scripts/autotune.ts.
+  hp: { cadet: 0.969, commander: 1.563, ace: 1.533 },
   economy: {
     cadet: { credits: SIEGE_DIFFICULTY.cadet.credits, lives: SIEGE_DIFFICULTY.cadet.lives },
     commander: { credits: SIEGE_DIFFICULTY.commander.credits, lives: SIEGE_DIFFICULTY.commander.lives },

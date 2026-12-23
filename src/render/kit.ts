@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LIFT, SWING } from './bugModels.ts';
 
 type V3 = [number, number, number];
 
@@ -16,6 +17,9 @@ export interface ModelPart {
 export class Builder {
   private hulls: THREE.BufferGeometry[] = [];
   private glows: THREE.BufferGeometry[] = [];
+
+  /** `bevels` false: plain boxes at a ninth of the triangles, for scenery seen too small to show a rounded edge. */
+  constructor(private readonly bevels = true) {}
 
   add(geometry: THREE.BufferGeometry, color: number, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], glow = 0, scale: V3 = [1, 1, 1]): this {
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
@@ -41,7 +45,7 @@ export class Builder {
 
   box(size: V3, color: number, pos?: V3, rot?: V3, bevel = 0.025, glow = 0): this {
     const radius = Math.min(bevel, Math.min(...size) * 0.45);
-    const geometry = radius > 0.004 ? new RoundedBoxGeometry(size[0], size[1], size[2], 1, radius) : new THREE.BoxGeometry(...size);
+    const geometry = this.bevels && radius > 0.004 ? new RoundedBoxGeometry(size[0], size[1], size[2], 1, radius) : new THREE.BoxGeometry(...size);
     return this.add(geometry, color, pos, rot, glow);
   }
 
@@ -167,9 +171,31 @@ export function createGearMaterial(maps: { color: THREE.Texture; normal: THREE.T
 }
 
 /** Textured chitin for the bugs. A warm rim keeps dark shells readable against the dark lane. */
+/** How every bug shell is lit, shared by their materials: free play keeps the painted shells and the ember rim; the campaign sets its own (campaignLooks.ts). */
+export const SHELL_RIM = [0.18, 0.0612, 0.0108] as const;
+export const shellLook = { uShell: { value: 1 }, uShellRim: { value: new THREE.Vector3(...SHELL_RIM) } };
+
+const glsl = (n: number) => n.toFixed(4);
+/** limbPose (bugModels.ts) in the vertex shader, for the jointed bugs. aGait: stride, wingbeat angle, and how far a dead bug has curled its legs in. */
+const JOINTS = /* glsl */ `
+attribute vec3 aHinge; attribute vec4 aLimb; attribute vec3 aGait; varying vec3 vEye;
+vec3 jointTurn(vec3 v) {
+  if (aLimb.w < 0.5) return v;
+  float yaw = aLimb.x, lift, s = aGait.x + aLimb.y;
+  if (aGait.z > 0.0) lift = aLimb.w > 1.5 && aLimb.w < 2.5 ? 0.05 : -0.75 * aGait.z;
+  else if (aLimb.w < 1.5) { yaw += aLimb.z * sin(s) * ${glsl(SWING)}; lift = max(0.0, -cos(s)) * ${glsl(LIFT)}; }
+  else if (aLimb.w < 2.5) lift = 0.22 + sin(aGait.y + aLimb.y) * 0.5;
+  else { float up = max(0.0, sin(aGait.x * 0.5 + aLimb.y)); lift = up * up * up * 0.35; }
+  float cl = cos(lift), sl = sin(lift), cy = cos(yaw), sy = sin(yaw);
+  v = vec3(cl * v.x - sl * v.y, sl * v.x + cl * v.y, v.z);
+  return vec3(cy * v.x + sy * v.z, v.y, cy * v.z - sy * v.x);
+}`;
+
+/** `joints`: for geometry made by bugModels.ts jointed(), whose legs move in the shader. */
 export function createShellMaterial(
   maps: { color: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; glow?: THREE.Texture },
   twoSided: boolean,
+  joints = false,
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     map: maps.color, normalMap: maps.normal, roughnessMap: maps.orm, metalnessMap: maps.orm,
@@ -181,10 +207,30 @@ export function createShellMaterial(
     material.emissiveIntensity = 0.75;
   }
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+    Object.assign(shader.uniforms, shellLook);
+    if (joints) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${JOINTS}`)
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = jointTurn(objectNormal);')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEye = aLimb.w < 0.0 ? aHinge : vec3(0.0);\nif (aLimb.w > 0.5) transformed = aHinge + jointTurn(transformed);');
+    }
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${joints ? 'varying vec3 vEye;' : ''} uniform float uShell; uniform vec3 uShellRim;`)
+      // The campaign's night: the painted shell turns to near-black chitin that keeps only a trace of its own colour.
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+      float paint = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+      diffuseColor.rgb = mix(vec3(0.011, 0.010, 0.012) + paint * vec3(0.085, 0.078, 0.083), diffuseColor.rgb, uShell);`)
+      // Chitin, not chrome: at night the shell keeps a dull sheen.
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= mix(0.12, 1.0, uShell); roughnessFactor = mix(clamp(roughnessFactor, 0.5, 0.85), roughnessFactor, uShell);')
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
       float rimTerm = pow(max(0.0001, 1.0 - abs(dot(normal, normalize(vViewPosition + vec3(1e-5))))), 3.0);
-      totalEmissiveRadiance += vec3(1.0, 0.34, 0.06) * rimTerm * 0.18;`);
+      vec3 rimTint = vec3(1.0);
+      #ifdef USE_INSTANCING_COLOR
+        rimTint = vColor;
+      #endif
+      totalEmissiveRadiance += uShellRim * rimTint * rimTerm;
+      ${joints ? 'if (vEye.r + vEye.g + vEye.b > 0.0) { diffuseColor.rgb = vec3(0.0); totalEmissiveRadiance = vEye * rimTint; }' : ''}`);
   };
-  material.customProgramCacheKey = () => 'bug-shell';
+  material.customProgramCacheKey = () => joints ? 'bug-shell-2-joints' : 'bug-shell-2';
   return material;
 }

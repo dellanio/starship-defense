@@ -1,16 +1,17 @@
-import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TOWERS, WAVE_BREAK, waveHpScale, type Difficulty, type EnemyKind, type TowerKind } from './config.ts';
+import { CLEAR_BONUS, DIFFICULTY, ENEMIES, TRAITS, TOWERS, WAVE_BREAK, waveHpScale, type Difficulty, type Champion, type EnemyKind, type TowerKind } from './config.ts';
 import { CombatSim, RAM, type Enemy, type MineSpot, type SimEvent, type Tower, type WavePreview } from './combat.ts';
-import { CommanderUnit, type Commander } from './commander.ts';
-import { ARCING, COMMANDER, TERRAIN } from './dynamics.ts';
+import { CommanderUnit, type HeroGround } from './commander.ts';
+import { thin } from './siege/config.ts';
+import { ARCING, TERRAIN } from './dynamics.ts';
 import { laneMapFor, type LaneMap, type Route } from './laneMap.ts';
-import { FREE_LANE_STAGE, type LaneStage } from './stage.ts';
+import { FREE_LANE_STAGE, type Carry, type LaneStage } from './stage.ts';
 
 /** The lane mode: bugs walk one trench to the base, towers stand on pads beside it. */
 
 export { CombatSim, SPEED, muzzleHeight, muzzleReach } from './combat.ts';
 export type { BossPhase, BossState, Enemy, Phase, Projectile, Ray, Side, SimEvent, Strike, Tower, WavePreview, Zone } from './combat.ts';
 
-interface Spawn { time: number; kind: EnemyKind; hpScale: number; route: number }
+interface Spawn { time: number; kind: EnemyKind; hpScale: number; route: number; swell?: number; elite?: Champion }
 
 export class Sim extends CombatSim {
   readonly mode = 'lane';
@@ -24,10 +25,11 @@ export class Sim extends CombatSim {
   readonly map: LaneMap;
   /** Where the route turns, for the Ram's charges. */
   private readonly corners: { distance: number; x: number; z: number }[];
-  /** The Commander, in the lane campaign phases that field him (`dynamics.commander`); null otherwise. */
-  private readonly hero: CommanderUnit | null;
+  protected readonly core: { x: number; z: number };
+  /** Fractions of a life owed by the small bugs of a multiplied wave. */
+  private owed = 0;
 
-  constructor(difficulty: Difficulty = 'commander', seed = 1, stage: LaneStage = FREE_LANE_STAGE) {
+  constructor(difficulty: Difficulty = 'commander', seed = 1, stage: LaneStage = FREE_LANE_STAGE, carry?: Carry) {
     super(difficulty, seed);
     this.stage = stage;
     this.map = laneMapFor(stage);
@@ -37,17 +39,47 @@ export class Sim extends CombatSim {
     this.cardPlan = stage.cards;
     this.dynamics = stage.dynamics;
     this.provision(stage.economy[difficulty]);
-    this.hero = stage.dynamics?.commander ? new CommanderUnit(this, this.nextId++) : null;
+    this.map.samplePath(this.map.pathLength, this.probe);
+    this.core = { x: this.probe.x, z: this.probe.z };
+    this.hero = stage.dynamics?.commander ? new CommanderUnit(this, this.nextId++, this.heroGround()) : null;
+    this.arrive(carry, stage.caches, stage.pay);
+    this.hero?.train();
   }
 
-  get commander(): Commander | null { return this.hero?.unit ?? null; }
+  /** He walks the whole board; his post is a pad-side spot a tile and a half before the base, a little off the trench (on the side with more room). */
+  private heroGround(): HeroGround {
+    const m = this.map, p = { x: 0, z: 0, dx: 0, dz: 0 };
+    m.samplePath(Math.max(0, m.pathLength - 1.5), p);
+    const side = (sx: number, sz: number) => Math.min(m.cols / 2 - Math.abs(sx), m.rows / 2 - Math.abs(sz));
+    const a = { x: p.x - p.dz * 0.9, z: p.z + p.dx * 0.9 }, b = { x: p.x + p.dz * 0.9, z: p.z - p.dx * 0.9 };
+    return { home: side(a.x, a.z) >= side(b.x, b.z) ? a : b, minX: m.tileX(0) - 0.5, maxX: m.tileX(m.cols - 1) + 0.5, minZ: m.tileZ(0) - 0.5, maxZ: m.tileZ(m.rows - 1) + 0.5 };
+  }
 
-  /** Sends the Commander to a spot of the field; false without one, while he is down or once the run is over. */
-  commandTo(x: number, z: number): boolean { return !this.over && !!this.hero?.order(x, z); }
+  /** Lives lost to a bug that got through; the small ones of a multiplied wave add up to whole lives. */
+  private breach(e: Enemy): number {
+    const due = this.leakOf(e) + this.owed;
+    const whole = Math.floor(due + 1e-9);
+    this.owed = Math.max(0, due - whole);
+    return whole;
+  }
 
-  rallied(tower: Tower): boolean {
-    const c = this.hero?.unit;
-    return !!c && c.stance !== 'down' && Math.hypot(tower.x - c.x, tower.z - c.z) <= COMMANDER.rally;
+  /** In a lane a glob jams the nearest gun within reach for a moment. */
+  private spitAtGuns(e: Enemy): void {
+    let best: Tower | null = null, near: number = TRAITS.spitter.range;
+    for (const t of this.towers) { const d = Math.hypot(t.x - e.x, t.z - e.z); if (d <= near) { near = d; best = t; } }
+    if (!best) return;
+    best.jam = TRAITS.spitter.jam * (e.elite ? 1.6 : 1);
+    this.spit(e, best.x, best.z);
+  }
+
+  protected burst(e: Enemy, count: number, hp: number): void {
+    for (let i = 0; i < count; i++) this.hatch(e, hp, Math.max(0, e.dist - 0.1 - i * 0.16));
+  }
+
+  private hatch(e: Enemy, hp: number, dist: number): void {
+    const mite = this.spawn('mite', waveHpScale(this.wave, this.difficulty) * hp * thin.hp(e.swell ?? 1), dist, e.route ?? 0);
+    mite.swell = e.swell;
+    mite.newborn = !!this.dynamics; // free play keeps its own rule: the same blast reaches them
   }
 
   get totalWaves(): number { return this.stage.waves.length; }
@@ -155,16 +187,25 @@ export class Sim extends CombatSim {
     this.waveTime = 0;
     this.waveActive = true;
     this.nextWaveIn = Infinity;
+    this.pressIn = Infinity;
+    const swell = this.stage.swell?.[this.wave - 1] ?? 1;
     for (const group of groups) {
       // A mutator taken for this wave: more bugs (never the boss), tighter gaps, thicker hides.
-      const count = mods && group.kind !== 'ram' && group.kind !== 'leviathan' ? Math.ceil(group.count * mods.count) : group.count;
+      const count = mods && group.kind !== 'ram' && group.kind !== 'leviathan' && !group.elite ? Math.ceil(group.count * mods.count) : group.count;
       const gap = mods ? group.gap * mods.gap : group.gap;
-      const hp = group.hpScale * waveHpScale(this.wave, this.difficulty) * (mods ? mods.hp : 1);
-      for (let i = 0; i < count; i++) this.queue.push({ time: group.delay + i * gap, kind: group.kind, hpScale: hp, route: group.path ?? 0 });
+      const alone = group.elite || group.kind === 'ram' || group.kind === 'leviathan';
+      const hp = group.hpScale * waveHpScale(this.wave, this.difficulty) * (mods ? mods.hp : 1) * (alone || swell === 1 ? 1 : thin.hp(swell));
+      for (let i = 0; i < count; i++) this.queue.push({ time: group.delay + i * gap, kind: group.kind, hpScale: hp, route: group.path ?? 0, ...(alone || swell === 1 ? {} : { swell }), ...(group.elite ? { elite: group.elite } : {}) });
     }
     this.queue.sort((a, b) => a.time - b.time);
-    this.events.push({ type: 'waveStart', wave: this.wave, bonus, boss: groups.some((x) => x.kind === 'leviathan' || x.kind === 'ram'), bossKind: groups.some((x) => x.kind === 'ram') ? 'ram' : groups.some((x) => x.kind === 'leviathan') ? 'leviathan' : undefined });
+    this.events.push({ type: 'waveStart', wave: this.wave, bonus, boss: groups.some((x) => x.kind === 'leviathan' || x.kind === 'ram' || x.elite?.rank === 'boss'), champion: groups.find((x) => x.elite)?.elite, bossKind: groups.some((x) => x.kind === 'ram') ? 'ram' : groups.some((x) => x.kind === 'leviathan') ? 'leviathan' : undefined });
     return true;
+  }
+
+  incoming(max: number): { kind: EnemyKind; route?: number }[] {
+    const next = (this.stage.waves[this.wave] ?? []).flatMap((g) => Array.from({ length: g.count }, (_, i) => ({ kind: g.kind, route: g.path ?? 0, at: g.delay + i * g.gap })))
+      .sort((a, b) => a.at - b.at);
+    return [...this.queue, ...next].slice(0, max);
   }
 
   /** Drops the spawns still waiting in this wave (the test crowd replaces them). */
@@ -172,7 +213,8 @@ export class Sim extends CombatSim {
 
   /** `route`: which road of the stage it walks (LaneMap.routes), the main trail when absent. */
   spawn(kind: EnemyKind, hpScale: number, dist = 0, route = 0): Enemy {
-    const lane = kind === 'leviathan' || kind === 'ram' ? 0 : (this.rng() - 0.5) * (kind === 'mite' ? 0.46 : 0.24);
+    // A multiplied swarm fills the road from kerb to kerb instead of marching in file.
+    const lane = kind === 'leviathan' || kind === 'ram' ? 0 : (this.rng() - 0.5) * (this.stage.swell ? (kind === 'mite' ? 0.78 : kind === 'bulwark' || kind === 'bloater' ? 0.4 : 0.64) : kind === 'mite' ? 0.46 : 0.24);
     const enemy = this.createEnemy(kind, hpScale * DIFFICULTY[this.difficulty].hp * (this.stage.hp?.[this.difficulty] ?? 1), dist, lane);
     if (route) enemy.route = route;
     this.locate(enemy);
@@ -199,19 +241,22 @@ export class Sim extends CombatSim {
 
     while (this.queue.length && this.queue[0].time <= this.waveTime) {
       const s = this.queue.shift()!;
-      this.spawn(s.kind, s.hpScale, 0, s.route);
+      const e = this.spawn(s.kind, s.hpScale, 0, s.route);
+      if (s.swell) e.swell = s.swell;
+      if (s.elite) this.crown(e, s.elite);
     }
 
     this.stepEnemies(dt);
     if (this.over) return;
     // While Field Orders wait he stands still too.
-    if (this.hero && !this.offer) this.hero.step(dt);
+    if (!this.offer) this.stepField(dt);
     this.stepTowers(dt);
     this.stepProjectiles(dt);
     this.stepStrikes(dt);
     this.stepZones(dt);
     this.enemies = this.enemies.filter((e) => e.alive);
 
+    if (this.waveActive && this.tide(dt, this.queue.length > 0, this.stage.press)) this.callWave();
     if (this.waveActive && this.queue.length === 0 && this.enemies.length === 0) {
       this.waveActive = false;
       this.burning = -1;
@@ -246,7 +291,7 @@ export class Sim extends CombatSim {
   }
 
   protected brood(e: Enemy): void {
-    for (let i = 0; i < 6; i++) this.spawn('mite', waveHpScale(this.wave, this.difficulty), Math.max(0, e.dist - 0.2 - i * 0.18), e.route ?? 0);
+    for (let i = 0; i < 6; i++) this.hatch(e, 1, Math.max(0, e.dist - 0.2 - i * 0.18));
   }
 
   private locate(e: Enemy): void {
@@ -348,11 +393,13 @@ export class Sim extends CombatSim {
       }
       e.dist += spec.speed * this.pace(e) * dt;
       this.locate(e);
+      if (e.kind === 'spitter' && !e.trait && e.stun <= 0) this.spitAtGuns(e);
       if (e.dist >= this.routeOf(e).length) {
         e.alive = false;
-        this.lives = Math.max(0, this.lives - spec.leak);
+        const damage = this.breach(e);
+        this.lives = Math.max(0, this.lives - damage);
         this.leaked += 1;
-        this.events.push({ type: 'leak', kind: e.kind, damage: spec.leak, x: e.x, z: e.z });
+        if (damage > 0) this.events.push({ type: 'leak', kind: e.kind, damage, x: e.x, z: e.z });
         if (this.lives <= 0) { this.finish(false); return; }
       }
     }

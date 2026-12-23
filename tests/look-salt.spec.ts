@@ -40,7 +40,7 @@ test('Salt Flats has its own look, landmark, two burrows and no rock outcrops', 
   expect(errors).toEqual([]);
 });
 
-test('the sky is bright and the ground pale; free play stays the night desert', async ({ page }) => {
+test('the flats are pale under the floodlights, clearly lighter than the night desert of free play', async ({ page }) => {
   await boot(page);
   await hooks(page, 'startStage', 'salt');
   await hooks(page, 'zoomCamera', 0.0001);
@@ -55,12 +55,13 @@ test('the sky is bright and the ground pale; free play stays the night desert', 
   await hooks(page, 'setPausedForScreenshot', true);
   await page.waitForTimeout(1200);
   const night = PNG.sync.read(await page.screenshot());
-  // The haze above the field and the ground in the middle: bright in the day, dark at night, on every screen.
+  // The haze above the field and the ground in the middle. The campaign is fought at night since 2026-12-22 (campaignLooks.ts), so the salt is no longer
+  // day-bright (it was over .4, .2 above free play): it stays the palest ground, and the lighter of the two.
   const nightHaze = band(night, 0.2, 0.26), nightGround = band(night, 0.45, 0.55);
-  expect(saltHaze).toBeGreaterThan(0.4);
-  expect(saltGround).toBeGreaterThan(0.4);
-  expect(saltHaze - nightHaze).toBeGreaterThan(0.2);
-  expect(saltGround - nightGround).toBeGreaterThan(0.2);
+  expect(saltHaze).toBeGreaterThan(0.3);
+  expect(saltGround).toBeGreaterThan(0.33);
+  expect(saltHaze - nightHaze).toBeGreaterThan(0.06);
+  expect(saltGround - nightGround).toBeGreaterThan(0.08);
 });
 
 test('two hundred bugs on the salt flats stay within the siege budgets', async ({ page, isMobile }, info) => {

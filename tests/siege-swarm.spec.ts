@@ -55,14 +55,13 @@ test('detail follows distance, and the crowd uses the light level', () => {
 
 /** Instances of every bug body, split by how heavy the geometry is. */
 function bodies(units: Units, kind: SwarmKind) {
-  const model = bugs[kind];
   const counts = { near: 0, far: 0, swarm: 0 };
   units.group.traverse((o) => {
     const mesh = o as THREE.InstancedMesh;
     if (!mesh.isInstancedMesh) return;
-    if (mesh.geometry === model.body.hull) counts.near = mesh.count;
-    if (mesh.geometry === model.far.body.hull) counts.far = mesh.count;
-    if (mesh.geometry === model.swarm?.body.hull) counts.swarm = mesh.count;
+    if (mesh.name === `bug-${kind}-near`) counts.near = mesh.count;
+    if (mesh.name === `bug-${kind}-far`) counts.far = mesh.count;
+    if (mesh.name === `bug-${kind}-swarm`) counts.swarm = mesh.count;
   });
   return counts;
 }

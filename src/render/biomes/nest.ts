@@ -116,7 +116,7 @@ export function createNest(ctx: BiomeContext): BiomeHandle {
     eggs.setColorAt(i, tone.set(0x5a4636).lerp(new THREE.Color(0x8a7458), noise2(f.x * 0.7, f.z * 0.7)));
   });
   eggs.receiveShadow = true;
-  eggs.castShadow = true;
+  eggs.castShadow = !low;
   owned.push({ geometry: eggGeometry, material: eggMaterial });
   group.add(eggs);
 

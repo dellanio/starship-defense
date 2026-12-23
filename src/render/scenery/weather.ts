@@ -33,6 +33,10 @@ export class WeatherVolume {
     for (let i = 0; i < count; i++) this.base.set([(rng() - 0.5) * bx, rng() * by, (rng() - 0.5) * bz], i * 3);
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.base.slice(), 3));
     this.material = new THREE.PointsMaterial({ color: this.spec.color, size: this.spec.size, transparent: true, opacity: Math.min(0.3, this.spec.opacity), depthWrite: false, fog: true });
+    // Round and soft: a bare point is a square, and the big ones showed it.
+    this.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a *= 1.0 - smoothstep(0.1, 0.5, length(gl_PointCoord - 0.5));\n#include <opaque_fragment>');
+    };
     const points = new THREE.Points(this.geometry, this.material);
     points.frustumCulled = false;
     points.renderOrder = 2;

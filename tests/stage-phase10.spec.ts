@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE10 } from '../src/game/stages/phase10.ts';
+import { survive } from '../src/game/stages/survival.ts';
 import { CATALOG_ORDER } from '../src/sim/config.ts';
 import { income, pressureIndex, pressureShape, threat, threatByKind } from '../src/sim/economics.ts';
 import { CLEAR_REWARD } from '../src/sim/siege/config.ts';
@@ -23,7 +24,8 @@ test('phase 10 is Mother Nest: the last phase, a playable Siege of Act IV after 
   const phase = PHASES[9];
   expect(PHASES).toHaveLength(10);
   expect(phase).toMatchObject({ n: 10, id: 'phase-10', name: 'Mother Nest', act: 4, mode: 'siege', look: 'nest', playable: true });
-  expect(phase.stage).toBe(PHASE10);
+  // The written phase with its tides laid over it (survival.ts, 2026-12-22): this file pins the phase as it is written.
+  expect(phase.stage).toEqual(survive(10, PHASE10));
   expect(phase.story.length).toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
   expect(PHASES.every((p) => p.playable), 'the whole journey is playable').toBe(true);

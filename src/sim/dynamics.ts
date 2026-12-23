@@ -18,7 +18,23 @@ export interface Dynamics {
   mutators?: readonly number[];
   /** The Commander, one hero on foot the player moves (lane mode only; the siege has its hired soldiers). */
   commander?: boolean;
+  /** The Commander fires his rifle at the nearest bug he sees. */
+  rifle?: boolean;
+  /** A Mk III tower takes two veteran ranks (VETERAN). */
+  veterans?: boolean;
+  /** Once a run, the base near its end buys a few seconds (STAND). */
+  lastStand?: boolean;
 }
+
+/** Veteran ranks of a Mk III tower: price against its Mk III upgrade, and what each rank adds to its damage. */
+export const VETERAN = { max: 2, cost: [1.5, 2.4], damage: 0.3 } as const;
+
+/** The Last Stand: under this share of integrity the bugs near the base are stunned, every ability is ready and the towers fire faster for a while. */
+export const STAND = { at: 0.3, radius: 5, stun: 3, time: 8, rate: 1.4 } as const;
+
+/** Supply caches: how near the Commander must stand, for how long, and what each kind gives. */
+export const CACHE = { reach: 0.85, hold: 2.5, credits: 60, repair: 0.12 } as const;
+export type CacheKind = 'credits' | 'charge' | 'repair';
 
 export const COMBO = {
   /** A Tesla and a Cryo whose centres are this close are linked (one tile, diagonals included). */
@@ -64,6 +80,8 @@ export const COMMANDER = {
   regen: 8, regenDelay: 4, respawn: 15,
   /** Towers within `rally` tiles of him fire this much faster. */
   rally: 1.6, rallyRate: 0.2,
+  /** His rifle, where the stage gives him one (`Dynamics.rifle`): damage a round, more with each wave, and rounds a second. */
+  rifle: 7, riflePerWave: 1.2, rifleRate: 2.5, rifleRange: 2.8,
 } as const;
 
 export type MutatorId = 'armored' | 'swarm' | 'rush';

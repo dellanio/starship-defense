@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { PHASES } from '../src/game/campaign.ts';
 import { PHASE9 } from '../src/game/stages/phase9.ts';
+import { survive } from '../src/game/stages/survival.ts';
 import { laneMapFor } from '../src/sim/laneMap.ts';
 import { CLEAR_BONUS } from '../src/sim/config.ts';
 import { income, pressureIndex, pressureShape } from '../src/sim/economics.ts';
@@ -22,7 +23,8 @@ const std = (wave: number) => CLEAR_BONUS.base + CLEAR_BONUS.perWave * wave;
 test('phase 9 is Ash Fields: a playable Lane opening Act IV after Fallen City, in its own ash look', () => {
   const phase = PHASES[8];
   expect(phase).toMatchObject({ n: 9, id: 'phase-9', name: 'Ash Fields', act: 4, mode: 'lane', look: 'ash', playable: true });
-  expect(phase.stage).toBe(PHASE9);
+  // The written phase with its tides laid over it (survival.ts, 2026-12-22): this file pins the phase as it is written.
+  expect(phase.stage).toEqual(survive(9, PHASE9));
   expect(phase.story.length).toBeGreaterThanOrEqual(2);
   expect(phase.story.length).toBeLessThanOrEqual(3);
 });

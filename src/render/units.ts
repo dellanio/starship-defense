@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { BURROW, ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
+import { BURROW, ELITE, ENEMIES, TOWER_SCALE, TOWERS, type EnemyKind, type TowerKind } from '../sim/config.ts';
 import type { CombatSim, Tower } from '../sim/combat.ts';
 import { TERRAIN } from '../sim/dynamics.ts';
-import { limbPose, modelKind, pickDetail, STRIDE, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
+import { jointed, limbPose, modelKind, pickDetail, STRIDE, WINGBEAT, type BugModel, type BugSet, type SwarmKind } from './bugModels.ts';
 import { createGearMaterial, createShellMaterial, type Materials, type ModelPart } from './kit.ts';
 import { towerModel, type TowerModel } from './models.ts';
 import { RamModel } from './ramModel.ts';
 import { allMaps, type TowerArt, type TowerMaps, type TowerSkin } from './towerModels.ts';
 
-const ENEMY_KINDS: SwarmKind[] = ['skitter', 'strider', 'mite', 'bulwark', 'warden', 'leviathan'];
+const ENEMY_KINDS: SwarmKind[] = ['skitter', 'strider', 'mite', 'bulwark', 'warden', 'leviathan', 'burrower', 'stalker', 'spitter', 'bloater', 'mender', 'howler'];
 /** Bugs of one kind that can be drawn at once: the siege allows 200 alive. */
 const BUG_CAPACITY = 224;
 /** Size of the per-bug extras (bars, shields, frost, contact shadows). */
@@ -17,21 +17,27 @@ const POOL = 256;
 const CROWD_DETAIL = { high: { near: 12, far: 40 }, low: { near: 6, far: 14 } };
 /** Beyond this distance a siege bug always uses the swarm model. */
 const CROWD_REACH = 16;
-/** Brightness lift of the small kinds in the siege. */
 /** What a polymer coat does to a bug's colour: less red and blue, more green. */
 const COAT_TINT = new THREE.Color(0.78, 1.25, 0.55);
+/** Brightness lift of the small kinds in the siege. */
 const LIFT_IN_CROWD: Partial<Record<EnemyKind, number>> = { mite: 1.6, skitter: 1.3 };
+/** Past this many bugs a lane counts as a crowd too. */
+const LANE_CROWD = 24;
 /** The kinds that carry a health bar in a swarm. */
 const BIG: ReadonlySet<EnemyKind> = new Set(['bulwark', 'warden', 'leviathan', 'ram']);
-/** The Burrower is drawn with the Hatchling's model: darker, bigger, and sunk into the sand while it is underground. */
-const BURROWER_TINT = new THREE.Color(0.62, 0.52, 0.46);
-const BURROWER_SIZE = ENEMIES.burrower.radius / ENEMIES.mite.radius;
-// The Stalker wears the Scout's shell (a stand-in): dull and dusty while it is hidden, so it melts into the ground without a glow, and its own colours
-// while something has revealed it, so the player sees what the towers see. Per-instance colour can only darken, so "desaturated" is a grey-olive dimming.
+// The Stalker is dull and dusty while it is hidden, so it melts into the ground without a glow, and shows its own colours while something has revealed
+// it, so the player sees what the towers see. Per-instance colour can only darken, so "desaturated" is a grey-olive dimming.
 const CAMO_TINT = new THREE.Color(0.42, 0.44, 0.38);
-const STALKER_SIZE = ENEMIES.stalker.radius / ENEMIES.skitter.radius;
-/** How far down it sinks (in model units, before the size) and how long the dive or the rise takes. */
-const SINK = { depth: 0.38, time: 0.3 };
+/** The campaign's nights keep the shells dark (campaignLooks.ts); this lifts the paint of the newer kinds so sac, bone and crest still read. Champions burn amber. */
+const KIND_TINT: Partial<Record<EnemyKind, THREE.Color>> = {
+  spitter: new THREE.Color(1.5, 1.7, 0.75), bloater: new THREE.Color(2.5, 2.15, 1.5), mender: new THREE.Color(3, 2.8, 2.2), howler: new THREE.Color(2.1, 1.25, 0.95),
+  burrower: new THREE.Color(1.5, 1.35, 1.1), stalker: new THREE.Color(1.7, 1.8, 1.4),
+};
+const ELITE_TINT = new THREE.Color(2.1, 1.35, 0.7);
+/** How far down it sinks (tiles) and how long the dive or the rise takes. */
+const SINK = { depth: 0.5, time: 0.3 };
+/** How long a dead bug lies on the field, and how much of that it spends sinking into it (seconds). */
+const CORPSE = { life: 9, sink: 1.5 };
 const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 
@@ -39,6 +45,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 class PartInstances {
   private meshes: THREE.InstancedMesh[] = [];
   private count = 0;
+  private gait: THREE.InstancedBufferAttribute | null = null;
 
   constructor(parent: THREE.Object3D, part: ModelPart, hull: THREE.Material, glow: THREE.Material, capacity: number, shadows: boolean) {
     for (const [geometry, material] of [[part.hull, hull], [part.glow, glow]] as const) {
@@ -57,9 +64,20 @@ class PartInstances {
     }
   }
 
+  named(name: string): this { this.meshes[0].name = name; return this; }
+
+  /** Turns this into a set of jointed bugs (bugModels.ts): each instance carries its gait. */
+  walk(capacity: number): this {
+    this.gait = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    this.gait.setUsage(THREE.DynamicDrawUsage);
+    this.meshes[0].geometry.setAttribute('aGait', this.gait);
+    return this;
+  }
+
   begin(): void { this.count = 0; }
 
-  push(matrix: THREE.Matrix4, tint: THREE.Color = WHITE): void {
+  push(matrix: THREE.Matrix4, tint: THREE.Color = WHITE, stride = 0, beat = 0, curl = 0): void {
+    if (this.gait && this.count < this.gait.count) this.gait.setXYZ(this.count, stride % (Math.PI * 4), beat % (Math.PI * 2), curl);
     for (const mesh of this.meshes) {
       if (this.count >= mesh.instanceMatrix.count) return;
       mesh.setMatrixAt(this.count, matrix);
@@ -69,6 +87,7 @@ class PartInstances {
   }
 
   end(): void {
+    if (this.gait && this.count) this.gait.needsUpdate = true;
     for (const mesh of this.meshes) {
       mesh.count = this.count;
       mesh.visible = this.count > 0;
@@ -84,7 +103,8 @@ class PartInstances {
 interface TowerSet { model: TowerModel; base: PartInstances; head: PartInstances; barrel: PartInstances | null }
 /** The generated geometry of a turret, shared by its three levels. */
 interface SkinSet { skin: TowerSkin; base: PartInstances; head: PartInstances; barrel: PartInstances | null }
-interface EnemyLevel { body: PartInstances; limbs: Map<string, PartInstances> }
+/** `limbs` is null where body and legs are one jointed mesh: everywhere but the models that cast a shadow. */
+interface EnemyLevel { body: PartInstances; limbs: Map<string, PartInstances> | null }
 interface EnemySet { model: BugModel; near: EnemyLevel; far: EnemyLevel; swarm: EnemyLevel }
 
 const easeOutBack = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
@@ -122,16 +142,19 @@ export class Units {
   private readonly tint = new THREE.Color();
   private readonly pose = { yaw: 0, lift: 0 };
   private readonly shells: THREE.MeshStandardMaterial[] = [];
+  private readonly walkers: THREE.MeshStandardMaterial[] = [];
   private readonly quality: 'high' | 'low';
+  private corpses: { kind: SwarmKind; x: number; z: number; yaw: number; born: number; size: number }[] = [];
 
   constructor(materials: Materials, bugs: BugSet, turrets: TowerArt, dynamicShadows: boolean) {
     this.quality = dynamicShadows ? 'high' : 'low';
     for (const kind of Object.keys(TOWERS) as TowerKind[]) {
       for (let level = 0; level < 3; level++) {
         const model = towerModel(kind, level);
-        const make = (part: ModelPart) => new PartInstances(this.group, part, materials.hull, materials.glow, 90, true);
+        // On a phone only the head of a turret throws a shadow: its base lies flat on the pad, and the shadow map is redrawn while the wave is on.
+        const make = (part: ModelPart, shadows = dynamicShadows) => new PartInstances(this.group, part, materials.hull, materials.glow, 90, shadows);
         this.towers.set(`${kind}${level}`, {
-          model, base: make(model.base), head: make(model.head), barrel: model.barrel ? make(model.barrel) : null,
+          model, base: make(model.base), head: make(model.head, dynamicShadows || !turrets.skins[kind]), barrel: model.barrel ? make(model.barrel) : null,
         });
       }
     }
@@ -147,8 +170,8 @@ export class Units {
     }
     for (const [kind, skin] of Object.entries(turrets.skins) as [TowerKind, TowerSkin][]) {
       const gear = gearOf.get(skin.maps ?? turrets.maps)!;
-      const make = (hull: THREE.BufferGeometry) => new PartInstances(this.group, { hull, glow: null }, gear, materials.glow, 90, true);
-      this.skins.set(kind, { skin, base: make(skin.base), head: make(skin.head), barrel: skin.barrel ? make(skin.barrel) : null });
+      const make = (hull: THREE.BufferGeometry, shadows = dynamicShadows) => new PartInstances(this.group, { hull, glow: null }, gear, materials.glow, 90, shadows);
+      this.skins.set(kind, { skin, base: make(skin.base), head: make(skin.head, true), barrel: skin.barrel ? make(skin.barrel) : null });
     }
     for (const kind of ENEMY_KINDS) {
       const model = bugs[kind];
@@ -160,17 +183,26 @@ export class Units {
         shell = createShellMaterial(model.maps!, wings);
         this.shells.push(shell);
       }
+      let walker = this.walkers.find((s) => s.side === shell.side);
+      if (!walker) {
+        walker = createShellMaterial(model.maps!, wings, true);
+        this.walkers.push(walker);
+      }
       const make = (part: ModelPart, cap: number, shadows: boolean) => new PartInstances(this.group, part, shell, materials.glow, cap, shadows);
-      const level = (source: Pick<BugModel, 'body' | 'limbs'>, shadows = dynamicShadows): EnemyLevel => {
+      const level = (name: string, source: Pick<BugModel, 'body' | 'limbs'>, shadows = dynamicShadows): EnemyLevel => {
+        if (!shadows) {
+          const whole = { hull: jointed(source, model.mounts), glow: null };
+          return { body: new PartInstances(this.group, whole, walker, materials.glow, capacity, false).walk(capacity).named(name), limbs: null };
+        }
         const limbs = new Map<string, PartInstances>();
         for (const [name, geometry] of Object.entries(source.limbs)) {
           const uses = model.mounts.filter((m) => m.part === name).length;
           limbs.set(name, make({ hull: geometry, glow: null }, capacity * uses, false));
         }
-        return { body: make(source.body, capacity, shadows), limbs };
+        return { body: make(source.body, capacity, shadows).named(name), limbs };
       };
-      const far = level(model.far);
-      this.enemies.set(kind, { model, near: level(model), far, swarm: model.swarm ? level(model.swarm, false) : far });
+      const far = level(`bug-${kind}-far`, model.far);
+      this.enemies.set(kind, { model, near: level(`bug-${kind}-near`, model), far, swarm: model.swarm ? level(`bug-${kind}-swarm`, model.swarm, false) : far });
     }
 
     // Billboarded health + shield bars, one draw call.
@@ -195,8 +227,8 @@ export class Units {
           bool inner = vUv.x > 0.025 && vUv.x < 0.975 && vUv.y > 0.16 && vUv.y < 0.84;
           if (inner) {
             float x = (vUv.x - 0.025) / 0.95;
-            if (x < vBar.x) color = mix(vec3(1.0, 0.12, 0.28), vec3(0.2, 0.95, 0.55), smoothstep(0.2, 0.75, vBar.x));
-            if (vBar.y > 0.0 && vUv.y > 0.5 && x < vBar.y) color = vec3(0.5, 0.55, 1.0);
+            if (x < vBar.x) color = mix(vec3(0.85, 0.1, 0.03), vec3(0.86, 0.62, 0.2), smoothstep(0.15, 0.7, vBar.x));
+            if (vBar.y > 0.0 && vUv.y > 0.5 && x < vBar.y) color = vec3(0.5, 0.42, 0.72);
           }
           gl_FragColor = vec4(color, alpha);
         }`,
@@ -246,7 +278,7 @@ export class Units {
           float turn = fract(atan(vFlat.x, vFlat.y + 1e-5) / 6.2831853);
           float lit = step(turn, vLeft) * step(0.16, fract(turn * 12.0));
           // Dark backing keeps the violet readable on the pale lane.
-          gl_FragColor = vec4(mix(vec3(0.035, 0.02, 0.07), vec3(0.62, 0.46, 1.0), lit), mix(0.42, 0.85, lit));
+          gl_FragColor = vec4(mix(vec3(0.03, 0.02, 0.05), vec3(0.44, 0.32, 0.7), lit), mix(0.3, 0.6, lit));
         }`,
     }), POOL);
     this.shieldRings.name = 'shield-rings';
@@ -255,12 +287,12 @@ export class Units {
     const frost = new THREE.RingGeometry(0.72, 1, 6);
     frost.rotateX(-Math.PI / 2);
     this.slows = this.makeInstanced(frost, new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0.35, 0.8, 1.4), transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: new THREE.Color(0.4, 0.55, 0.66), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending,
     }), POOL);
 
     const blob = new THREE.CircleGeometry(1, 20);
     blob.rotateX(-Math.PI / 2);
-    this.shadowBlobs = this.makeInstanced(blob, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }), POOL);
+    this.shadowBlobs = this.makeInstanced(blob, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }), POOL);
     this.ram = new RamModel(materials);
     this.group.add(this.ram.group);
   }
@@ -309,6 +341,40 @@ export class Units {
 
   setBarsVisible(on: boolean): void { this.bars.visible = on; }
 
+  /** The first shell material: what the massed horde wears too. */
+  get shell(): THREE.Material { return this.shells.find((s) => s.side === THREE.FrontSide)!; }
+
+  /** Leaves the dead bug on the ground for a while, on its back with its legs curled in; the oldest goes when the pool is full. */
+  fell(kind: EnemyKind, x: number, z: number): void {
+    const model = modelKind(kind);
+    if (!model || model === 'leviathan') return;
+    const cap = this.quality === 'high' ? 44 : 14;
+    if (this.corpses.length >= cap) this.corpses.shift();
+    this.corpses.push({ kind: model, x, z, yaw: (x * 7.3 + z * 11.9) % 6.283, born: this.shieldUniforms.uTime.value, size: 1 });
+  }
+
+  clearCorpses(): void { this.corpses.length = 0; }
+
+  private drawCorpses(time: number): void {
+    this.corpses = this.corpses.filter((c) => time - c.born < CORPSE.life);
+    for (const c of this.corpses) {
+      const set = this.enemies.get(c.kind)!, age = time - c.born;
+      const drop = Math.min(1, age / 0.22), sink = Math.max(0, age - CORPSE.life + CORPSE.sink) / CORPSE.sink;
+      const height = c.kind === 'warden' ? 0.16 : 0.24;
+      this.euler.set(0, c.yaw, Math.PI * 0.86 * drop, 'YXZ');
+      this.root.compose(this.pos.set(c.x, height * drop - sink * 0.5, c.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(c.size * 0.92));
+      this.tint.setRGB(0.55, 0.6, 0.45);
+      set.swarm.body.push(this.root, this.tint, 0, 0, Math.max(0.001, drop));
+      if (!set.swarm.limbs) continue;
+      for (const mount of set.model.mounts) {
+        this.euler.set(0, mount.yaw, mount.action === 'wing' ? 0.05 : -0.75 * drop, 'YXZ');
+        this.local.compose(this.pos.set(mount.x, mount.y, mount.z), this.quat2.setFromEuler(this.euler), this.scale.setScalar(1));
+        set.swarm.limbs.get(mount.part)!.push(this.m.multiplyMatrices(this.root, this.local), this.tint);
+      }
+    }
+    this.euler.order = 'XYZ';
+  }
+
   /**
    * In a swarm only the bugs nearest the camera get more than the swarm model, however close it comes: the
    * detailed one within its range, the distant one a little farther.
@@ -343,11 +409,12 @@ export class Units {
     for (const set of turrets) { set.base.end(); set.head.end(); set.barrel?.end(); }
 
     for (const set of this.enemies.values()) {
-      for (const level of this.levels(set)) { level.body.begin(); for (const limb of level.limbs.values()) limb.begin(); }
+      for (const level of this.levels(set)) { level.body.begin(); for (const limb of level.limbs?.values() ?? []) limb.begin(); }
     }
     let bars = 0, shields = 0, rings = 0, slows = 0, blobs = 0;
     this.ram.begin();
-    const crowd = sim.mode === 'siege';
+    // A lane full of a tide is drawn like a siege: near models for the closest few, the light one for the rest.
+    const crowd = sim.mode === 'siege' || sim.enemies.length > LANE_CROWD;
     if (crowd) this.rankByCamera(sim, eye);
     for (const e of sim.enemies) {
       const model = modelKind(e.kind);
@@ -359,7 +426,7 @@ export class Units {
       // A burrower sinks as it dives and rises as it comes up (the cycle runs on its age); it never sinks while it chews.
       const phase = e.age % (BURROW.surfaced + BURROW.underground);
       const sunk = !spec.burrow ? 0 : e.underground ? Math.min(1, (phase - BURROW.surfaced) / SINK.time) : phase < SINK.time && e.age >= SINK.time ? 1 - phase / SINK.time : 0;
-      const bob = flying ? Math.sin(time * 3 + e.id) * 0.06 : Math.abs(Math.sin(stride)) * 0.022 - sunk * SINK.depth * BURROWER_SIZE;
+      const bob = flying ? Math.sin(time * 3 + e.id) * 0.06 : Math.abs(Math.sin(stride)) * 0.022 - sunk * SINK.depth;
       const appear = Math.min(1, e.age * 3.5);
       const flash = e.hitFlash * 1.2;
       // Frost cools the shell without washing out which bug it is.
@@ -368,25 +435,29 @@ export class Units {
       if (crowd && LIFT_IN_CROWD[e.kind]) this.tint.multiplyScalar(LIFT_IN_CROWD[e.kind]!);
       // Foam on the shell: acid green over whatever the frost did, so a coated bug reads at a glance.
       if (e.coat) this.tint.multiply(COAT_TINT);
-      if (spec.burrow) this.tint.multiply(BURROWER_TINT).multiplyScalar(1 - sunk * 0.35);
+      if (spec.burrow) this.tint.multiplyScalar(1 - sunk * 0.35);
+      if (e.elite && !e.boss) this.tint.multiply(ELITE_TINT);
+      else if (KIND_TINT[e.kind]) this.tint.multiply(KIND_TINT[e.kind]!);
       if (e.camo && e.reveal <= 0) this.tint.multiply(CAMO_TINT);
+      const grown = e.elite && !e.boss && e.kind !== 'leviathan' ? ELITE[e.elite.rank].size : 1;
       if (set) {
         this.euler.set(0, yaw, Math.sin(stride) * (flying ? 0 : 0.035));
-        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear) * (spec.burrow ? BURROWER_SIZE : e.kind === 'stalker' ? STALKER_SIZE : 1)));
-        const detail = crowd ? this.closest.get(e.id) ?? 'swarm'
+        this.root.compose(this.pos.set(e.x, bob, e.z), this.quat.setFromEuler(this.euler), this.scale.setScalar(Math.max(0.05, appear) * grown));
+        const detail = e.elite && this.quality === 'high' ? 'near' : crowd ? this.closest.get(e.id) ?? 'swarm'
           : eye === null ? 'far' : pickDetail(eye.distanceTo(this.pos.set(e.x, spec.hover, e.z)), this.quality);
         const level = set[detail];
-        level.body.push(this.root, this.tint);
-        for (const mount of set.model.mounts) {
-          // Offsetting by id keeps a pack from marching in lockstep.
-          const pose = limbPose(mount, stride + e.id * 1.7, time + e.id * 0.31, this.pose);
+        // Offsetting by id keeps a pack from marching in lockstep.
+        const step = stride + e.id * 1.7, clock = time + e.id * 0.31;
+        level.body.push(this.root, this.tint, step, clock * WINGBEAT);
+        if (level.limbs) for (const mount of set.model.mounts) {
+          const pose = limbPose(mount, step, clock, this.pose);
           this.euler.set(0, pose.yaw, pose.lift, 'YXZ');
           this.local.compose(this.pos.set(mount.x, mount.y, mount.z), this.quat2.setFromEuler(this.euler), this.scale.setScalar(1));
           level.limbs.get(mount.part)!.push(this.m.multiplyMatrices(this.root, this.local), this.tint);
         }
         this.euler.order = 'XYZ';
       } else if (e.boss) this.ram.pose(e, time, appear);
-      if (blobs < POOL) this.shadowBlobs.setMatrixAt(blobs++, this.compose(this.m, e.x, 0.045, e.z, 0, spec.radius * 1.4));
+      if (blobs < POOL) this.shadowBlobs.setMatrixAt(blobs++, this.compose(this.m, e.x, 0.045, e.z, 0, spec.radius * 1.4 * grown));
       if (e.shield > 0) {
         const left = e.shield / e.maxShield;
         if (rings < POOL) {
@@ -400,17 +471,18 @@ export class Units {
         }
       }
       if (e.slow > 0 && slows < POOL) this.slows.setMatrixAt(slows++, this.compose(this.m, e.x, 0.055, e.z, time * 1.5 + e.id, spec.radius * 1.5));
-      const damaged = e.hp < e.maxHp - 0.5 || e.shield < e.maxShield - 0.5 || e.kind === 'leviathan' || e.kind === 'ram';
+      const damaged = e.hp < e.maxHp - 0.5 || e.shield < e.maxShield - 0.5 || e.kind === 'leviathan' || e.kind === 'ram' || !!e.elite;
       // In a swarm only the big ones carry a bar.
-      if (damaged && bars < POOL && (!crowd || BIG.has(e.kind))) {
-        const big = e.kind === 'leviathan' || e.kind === 'ram';
-        const top = big ? 1.9 : spec.hover + spec.radius + 0.5;
+      if (damaged && bars < POOL && (!(crowd || sim.enemies.length > 24) || BIG.has(e.kind) || e.elite)) {
+        const big = e.kind === 'leviathan' || e.kind === 'ram' || !!e.elite;
+        const top = e.elite && !e.boss ? (spec.hover + spec.radius) * grown + 0.55 : big ? 1.9 : spec.hover + spec.radius + 0.5;
         this.bars.setMatrixAt(bars, this.m.makeTranslation(e.x, top, e.z));
         this.barData.setXYZ(bars++, Math.max(0, e.hp / e.maxHp), e.maxShield ? e.shield / e.maxShield : 0, big ? 1.7 : e.kind === 'mite' ? 0.32 : 0.55);
       }
     }
+    this.drawCorpses(time);
     for (const set of this.enemies.values()) {
-      for (const level of this.levels(set)) { level.body.end(); for (const limb of level.limbs.values()) limb.end(); }
+      for (const level of this.levels(set)) { level.body.end(); for (const limb of level.limbs?.values() ?? []) limb.end(); }
     }
     const finish = (mesh: THREE.InstancedMesh, count: number) => {
       mesh.count = count;
@@ -441,11 +513,11 @@ export class Units {
     for (const gear of this.gears) gear.dispose();
     for (const map of this.gearMaps) map.dispose();
     for (const set of this.enemies.values()) {
-      for (const level of this.levels(set)) { level.body.dispose(); for (const limb of level.limbs.values()) limb.dispose(); }
+      for (const level of this.levels(set)) { level.body.dispose(); for (const limb of level.limbs?.values() ?? []) limb.dispose(); }
       for (const map of Object.values(set.model.maps ?? {})) map.dispose();
     }
     this.ram.dispose();
-    for (const shell of this.shells) shell.dispose();
+    for (const shell of [...this.shells, ...this.walkers]) shell.dispose();
     for (const mesh of [this.bars, this.shields, this.shieldRings, this.slows, this.shadowBlobs]) {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();

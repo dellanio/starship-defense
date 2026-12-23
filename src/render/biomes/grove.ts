@@ -73,7 +73,7 @@ export function createGrove(ctx: BiomeContext): BiomeHandle {
   const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadow = false) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
     mesh.count = count;
-    mesh.castShadow = shadow;
+    mesh.castShadow = shadow && !low;
     mesh.receiveShadow = true;
     owned.push({ geometry, material });
     group.add(mesh);

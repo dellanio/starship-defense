@@ -187,3 +187,30 @@ export function laneCrowd(sim: Sim): Sim {
   }
   return sim;
 }
+
+/** Guns for a stage that is only looked at: a dozen of the phase's own towers, on the pads that see the most of the fight. */
+export function armStage(sim: CombatSim): void {
+  const kinds = (['pulse', 'incin', 'nova', 'vulcan', 'pulse', 'arc', 'rail', 'incin', 'pulse', 'tesla', 'nova', 'vulcan'] as TowerKind[]).map((k) => (sim.canUse(k) ? k : 'pulse'));
+  const spots: { col: number; row: number; worth: number }[] = [];
+  const lane = sim.mode === 'lane' ? (sim as Sim).map : null;
+  const probe = { x: 0, z: 0, dx: 0, dz: 0 };
+  for (let col = 0; col < 30; col++) for (let row = 0; row < 30; row++) {
+    if (!sim.canBuild(col, row)) continue;
+    let worth = 0;
+    if (lane) for (let d = 0; d < lane.pathLength; d += 0.5) { lane.samplePath(d, probe); if (Math.hypot(probe.x - lane.tileX(col), probe.z - lane.tileZ(row)) < 3) worth++; }
+    else { const out = Math.max(Math.abs(col - 12), Math.abs(row - 9)); worth = out <= 4 ? out : -out; }
+    spots.push({ col, row, worth });
+  }
+  spots.sort((a, b) => b.worth - a.worth || a.col * 31 % 17 - b.col * 31 % 17 || a.row - b.row);
+  const used: { col: number; row: number }[] = [];
+  const credits = sim.credits;
+  for (const kind of kinds) {
+    const spot = spots.find((s) => sim.canBuild(s.col, s.row) && used.every((u) => Math.hypot(u.col - s.col, u.row - s.row) >= 1.9));
+    if (!spot) break;
+    used.push(spot);
+    sim.credits = 100_000;
+    const tower = sim.place(kind, spot.col, spot.row);
+    if (tower) sim.upgrade(tower.id);
+  }
+  sim.credits = credits;
+}

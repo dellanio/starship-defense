@@ -1,5 +1,5 @@
 export type TowerKind = 'pulse' | 'flak' | 'disc' | 'polymer' | 'cryo' | 'arc' | 'nova' | 'rail' | 'mortar' | 'vulcan' | 'drone' | 'incin' | 'plasma' | 'optical' | 'tesla' | 'overclock' | 'extractor' | 'radar' | 'mines' | 'engineer' | 'gunship';
-export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower' | 'stalker';
+export type EnemyKind = 'skitter' | 'strider' | 'mite' | 'bulwark' | 'warden' | 'leviathan' | 'ram' | 'burrower' | 'stalker' | 'spitter' | 'bloater' | 'mender' | 'howler';
 export type TargetMode = 'first' | 'strong' | 'close';
 export type Difficulty = 'cadet' | 'commander' | 'ace';
 
@@ -375,6 +375,8 @@ export interface EnemySpec {
   camo?: boolean;
   /** Spends part of its walk underground, where only detectors and mines reach it. */
   burrow?: boolean;
+  /** Has a rule of its own that runs every step (TRAITS). */
+  special?: boolean;
 }
 
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {
@@ -390,7 +392,31 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
   burrower: { name: 'Burrower', trait: 'Burrows', hp: 120, shield: 0, armor: 2, speed: 1.1, reward: 12, leak: 1, radius: 0.3, hover: 0.1, burrow: true },
   // Notes D1: camouflaged. Only a detector picks it, unless something revealed it for a few seconds; area weapons hit it anyway.
   stalker: { name: 'Stalker', trait: 'Camouflaged', hp: 70, shield: 0, armor: 0, speed: 1.5, reward: 9, leak: 2, radius: 0.26, hover: 0.3, camo: true },
+  // The survival revision (docs/superpowers/specs/2026-12-22-revisao-sobrevivencia-design.md): one new threat for each phase that had none. Their rules are in TRAITS.
+  spitter: { name: 'Spitter', trait: 'Spits acid', hp: 95, shield: 0, armor: 0, speed: 0.95, reward: 11, leak: 1, radius: 0.32, hover: 0.36, special: true },
+  bloater: { name: 'Broodsac', trait: 'Bursts', hp: 210, shield: 0, armor: 0, speed: 0.7, reward: 14, leak: 2, radius: 0.4, hover: 0.34 },
+  mender: { name: 'Mender', trait: 'Heals', hp: 170, shield: 60, armor: 0, speed: 0.95, reward: 18, leak: 1, radius: 0.32, hover: 0.36, special: true },
+  howler: { name: 'Howler', trait: 'Drives', hp: 190, shield: 0, armor: 3, speed: 1.1, reward: 18, leak: 2, radius: 0.36, hover: 0.36, special: true },
 };
+
+/** What the newer bugs do. Distances in tiles, times in seconds; heals are a share of the healed bug's full health a second. */
+export const TRAITS = {
+  /** In a siege it stops `range` from a structure and spits over the swarm in front; in a lane its glob jams the nearest tower for `jam` seconds. */
+  spitter: { range: 2.6, every: 3.2, jam: 1.4, flight: 0.7 },
+  /** Hatchlings it bursts into, and their health against an ordinary one's. */
+  bloater: { brood: 3, hp: 0.6 },
+  mender: { radius: 1.6, heal: 0.05 },
+  howler: { radius: 1.8, haste: 0.25 },
+} as const;
+
+/** A champion: one bug of any kind made a mini boss or a boss. Its health comes from the wave; these are what every champion shares. */
+export const ELITE = {
+  mini: { size: 1.55, armor: 2, leak: 4, pay: 40, bite: 3 },
+  boss: { size: 2.1, armor: 3, leak: 8, pay: 90, bite: 6 },
+} as const;
+export type EliteRank = keyof typeof ELITE;
+/** A champion in a wave group: its rank and the name on its health bar. */
+export interface Champion { rank: EliteRank; name: string }
 
 /** The Burrower's cycle: seconds on the surface, seconds underground, and its walking speed below ground (a slow does not touch it there). */
 export const BURROW = { surfaced: 2.0, underground: 2.5, speed: 1.5 };
@@ -403,6 +429,8 @@ export interface WaveGroup {
   hpScale: number;
   /** Lane stages with more than one trail: which one the group walks (0 or absent: the main trail; n: the stage's `paths[n - 1]`). */
   path?: number;
+  /** The group is one champion (a mini boss or a boss). */
+  elite?: Champion;
 }
 
 const g = (kind: EnemyKind, count: number, gap: number, delay = 0, hpScale = 1): WaveGroup => ({ kind, count, gap, delay, hpScale });

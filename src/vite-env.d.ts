@@ -16,6 +16,9 @@ interface Window {
     enemies: number;
     towers: { kind: string; level: number; col: number; row: number; mode: string; aim: { x: number; z: number } | null }[];
     soldiers: { x: number; z: number; hp: number; stance: string }[];
+    /** Sector of the campaign run (the last one is the phase itself); -1 outside a campaign run. */
+    sector: number;
+    pressure: { pressIn: number | null; stood: boolean; champions: string[]; crates: { x: number; z: number; wave: number; kind: string; open: boolean }[]; skills: Record<string, number> };
     commander: { x: number; z: number; hp: number; stance: string; goal: { x: number; z: number } | null } | null;
     strikeCooldown: number;
     speed: number;
@@ -64,7 +67,7 @@ interface Window {
     /** Starts a free-play stage offering exactly these towers; names that are not towers yet get Sentinel stand-ins spread over the divisions. */
     startArsenal: (arsenal: string[], mode?: 'lane' | 'siege') => void;
     finishRun: (won: boolean, integrity?: number) => void;
-    startStage: (id: string, crowded?: boolean) => { state: string };
+    startStage: (id: string, crowded?: boolean, look?: import("./render/looks").LookId, armed?: boolean, way?: number) => { state: string };
     setPausedForScreenshot: (paused: boolean) => void;
     setReducedMotion: (enabled: boolean) => void;
     hideDebugUi: (hidden: boolean) => void;

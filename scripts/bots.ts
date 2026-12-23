@@ -3,9 +3,10 @@ import { TOWERS, type Difficulty, type TowerKind } from '../src/sim/config.ts';
 import { ARCING, TERRAIN } from '../src/sim/dynamics.ts';
 import { pressureIndex } from '../src/sim/economics.ts';
 import type { LaneMap } from '../src/sim/laneMap.ts';
-import { FREE_LANE_STAGE, type LaneStage } from '../src/sim/stage.ts';
+import { FREE_LANE_STAGE, type Carry, type LaneStage } from '../src/sim/stage.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { economyMove, gunLine, guns, pickKind, settleOffer, type EconomyMode } from './kit.ts';
+import { leadSquad } from './hero.ts';
 import type { CardId } from '../src/sim/cards.ts';
 
 export interface Profile {
@@ -184,9 +185,9 @@ export interface Run {
   dealtBy?: Record<string, number>;
 }
 
-export function play(difficulty: Difficulty, name: ProfileName, seed: number, stage: LaneStage = FREE_LANE_STAGE, cards?: readonly CardId[]): Run {
+export function play(difficulty: Difficulty, name: ProfileName, seed: number, stage: LaneStage = FREE_LANE_STAGE, cards?: readonly CardId[], carry?: Carry): Run {
   const profile: Profile = PROFILES[name];
-  const sim = new Sim(difficulty, seed, stage);
+  const sim = new Sim(difficulty, seed, stage, carry);
   // A stage may lock towers away: the bot builds only from what it owns, keeping its order.
   const plan = profile.plan.filter((k) => sim.canUse(k));
   const built_: Record<string, number> = {};
@@ -235,7 +236,7 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
             firstWave[kind] ??= sim.wave;
           }
         } else {
-          const next = line.filter((t) => t.level < 2).sort((a, b) => a.level - b.level || b.kills - a.kills)[0];
+          const next = line.filter((t) => sim.upgradeCost(t) !== null).sort((a, b) => a.level - b.level || (a.vet ?? 0) - (b.vet ?? 0) || b.kills - a.kills)[0];
           if (next) sim.upgrade(next.id);
         }
       }
@@ -248,6 +249,7 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
       const lead = [...sim.enemies].sort((a, b) => b.dist - a.dist)[3];
       sim.strike(lead.x, lead.z);
     }
+    if (profile.strike && tick % 30 === 0) leadSquad(sim, profile.spread < 1);
     // Ten seconds to look around before calling the first wave; later waves start on their own.
     if (sim.phase === 'ready' && tick > 600) sim.callWave();
     settleOffer(sim, cards);
@@ -279,8 +281,8 @@ export interface Survey {
   ram: number;
 }
 
-export function survey(difficulty: Difficulty, name: ProfileName, seeds: number, first = 1, stage: LaneStage = FREE_LANE_STAGE, cards?: readonly CardId[]): Survey {
-  const runs = Array.from({ length: seeds }, (_, i) => play(difficulty, name, first + i, stage, cards));
+export function survey(difficulty: Difficulty, name: ProfileName, seeds: number, first = 1, stage: LaneStage = FREE_LANE_STAGE, cards?: readonly CardId[], carry?: Carry): Survey {
+  const runs = Array.from({ length: seeds }, (_, i) => play(difficulty, name, first + i, stage, cards, carry));
   const won = runs.filter((r) => r.won);
   return {
     wins: won.length / runs.length,

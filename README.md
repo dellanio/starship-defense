@@ -10,6 +10,13 @@ A second mode, **Siege** (stages 1 and 2: up to 200 bugs alive), defends a walle
 player draws and repairs, and a swarm that walks round short detours and chews through the rest. Design in
 `docs/superpowers/specs/2026-11-30-modo-cerco-design.md`.
 
+The **campaign** crosses the colony in ten phases, a road and a wall by turns. Each phase opens with a way in on other ground (an approach sector with its own
+mini boss) and ends in the main sector; the briefing also lets the player go straight to the front. Waves come in tides: within a tide the next wave arrives while
+the last is still being fought, and the field empties only at the end of it, for repairs and a Field Orders card. Every phase brings a bug the ones before it did
+not, a mini boss and a boss. Medals and challenges are worth skill points, spent in three branches (Assault, Engineering, Command) and free to redistribute; the
+Commander is on the field in every phase, with a rifle, and opens supply crates. The pressure curve is one table, `src/game/stages/survival.ts`; the reasons and
+the measured results are in `docs/superpowers/specs/2026-12-22-revisao-sobrevivencia-design.md`. The interface is in English, or in Portuguese from the settings.
+
 Soldiers (one with the base, up to three more for 90 credits) act on their own: they hunt whatever bites the base or
 gets into the yard, sortie through gates with no bug nearby to meet an arriving swarm, and climb the wall to fire
 once it gets there. A fallen one returns after 20 s. Rules in `docs/superpowers/specs/2026-11-30-soldado-design.md`.
@@ -32,11 +39,14 @@ npm run preview    # http://127.0.0.1:4188
 
 ### Insects
 
-The six insects are Meshy AI models (image-to-3D, smart topology) generated from the crops in
-`art/meshy/reference/`; the untouched downloads are `art/meshy/<name>-source.glb`. `tools/blender/meshy_bug.py`
+The twelve insects are Meshy AI models (image-to-3D, smart topology). The first six were generated from the crops in
+`art/meshy/reference/`; the burrower, stalker, spitter, bloater, mender and howler from images made in Meshy too
+(`art/meshy/previews/`, tasks in `art/meshy/tasks-2026-12-23.json`). The downloads are `art/meshy/<name>-source.glb`,
+untouched for the first six and with 1k WebP textures for the others. `tools/blender/meshy_bug.py`
 separates their legs, claws and wings, builds a near and a far detail level (the few-hundred-triangle level used by
 the siege swarm is derived from the far one at load time, `src/render/bugModels.ts`) and shrinks the textures into
-`src/assets/swarm/<name>/`. `tools/atlas_swarm.py` (needs Pillow) then packs them into the four atlases the game loads:
+`src/assets/swarm/<name>/`. `tools/atlas_swarm.py` (needs Pillow) then packs them into the four atlases (4 x 3 cells) the game loads.
+In the game a bug is one mesh whose legs move in the shader (`jointed`), except the detailed levels that cast a shadow:
 
 ```
 blender --background --factory-startup --python tools/blender/meshy_bug.py
@@ -44,6 +54,7 @@ python tools/atlas_swarm.py
 npx playwright test bugs towers
 ```
 
+Without a Blender install, `pip install bpy==4.5.18` (Python 3.11) runs the same script: `python tools/blender/meshy_bug.py -- spitter`.
 Add `-- queen flyer` to rebuild only those. The limb and eye selections in that script were measured on these
 exact meshes, so a newly generated model needs its entry checked. The earlier hand-built, vertex-coloured swarm
 is kept for reference (`tools/blender/bugs.py`, `art/bugs.blend`, `art/bugs-lowpoly.glb`) and is not used by the game.
@@ -99,6 +110,7 @@ blender --background --factory-startup --python tools/blender/meshy_soldier.py
 
 ```
 npm run balance                 # simulated players on every difficulty (argument: games per row)
+node scripts/autotune.ts 6       # looks for the health factors of a phase (or a way in: 8-way-2) that meet its win-rate targets
 npx playwright test visual      # desktop, portrait and landscape browser tests
 npx playwright test playtest    # full campaign through real input (about half a minute)
 npm run preview                 # then, in a second terminal:

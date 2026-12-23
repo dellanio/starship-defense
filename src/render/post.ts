@@ -15,10 +15,11 @@ const ImpactShader = {
     uKick: { value: 0 },
     uFlash: { value: new THREE.Vector4() },
     uDanger: { value: 0 },
+    uGrade: { value: new THREE.Vector3(1, 1, 0.38) }, uShadow: { value: new THREE.Vector3() },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform vec4 uWaves[3]; uniform float uAspect; uniform float uKick; uniform vec4 uFlash; uniform float uDanger;
+    uniform sampler2D tDiffuse; uniform vec4 uWaves[3]; uniform float uAspect; uniform float uKick; uniform vec4 uFlash; uniform float uDanger; uniform vec3 uGrade; uniform vec3 uShadow;
     varying vec2 vUv;
     void main() {
       vec2 uv = vUv;
@@ -37,7 +38,11 @@ const ImpactShader = {
       vec3 color = vec3(texture2D(tDiffuse, uv - split).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv + split).b);
       color += glint;
       float vignette = smoothstep(0.95, 0.3, length(centered * vec2(1.0, 1.1)));
-      color *= mix(0.62, 1.0, vignette);
+      // Grade of the look (campaignLooks.ts): contrast around middle grey, saturation, a cold floor in the shadows. Neutral in free play.
+      color = pow(max(color, vec3(0.0)) / 0.18, vec3(uGrade.x)) * 0.18;
+      float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      color = max(vec3(0.0), mix(vec3(grey), color, uGrade.y)) + uShadow * (1.0 - smoothstep(0.0, 0.12, grey));
+      color *= mix(1.0 - uGrade.z, 1.0, vignette);
       color += vec3(0.5, 0.0, 0.04) * uDanger * (1.0 - vignette);
       color += uFlash.rgb * uFlash.a;
       gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
@@ -75,6 +80,12 @@ export class PostPipeline {
     const scale = this.quality === 'high' ? 0.65 : 0.35;
     this.bloom.setSize(width * dpr * scale, height * dpr * scale);
     this.impact.uniforms.uAspect.value = width / height;
+  }
+
+  /** The colour grade of the look on show; null is the neutral one of free play. */
+  setGrade(grade: { contrast: number; saturation: number; shadow: readonly [number, number, number]; vignette: number } | null): void {
+    this.impact.uniforms.uGrade.value.set(grade?.contrast ?? 1, grade?.saturation ?? 1, grade?.vignette ?? 0.38);
+    this.impact.uniforms.uShadow.value.set(...(grade?.shadow ?? [0, 0, 0]));
   }
 
   shockwave(position: THREE.Vector3, strength: number): void {

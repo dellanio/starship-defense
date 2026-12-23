@@ -253,8 +253,8 @@ class Splats {
           float mask = max(pool, drop);
           if (mask < 0.02) discard;
           float depth = clamp(pool * (1.0 - r / max(edge, 0.1)) + drop * 0.35, 0.0, 1.0);
-          vec3 color = mix(vec3(0.045, 0.17, 0.004), vec3(0.24, 0.66, 0.025), depth);
-          color += vec3(0.25, 0.5, 0.08) * smoothstep(0.72, 1.0, sin(vUv.x * 9.0 + seed * 5.0) * sin(vUv.y * 8.0 - seed * 2.0)) * pool;
+          vec3 color = mix(vec3(0.018, 0.06, 0.003), vec3(0.09, 0.235, 0.012), depth);
+          color += vec3(0.13, 0.27, 0.04) * smoothstep(0.72, 1.0, sin(vUv.x * 9.0 + seed * 5.0) * sin(vUv.y * 8.0 - seed * 2.0)) * pool;
           gl_FragColor = vec4(color, mask * (1.0 - smoothstep(0.55, 1.0, t)) * 0.9);
         }`,
     });
@@ -330,7 +330,7 @@ export class Vfx {
   constructor(private readonly rng: () => number, private readonly feedback: Feedback, private readonly lowQuality: boolean) {
     this.sparks = new Particles(lowQuality ? 1400 : 3600, true);
     this.smoke = new Particles(lowQuality ? 180 : 500, false);
-    this.splats = new Splats(lowQuality ? 32 : 60);
+    this.splats = new Splats(lowQuality ? 64 : 200);
     this.ordnance = createOrdnance(lowQuality);
     this.group.add(this.splats.mesh, this.smoke.mesh, this.sparks.mesh, this.decals.group, this.rounds.group,
       ...Object.values(this.ordnance).map((pool) => pool.mesh));
@@ -381,8 +381,8 @@ export class Vfx {
   /** Flash, forward spray and smoke at the end of a barrel. */
   private muzzleBlast(x: number, y: number, z: number, yaw: number, power: number): void {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
-    this.flare(x, y, z, this.colors.muzzle, 0.3 + power * 0.42, 0.06, 2.2);
-    const n = Math.ceil((3 + power * 7) * (this.lowQuality ? 0.55 : 1) * (this.reducedMotion ? 0.5 : 1));
+    this.flare(x, y, z, this.colors.muzzle, 0.42 + power * 0.6, 0.075, 2.8);
+    const n = Math.ceil((5 + power * 11) * (this.lowQuality ? 0.55 : 1) * (this.reducedMotion ? 0.5 : 1));
     for (let i = 0; i < n; i++) {
       const spread = this.rand(-0.35, 0.35), v = this.rand(1.6, 4.5) * (0.6 + power * 0.6);
       this.sparks.emit(this.time, x, y, z, (fx - fz * spread) * v, this.rand(-0.3, 0.6), (fz + fx * spread) * v, this.rand(0.07, 0.17), this.colors.spark, 2, 0.045 + power * 0.025, 0.01, 2, 0.4, 4);
@@ -433,7 +433,7 @@ export class Vfx {
     const [x, y, z] = this.muzzle(tower);
     const dx = tx - x, dz = tz - z, dy = ty - y, length = Math.hypot(dx, dz) || 1;
     const base = Math.atan2(dz, dx);
-    const n = Math.ceil(7 * (this.lowQuality ? 0.5 : 1) * (this.reducedMotion ? 0.6 : 1));
+    const n = Math.ceil(15 * (this.lowQuality ? 0.5 : 1) * (this.reducedMotion ? 0.6 : 1));
     for (let i = 0; i < n; i++) {
       const a = base + this.rand(-0.38, 0.38);
       const reach = length * this.rand(0.75, 1.15);
@@ -441,10 +441,10 @@ export class Vfx {
       const speed = reach / life * 1.6;
       const hot = i % 3 === 0;
       this.sparks.emit(this.time, x, y, z, Math.cos(a) * speed, (dy / length) * speed * 0.5 + this.rand(0, 0.6), Math.sin(a) * speed, life,
-        hot ? this.colors.muzzle : this.colors.incin, hot ? 2.4 : 1.8, 0.07, 0.24, -0.8, 0.4, 3.2);
+        hot ? this.colors.muzzle : this.colors.incin, hot ? 3 : 2.1, 0.1, 0.42, -0.9, 0.3, 3.2);
     }
     if (++this.flameTicks % 2 === 0) this.puff(x + dx * 0.9, y + 0.15, z + dz * 0.9, 2, 0.4, 0.35, 0.8);
-    this.light(x, y + 0.2, z, this.colors.incin, 2.5, 0.12);
+    this.light(x + dx * 0.5, y + 0.5, z + dz * 0.5, this.colors.incin, 11, 0.24);
   }
 
   /** Rounds drawn by the Vulcan so far: its stream is up to 16 a second a gun, so the flash, the brass and the light ride on every few rounds, not on each. */
@@ -712,7 +712,7 @@ export class Vfx {
         this.flare(event.x, event.y, event.z, C.goo, 0.35 + big * 0.35, 0.14, 1.4);
         // Droplets fly out and fall; the pool stays on the deck.
         this.burst(event.x, event.y, event.z, C.goo, Math.round(7 + big * 9), 2 + big, 0.48, 0.06 + big * 0.018, 1.3, 8, 0.25);
-        this.splats.add(event.x, event.z, spec.radius * 2.4, 6, this.time, this.rand(0, TAU));
+        this.splats.add(event.x, event.z, spec.radius * this.rand(2.6, 3.6), 14, this.time, this.rand(0, TAU));
         if (event.kind === 'bulwark' || event.kind === 'leviathan') {
           this.decals.add('wave', event.x, event.z, 0.2, spec.radius * 4, 0.55, C.goo, 0.8);
           this.light(event.x, 1, event.z, C.goo, 7, 0.35);
@@ -921,6 +921,27 @@ export class Vfx {
         this.feedback.shockwave(this.v, 0.7);
         this.feedback.flash(C.tesla, 0.2);
         this.feedback.shake(0.18);
+        break;
+      case 'trait': {
+        const { x, z, radius } = event;
+        if (event.trait === 'heal') { this.decals.add('wave', x, z, 0.2, radius, 0.6, C.sell, 0.45); break; }
+        const wide = event.trait === 'burst';
+        this.splats.add(x, z, radius * this.rand(1.4, 1.9), wide ? 14 : 7, this.time, this.rand(0, TAU));
+        this.burst(x, 0.45, z, C.goo, wide ? 26 : 9, wide ? 3.6 : 2.2, 0.5, wide ? 0.09 : 0.06, 1.8, 7, 0.25);
+        if (wide) this.puff(x, 0.3, z, 4, 0.4, 0.4, 0.9);
+        break;
+      }
+      case 'lastStand':
+        this.decals.add('wave', event.x, event.z, 0.4, event.radius, 0.9, C.gold, 2.2);
+        this.decals.add('wave', event.x, event.z, 0.2, event.radius * 0.7, 0.6, C.hot, 1.8);
+        this.burst(event.x, 0.8, event.z, C.spark, 40, 6, 0.8, 0.08);
+        this.v.set(event.x, 0.7, event.z);
+        this.feedback.shockwave(this.v, 0.8);
+        this.feedback.shake(0.3);
+        break;
+      case 'cache':
+        this.decals.add('wave', event.x, event.z, 0.2, 1.3, 0.6, C.gold, 1.2);
+        this.burst(event.x, 0.4, event.z, C.gold, 16, 2.4, 0.6, 0.06);
         break;
       case 'bossPhase':
         this.decals.add('wave', event.x, event.z, 0.3, 2.8, 0.7, C.enemy, 1.8);

@@ -72,13 +72,13 @@ test('every tower kind and level has a model, and upgrades show', () => {
   }
 });
 
-test('bug textures are packed three by two, one cell per kind', () => {
+test('bug textures are packed four by three, one cell per kind', () => {
   const kinds = Object.keys(SWARM) as (keyof typeof SWARM)[];
   const cells = kinds.map((kind) => atlasCell(kind));
-  expect(new Set(cells.map((c) => `${c.column},${c.row}`)).size).toBe(6);
+  expect(new Set(cells.map((c) => `${c.column},${c.row}`)).size).toBe(12);
   for (const c of cells) {
-    expect(c.column).toBeLessThan(3);
-    expect(c.row).toBeLessThan(2);
+    expect(c.column).toBeLessThan(4);
+    expect(c.row).toBeLessThan(3);
   }
   for (const name of ['atlas-color.webp', 'atlas-normal.webp', 'atlas-orm.webp', 'atlas-glow.webp']) {
     const bytes = statSync(asset('swarm', name)).size;

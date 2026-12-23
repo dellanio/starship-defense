@@ -2,6 +2,8 @@
 
 Run from the project root, for every bug or only the named ones:
   blender --background --factory-startup --python-exit-code 1 --python tools/blender/meshy_bug.py [-- queen flyer]
+or, where no Blender is installed, with its Python module (`pip install bpy==4.5.18`, Python 3.11):
+  python tools/blender/meshy_bug.py -- queen flyer
 
 Input is art/meshy/<name>-source.glb (copies of the Meshy downloads: their own folder names
 overflow the Windows path limit in Blender). Each limb is separated, stored relative to its hip
@@ -15,18 +17,22 @@ import math
 import os
 import sys
 
+import bpy  # first: as a plain Python module it is what brings bmesh and mathutils in
 import bmesh
-import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
 ROOT = os.getcwd()
+# What shines on a body: which paint of the base colour, and the light it gives.
+GREEN = dict(paint=lambda r, g, b: (g - np.maximum(r, b) - 0.03) / 0.1, light=(0.25, 1.0, 0.12))
+ACID = dict(paint=lambda r, g, b: (np.minimum(r, g) - b - 0.22) / 0.12, light=(0.3, 0.42, 0.02))
+AMBER = dict(paint=lambda r, g, b: (r - b - 0.36) / 0.12, light=(0.75, 0.34, 0.05))
 OVERLAP = 0.022  # the body keeps this much of a cut limb root, hiding the joint
 
 
-def box(cut, ymin, ymax, zmin=None):
-    """Everything further than `cut` from the spine inside a y band is the limb."""
-    return dict(how='box', cut=cut, y=(ymin, ymax), zmin=zmin)
+def box(cut, ymin, ymax, zmin=None, zmax=None):
+    """Everything further than `cut` from the spine inside a y band is the limb (above zmin, below zmax: a belly wider than the hips stays on the body)."""
+    return dict(how='box', cut=cut, y=(ymin, ymax), zmin=zmin, zmax=zmax)
 
 
 def isle(ymin, ymax, near, far):
@@ -36,6 +42,11 @@ def isle(ymin, ymax, near, far):
 
 def eyes(ymax, verts, wide=1.0, zmin=-1.0, ymin=-1.0):
     return dict(y=(ymin, ymax), verts=verts, wide=wide, zmin=zmin)
+
+
+def ball(x, y, z, radius):
+    """Eyes modelled into the head: the skin within `radius` of a point, mirrored."""
+    return dict(ball=((x, y, z), radius))
 
 
 # limbs: front to back along one side; the other side mirrors it.
@@ -64,10 +75,38 @@ BUGS = {
         limbs=[('forewing', 'wing', box(0.085, -0.16, 0.03, zmin=0.04)),
                ('hindwing', 'wing', box(0.085, 0.03, 0.27, zmin=0.04))]),
     'queen': dict(
-        kind='leviathan', width=2.5, near=16000, far=7000, textures=1024, eye=0xff3208, glow=0.55, sac=True,
+        kind='leviathan', width=2.5, near=16000, far=7000, textures=1024, eye=0xff3208, glow=0.55, sac=GREEN,
         eyes=eyes(-0.26, (60, 200), wide=0.08, zmin=-0.02),
         limbs=[('claw', 'scythe', isle(-0.3, -0.1, 0.15, 0.23)), ('front', 'walk', isle(-0.22, -0.07, 0.3, 0.45)),
                ('mid', 'walk', isle(-0.03, 0.06, 0.3, 0.45)), ('rear', 'walk', isle(0.12, 0.3, 0.28, 0.45))]),
+    # The six of 2026-12-23 (Meshy tasks in art/meshy/tasks-2026-12-23.json).
+    'spitter': dict(
+        kind='spitter', width=1.2, near=6000, far=1900, textures=1024, eye=0xff3a10, glow=0.5, sac=ACID,
+        eyes=eyes(-0.2, (90, 110), wide=0.08, zmin=-0.06),
+        limbs=[('front', 'walk', box(0.19, -0.42, -0.1, zmax=-0.06)), ('mid', 'walk', box(0.19, -0.1, 0.13, zmax=-0.06)),
+               ('rear', 'walk', box(0.19, 0.13, 0.5, zmax=-0.06))]),
+    'bloater': dict(
+        kind='bloater', width=1.45, near=6000, far=1900, textures=1024, eye=0xc8ff30, glow=0.4,
+        eyes=ball(0.07, -0.25, -0.01, 0.04),
+        limbs=[('front', 'walk', box(0.15, -0.42, -0.1, zmax=-0.035)), ('mid', 'walk', box(0.15, -0.1, 0.08, zmax=-0.035)),
+               ('rear', 'walk', box(0.15, 0.08, 0.42, zmax=-0.035))]),
+    'mender': dict(
+        kind='mender', width=1.15, near=6000, far=1900, textures=1024, eye=0xffb040, glow=0.45, sac=AMBER,
+        eyes=eyes(-0.28, (110, 118), wide=0.08, zmin=-0.15),
+        limbs=[('front', 'walk', isle(-0.4, -0.15, 0.3, 0.45)), ('mid', 'walk', isle(-0.12, 0.02, 0.45, 0.55)),
+               ('rear', 'walk', isle(0.1, 0.35, 0.3, 0.45))]),
+    'howler': dict(
+        kind='howler', width=1.35, near=6000, far=1900, textures=1024, eye=0xffa020, glow=0.5,
+        eyes=eyes(-0.27, (85, 95), wide=0.08, zmin=-0.09),
+        limbs=[('front', 'walk', box(0.235, -0.5, 0.0)), ('rear', 'walk', box(0.235, 0.0, 0.5))]),
+    'burrower': dict(
+        kind='burrower', width=0.9, near=5000, far=1700, textures=1024, eye=0x30ff70, glow=0.4,
+        eyes=eyes(-0.33, (80, 90), wide=0.07, zmin=0.0),
+        limbs=[('front', 'walk', box(0.18, -0.5, -0.12, zmax=0.02)), ('rear', 'walk', box(0.2, 0.12, 0.5, zmax=0.07))]),
+    'stalker': dict(
+        kind='stalker', width=0.98, near=5000, far=1700, textures=1024, eye=0xffa030, glow=0.45,
+        eyes=ball(0.055, -0.295, -0.14, 0.035),
+        limbs=[('front', 'walk', box(0.105, -0.5, -0.05)), ('rear', 'walk', box(0.105, -0.05, 0.4, zmax=0.05))]),
 }
 WING_PHASE = {'forewing': 0.0, 'hindwing': 1.2}
 
@@ -129,6 +168,14 @@ def load(name):
 
 def find_eyes(spec, pieces):
     rule, found = spec['eyes'], []
+    if 'ball' in rule:
+        (x, y, z), radius = rule['ball']
+        for side in (1, -1):
+            at = Vector((side * x, y, z))
+            faces = [f for p in pieces for f in p['faces'] if (f.calc_center_median() - at).length <= radius]
+            assert len(faces) >= 12, f'eyes: {len(faces)} faces in the ball'
+            found.append(measure(faces))
+        return found
     for p in pieces:
         c = p['centre']
         if (rule['verts'][0] <= p['count'] <= rule['verts'][1] and rule['y'][0] <= c.y <= rule['y'][1]
@@ -164,6 +211,8 @@ def segment(spec, obj):
                 ids = set()
                 for f in bm.faces:
                     c = f.calc_center_median()
+                    if rule['zmax'] is not None and c.z > rule['zmax']:
+                        continue
                     if (side * c.x > rule['cut'] and rule['y'][0] <= c.y <= rule['y'][1] and f.index not in eye_ids
                             and (rule['zmin'] is None or c.z >= rule['zmin'])):
                         ids.add(f.index)
@@ -265,22 +314,23 @@ def save_webp(image, path, size, quality):
     copy.save(quality=quality)
 
 
-def glow_map(colour, path, size):
-    """The queen's egg sac: whatever is painted green in the base colour shines."""
+def glow_map(colour, path, size, sac):
+    """The queen's egg sac, the Spitter's bladders, the Mender's lamp: whatever is painted that colour shines."""
     copy = colour.copy()
     copy.scale(size, size)
     pixels = np.empty(size * size * 4, dtype=np.float32)
     copy.pixels.foreach_get(pixels)
     rgba = pixels.reshape(-1, 4)
-    green = np.clip((rgba[:, 1] - np.maximum(rgba[:, 0], rgba[:, 2]) - 0.03) / 0.1, 0, 1)
+    lit = np.clip(sac['paint'](rgba[:, 0], rgba[:, 1], rgba[:, 2]), 0, 1)
     out = bpy.data.images.new('glow', size, size, alpha=False)
     data = np.ones_like(rgba)
-    data[:, 0], data[:, 1], data[:, 2] = green * 0.25, green, green * 0.12
+    for channel in range(3):
+        data[:, channel] = lit * sac['light'][channel]
     out.pixels.foreach_set(data.ravel())
     out.filepath_raw = path
     out.file_format = 'WEBP'
     out.save(quality=85)
-    print(f'GLOW {(green > 0.5).mean():.4f} of the texture')
+    print(f'GLOW {(lit > 0.5).mean():.4f} of the texture')
 
 
 def build(name, spec):
@@ -372,7 +422,7 @@ def build(name, spec):
     save_webp(maps['normal'], os.path.join(out, 'normal.webp'), size, 90)
     save_webp(maps['orm'], os.path.join(out, 'orm.webp'), size // 2, 88)
     if spec.get('sac'):
-        glow_map(maps['color'], os.path.join(out, 'glow.webp'), size // 2)
+        glow_map(maps['color'], os.path.join(out, 'glow.webp'), size // 2, spec['sac'])
 
     bpy.ops.object.select_all(action='DESELECT')
     for obj in exported:

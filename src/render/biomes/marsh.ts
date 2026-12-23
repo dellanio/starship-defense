@@ -89,15 +89,26 @@ export function createMarsh(ctx: BiomeContext): BiomeHandle {
 
   // Acid pools: dark olive liquid in a ring of sulphur crust; the only warm colour on the ground.
   const pools = scatter({ rng, count: low ? 7 : 10, area, blocked: (x, z) => [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]].some(([dx, dz]) => taken(x + dx, z + dz)), minGap: 4.5 });
-  const disc = new THREE.CircleGeometry(1, 26).rotateX(-PI / 2);
-  const crust = instanced(disc, new THREE.MeshStandardMaterial({ color: CRUST, roughness: 0.95, metalness: 0 }), pools.length);
-  const acid = instanced(disc.clone(), new THREE.MeshStandardMaterial({ color: ACID, roughness: 0.12, metalness: 0.1 }), pools.length);
+  // A ragged shore, and a crust that thins out into the mud instead of ending in a painted ring.
+  const shore = (fade: boolean) => {
+    const g = new THREE.RingGeometry(0.001, 1, 36, 6).rotateX(-PI / 2), at = g.attributes.position, tint = new Float32Array(at.count * 4).fill(1);
+    for (let i = 0; i < at.count; i++) {
+      const x = at.getX(i), z = at.getZ(i), d = Math.hypot(x, z) || 1, a = Math.atan2(z, x);
+      const push = 0.86 + noise2(Math.cos(a) * 2.2 + 5, Math.sin(a) * 2.2 + 9) * 0.3;
+      at.setXYZ(i, x * push, at.getY(i), z * push);
+      if (fade) tint[i * 4 + 3] = THREE.MathUtils.clamp((1 - d) * 5, 0, 1);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(tint, 4));
+    return g;
+  };
+  const crust = instanced(shore(true), new THREE.MeshStandardMaterial({ color: new THREE.Color(CRUST).multiplyScalar(0.5), roughness: 0.95, metalness: 0, vertexColors: true, transparent: true, depthWrite: false }), pools.length);
+  const acid = instanced(shore(false), new THREE.MeshStandardMaterial({ color: ACID, roughness: 0.12, metalness: 0.1 }), pools.length);
   pools.forEach((pool, i) => {
     const rx = 1.3 + pool.scale * 0.9, rz = rx * (0.55 + noise2(pool.x, pool.z) * 0.35);
     let y = ground(pool.x, pool.z);
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.max(y, ground(pool.x + dx * rx * 1.2, pool.z + dz * rz * 1.2));
     q.setFromEuler(e.set(0, pool.yaw, 0));
-    crust.setMatrixAt(i, m.compose(p.set(pool.x, y + 0.045, pool.z), q, s.set(rx * 1.12, 1, rz * 1.12)));
+    crust.setMatrixAt(i, m.compose(p.set(pool.x, y + 0.045, pool.z), q, s.set(rx * 1.3, 1, rz * 1.3)));
     acid.setMatrixAt(i, m.compose(p.set(pool.x, y + 0.06, pool.z), q, s.set(rx, 1, rz)));
   });
   crust.receiveShadow = acid.receiveShadow = true;
@@ -108,7 +119,7 @@ export function createMarsh(ctx: BiomeContext): BiomeHandle {
   mossSpots.forEach((spot, i) => {
     const k = spot.scale;
     moss.setMatrixAt(i, m.compose(p.set(spot.x, ground(spot.x, spot.z) + 0.02, spot.z), q.setFromEuler(e.set(0, spot.yaw, 0)), s.set(0.7 + k, 0.22 + k * 0.12, 0.6 + k * 0.8)));
-    moss.setColorAt(i, color.set(0x41564c).lerp(new THREE.Color(0x6f877b), noise2(spot.x * 0.4, spot.z * 0.4)).multiplyScalar(0.75 + k * 0.15));
+    moss.setColorAt(i, color.set(0x2c3a31).lerp(new THREE.Color(0x4d5f54), noise2(spot.x * 0.4, spot.z * 0.4)).multiplyScalar(0.75 + k * 0.15));
   });
   moss.receiveShadow = true;
 
@@ -153,8 +164,8 @@ export function createMarsh(ctx: BiomeContext): BiomeHandle {
 
   // Seed bladders drifting a few metres up.
   const bladderSpots = scatter({ rng, count: low ? 10 : 18, area, blocked: taken, minGap: 2.5 });
-  const bladders = instanced(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0xd9ddcc, roughness: 0.45, metalness: 0, transparent: true, opacity: 0.85 }), bladderSpots.length);
-  const lift = bladderSpots.map((b) => ({ ...b, y: 1.4 + b.scale * 1.8, r: 0.16 + b.scale * 0.14 }));
+  const bladders = instanced(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x6d6a45, roughness: 0.6, metalness: 0, transparent: true, opacity: 0.7 }), bladderSpots.length);
+  const lift = bladderSpots.map((b) => ({ ...b, y: 1.4 + b.scale * 1.8, r: 0.07 + b.scale * 0.06 }));
 
   // Pollen in the air and a low pearl mist over the water.
   const seed = Math.floor(rng() * 1e6);

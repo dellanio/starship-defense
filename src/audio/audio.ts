@@ -482,6 +482,18 @@ export class AudioEngine {
           this.tone({ from: 115 - i * 8, to: 26, duration: 0.55, gain: 0.34, delay: i * 0.07, attack: 0.002 });
         }
         break;
+      case 'trait':
+        if (event.trait === 'burst' && this.gate('burst', 0.12)) {
+          this.noise({ duration: 0.22, gain: 0.16, from: 900, to: 180, type: 'lowpass', attack: 0.004 });
+          this.tone({ type: 'sine', from: 150, to: 48, duration: 0.18, gain: 0.18, attack: 0.004 });
+        } else if (event.trait === 'spit' && this.gate('spit', 0.2)) this.noise({ duration: 0.18, gain: 0.07, from: 2600, to: 700, type: 'bandpass', attack: 0.01 });
+        break;
+      case 'lastStand':
+        this.tone({ type: 'sawtooth', from: 70, to: 210, duration: 0.8, gain: 0.26, filter: 900, attack: 0.05 });
+        this.noise({ duration: 0.9, gain: 0.2, from: 500, to: 2400, type: 'lowpass', attack: 0.02 });
+        this.chime([392, 523, 659], 0.12, 0.1, 0.5);
+        break;
+      case 'cache': this.chime([523, 659, 784], 0.1); break;
       case 'bossPhase':
         this.tone({ type: 'sawtooth', from: 140, to: 44, duration: 0.9, gain: 0.3, filter: 800 });
         break;
