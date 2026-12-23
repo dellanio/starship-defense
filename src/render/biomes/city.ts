@@ -4,6 +4,7 @@ import { groundHeight, noise2 } from '../terrain.ts';
 import { scatter } from '../scenery/scatter.ts';
 import { WeatherVolume } from '../scenery/weather.ts';
 import { windMaterial, windPhases } from '../scenery/wind.ts';
+import { asBuilding } from '../buildings.ts';
 import { fanGeometry } from './marsh.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
 
@@ -70,7 +71,7 @@ export function createCity(ctx: BiomeContext): BiomeHandle {
   // The lane camera stands south: whatever is tall stays beyond the far edge of the board.
   const hides = (z: number) => ctx.layout === 'lane' && z > -board.flatZ;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const concrete = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+  const concrete = asBuilding(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }), 'concrete', { low });
   const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadow = false) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
     mesh.count = count;

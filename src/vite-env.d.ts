@@ -41,6 +41,8 @@ interface Window {
     siegeFx: { holes: number; warning: boolean; convoy: boolean; trail: number } | null;
     siegeGround: { outpost: { hp: number; maxHp: number } | null; holes: number; holeNext: { col: number; row: number } | null; convoy: { x: number; z: number; hp: number } | null; saved: number; lost: number } | null;
     field: { burrows: number; rocks: number; landmark: string; landmarkModel?: 'block' | 'meshy'; landmarkArt?: string; [extra: string]: number | string | undefined };
+    /** Whose sky lights the buildings, through a map (desktop) or the shader (phones), and whether their occlusion pass runs. */
+    buildingLight: { sky: string; map: boolean; occlusion: boolean };
     camera: { mode: 'auto' | 'manual'; focus: 'base' | 'invasion' | 'queen' | 'side'; zoom: number; distance: number; held: boolean; decisions: number; elevation: number };
     quality: string;
     resolutionScale: number;

@@ -1099,6 +1099,7 @@ export class Game {
       boss: () => game.view.bossInfo,
       shakes: () => game.view.shakes,
       field: () => game.view.fieldInfo,
+      buildingLight: () => game.view.buildingLight,
       siegeFx: () => game.view.siegeFxInfo,
       siegeGround: () => (game.siege ? { outpost: game.siege.outpost ? { hp: game.siege.outpost.hp, maxHp: game.siege.outpost.maxHp } : null, holes: game.siege.holes.length, holeNext: game.siege.holeNext, convoy: game.siege.convoy ? { x: game.siege.convoy.x, z: game.siege.convoy.z, hp: game.siege.convoy.hp } : null, saved: game.siege.saved, lost: game.siege.lost } : null),
       camera: () => ({ mode: game.view.rig.manual ? 'manual' : 'auto', focus: game.focus.kind, zoom: game.view.rig.zoom, distance: game.view.rig.currentDistance, held: game.heldNow, decisions: game.decisions, elevation: game.view.rig.elevation }),

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+import { BuildingOcclusionPass } from './buildingOcclusion.ts';
 
 export type Quality = 'high' | 'low';
 
@@ -46,6 +47,9 @@ const ImpactShader = {
       color += vec3(0.5, 0.0, 0.04) * uDanger * (1.0 - vignette);
       color += uFlash.rgb * uFlash.a;
       gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
+      // Last pass, straight to the screen: tone mapping and output colours here save a full-screen pass of their own.
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
 };
 
@@ -53,21 +57,23 @@ export class PostPipeline {
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
   private readonly impact: ShaderPass;
-  private readonly output = new OutputPass();
+  /** Desktop only. */
+  private readonly occlusion: BuildingOcclusionPass | null = null;
   private readonly waves: { position: THREE.Vector3; age: number; strength: number }[] =
     [0, 1, 2].map(() => ({ position: new THREE.Vector3(), age: 9, strength: 0 }));
   private kickAmount = 0;
   private readonly projected = new THREE.Vector3();
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, private quality: Quality) {
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, private quality: Quality) {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
+    if (quality === 'high') target.depthTexture = new THREE.DepthTexture(1, 1);
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
+    if (quality === 'high') this.composer.addPass(this.occlusion = new BuildingOcclusionPass(camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.46, 0.34, 1.05);
     this.composer.addPass(this.bloom);
     this.impact = new ShaderPass(ImpactShader);
     this.composer.addPass(this.impact);
-    this.composer.addPass(this.output);
   }
 
   /** The buffer the scene is drawn into: shaders compiled ahead of time must target it, not the screen. */
@@ -81,6 +87,10 @@ export class PostPipeline {
     this.bloom.setSize(width * dpr * scale, height * dpr * scale);
     this.impact.uniforms.uAspect.value = width / height;
   }
+
+  get occluding(): boolean { return (this.occlusion?.strength ?? 0) > 0; }
+
+  setOcclusion(on: boolean): void { if (this.occlusion) this.occlusion.strength = on ? 1 : 0; }
 
   /** The colour grade of the look on show; null is the neutral one of free play. */
   setGrade(grade: { contrast: number; saturation: number; shadow: readonly [number, number, number]; vignette: number } | null): void {
@@ -125,9 +135,9 @@ export class PostPipeline {
   }
 
   dispose(): void {
+    this.occlusion?.dispose();
     this.bloom.dispose();
     this.impact.dispose();
-    this.output.dispose();
     this.composer.dispose();
   }
 }

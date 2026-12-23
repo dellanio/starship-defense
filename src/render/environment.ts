@@ -12,6 +12,7 @@ import { Builder, createGearMaterial, type Materials, type ModelPart } from './k
 import type { LandmarkArt } from './landmarks.ts';
 import { groundHeight, noise2, outside, smoothstep } from './terrain.ts';
 import { BIOMES, type BiomeHandle } from './biomes/index.ts';
+import { asBuilding, ContactShade, STOREY, type Footprint } from './buildings.ts';
 import { playable } from './scenery/scatter.ts';
 import { windTime } from './scenery/wind.ts';
 
@@ -59,6 +60,10 @@ export class Environment {
   private readonly burrowPulse = { value: 0 };
   private readonly ampMarkers: THREE.Object3D[] = [];
   private readonly matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 });
+  /** Concrete and painted metal of the constructions, lit and weathered as buildings (buildings.ts); made when first asked for. */
+  private masonry: THREE.MeshStandardMaterial | null = null;
+  private steelwork: THREE.MeshStandardMaterial | null = null;
+  private readonly footprints: Footprint[] = [];
   private readonly beacon = new THREE.MeshBasicMaterial({ color: 0xff2a14 });
   private lamp: THREE.PointLight | null = null;
   readonly corePosition: THREE.Vector3;
@@ -128,6 +133,7 @@ export class Environment {
       this.biome = biome({ group: this.group, backdrop: this.backdrop, look, layout, map, board: this.board, rng, low: lowQuality, materials, blocked: playable(layout, map) });
       Object.assign(this.info, this.biome.info);
     }
+    this.createContactShade();
   }
 
   private part(part: ModelPart, hull: THREE.Material = this.materials.hull, shadows = true, parent: THREE.Object3D = this.group): THREE.Group {
@@ -224,6 +230,27 @@ export class Environment {
     }
     mesas.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.backdrop.add(new THREE.Mesh(mesas, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  }
+
+  /** Sky and horizon, for whoever needs them as light. */
+  get sky(): THREE.Object3D { return this.backdrop; }
+
+  private get wall(): THREE.MeshStandardMaterial {
+    return this.masonry ??= asBuilding(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }), 'concrete', { low: this.lowQuality });
+  }
+
+  private get steel(): THREE.MeshStandardMaterial {
+    if (this.steelwork) return this.steelwork;
+    return this.steelwork = asBuilding(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 }), 'metal', { low: this.lowQuality });
+  }
+
+  /** The shade every building throws on the ground it stands on, in one draw call. */
+  private createContactShade(): void {
+    if (!this.footprints.length) return;
+    const shade = new ContactShade(this.footprints.length);
+    for (const foot of this.footprints) shade.add(foot);
+    shade.end();
+    this.group.add(shade.mesh);
   }
 
   bakeBackdrop(renderer: THREE.WebGLRenderer): THREE.CubeTexture {
@@ -699,8 +726,9 @@ export class Environment {
       return { part: b.build(), matrix: new THREE.Matrix4().makeTranslation(x, 0, z) };
     });
     if (!houses.length) return;
-    this.part(this.bake(houses), this.matte, true).name = 'houses';
+    this.part(this.bake(houses), this.wall, true).name = 'houses';
     for (const { part } of houses) { part.hull?.dispose(); part.glow?.dispose(); }
+    for (const [c, r] of this.laneMap.blocked) this.footprints.push({ x: tileX(c), z: tileZ(r), w: 0.88, d: 0.84, soft: 0.35 });
     this.info.houses = houses.length;
   }
 
@@ -747,8 +775,14 @@ export class Environment {
     metal.box([0.8, 0.07, 0.8], GUNMETAL, [wallX, 1.3, postZ], [0, 0, 0], 0.02);
     metal.box([0.66, 0.2, 0.66], OLIVE, [wallX, 1.45, postZ], [0, 0, 0], 0.03);
     metal.box([0.03, 0.07, 0.4], LAMP, [wallX - 0.34, 1.47, postZ], [0, 0, 0], 0, 1.8);
-    for (const part of [{ p: matte.build(), m: this.matte }, { p: metal.build(), m: this.materials.hull }]) {
+    for (const part of [{ p: matte.build(), m: this.wall }, { p: metal.build(), m: this.steel }]) {
       this.part(part.p, part.m as THREE.Material).position.set(x, 0, z);
+    }
+
+    this.footprints.push({ x: x + 0.35, z, w: 1.5, d: 1.7, soft: 0.6 }, { x: x + wallX, z: postZ + z, w: 0.62, d: 0.62 });
+    for (const s of [-1, 1]) {
+      const from = s < 0 ? -reach : z + 1.3, to = s < 0 ? z - 1.3 : reach;
+      this.footprints.push({ x: x + wallX, z: (from + to) / 2, w: 0.3, d: Math.max(0.1, to - from), soft: 0.35 });
     }
 
     // Alarm beacon: dim in peace, bright when something gets through.
@@ -943,14 +977,18 @@ export class Environment {
     if (map.tallList.length) {
       // What is left of a city block: a concrete shell of uneven height, dark window rows, a broken top.
       const blocks = map.tallList.map((t) => {
-        const b = new Builder(!this.lowQuality), h = 0.95 + this.rng() * 0.75;
+        const b = new Builder(!this.lowQuality);
+        // Whole storeys under a parapet; the windows are drawn by the facade material.
+        const h = STOREY * (3 + Math.floor(this.rng() * 3)) + 0.02;
         b.box([0.96, h, 0.96], 0x5b5a52, [0, h / 2, 0], [0, 0, 0], 0.01);
-        for (let y = 0.3; y < h - 0.15; y += 0.3) { b.box([0.98, 0.09, 0.7], 0x1c1d1a, [0, y, 0], [0, 0, 0], 0); b.box([0.7, 0.09, 0.98], 0x1c1d1a, [0, y, 0], [0, 0, 0], 0); }
+        for (const s of [-1, 1]) { b.box([0.98, 0.12, 0.06], 0x6a685f, [0, h + 0.04, s * 0.46], [0, 0, 0], 0); b.box([0.06, 0.12, 0.86], 0x6a685f, [s * 0.46, h + 0.04, 0], [0, 0, 0], 0); }
         b.box([0.5, 0.22, 0.44], 0x4a4942, [(this.rng() - 0.5) * 0.4, h + 0.09, (this.rng() - 0.5) * 0.4], [0, this.rng(), 0.12], 0.01);
         b.box([0.3, 0.1, 0.6], 0x3c3b36, [(this.rng() - 0.5) * 0.5, h + 0.04, (this.rng() - 0.5) * 0.3], [0.1, this.rng() * 2, 0], 0.01);
         return { part: b.build(), matrix: new THREE.Matrix4().makeTranslation(siege.tileX(t.col), 0, siege.tileZ(t.row)) };
       });
-      this.part(this.bake(blocks), this.matte, true);
+      this.part(this.bake(blocks), asBuilding(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), 'facade',
+        { low: this.lowQuality, tile: new THREE.Vector2(siege.tileX(0), siege.tileZ(0)) }), true).name = 'city-blocks';
+      for (const t of map.tallList) this.footprints.push({ x: siege.tileX(t.col), z: siege.tileZ(t.row), w: 0.96, d: 0.96, soft: 0.5 });
       for (const { part } of blocks) { part.hull?.dispose(); part.glow?.dispose(); }
     }
     if (map.outpost) {
@@ -965,7 +1003,7 @@ export class Environment {
       b.box([0.1, 0.16, 0.1], 0x2c2e26, [0.42, 0.5, 0.18], [0, 0, 0], 0.01);
       b.cyl(0.035, 0.035, 0.6, 6, 0x6b6258, [0.2, 0.1, -0.3], [0, 0, PI / 2]);
       b.torus(0.47, 0.022, WARNING, [0, 0.07, 0], undefined, 0, PI * 2, 4);
-      const pump = this.part(b.build(), this.materials.hull, true);
+      const pump = this.part(b.build(), this.steel, true);
       pump.position.set(siege.tileX(map.outpost.col), 0, siege.tileZ(map.outpost.row));
       this.info.outpost = `${map.outpost.col},${map.outpost.row}`;
     }
@@ -1121,7 +1159,7 @@ export class Environment {
     // Pipes across the salt.
     b.cyl(0.11, 0.11, 6, 10, STEEL, [-1.1, 0.42, 1.25], [0, 0, PI / 2]);
     b.cyl(0.11, 0.11, 2.6, 10, STEEL, [1.9, 0.42, 1.25], [PI / 2, 0, 0]);
-    const model = this.part(b.build(), this.matte);
+    const model = this.part(b.build(), this.wall);
     model.position.set(-9.6, 0, -14.4);
     model.rotation.y = 0.5;
     model.scale.setScalar(1.35);
@@ -1168,7 +1206,7 @@ export class Environment {
         b.cyl(0.1, 0.32, 1, 9, 0x5a3a26, [0, 0.5, 0]);
         b.cyl(0.2, 0.22, 0.3, 9, 0x6b4529, [0.25, 0.15, 0.1]);
     }
-    const group = this.part(b.build(), this.matte);
+    const group = this.part(b.build(), this.wall);
     group.position.set(place.x, groundHeight(place.x, place.z, this.board) - 0.02, place.z);
     group.rotation.y = place.yaw;
     group.scale.setScalar(place.height);
@@ -1182,7 +1220,7 @@ export class Environment {
   setLandmark(art: LandmarkArt | null): void {
     if (this.disposed || !art || !this.landmark || this.landmark.art) return;
     const place = this.look.place!;
-    const material = createGearMaterial(art.maps, this.lowQuality);
+    const material = asBuilding(createGearMaterial(art.maps, this.lowQuality), 'textured', { low: this.lowQuality });
     const mesh = new THREE.Mesh(this.lowQuality ? art.lod : art.geometry, material);
     // A phone redraws its shadow map every time the board changes: the landmark stands far from it and would be a tenth of that frame.
     mesh.castShadow = !this.lowQuality;
@@ -1221,7 +1259,7 @@ export class Environment {
     for (const [x, y, z, r] of [[-4.2, 5.0, -0.5, 0.5], [-4.6, 4.6, 0.6, 0.7], [5.8, 5.0, -0.4, -0.4]]) b.box([1.8, 0.1, 0.1], STEEL, [x, y, z], [0, 0, r], 0.01);
     b.box([1.3, 0.8, 1.2], STONE, [0.6, 0.4, 0.9], [0.2, 0.4, 0.1], 0.04);
     for (const [x, z, s] of [[-1, -1, 0.5], [1.8, 0.3, 0.4], [-0.4, 1.2, 0.35]]) this.boulder(b, x, s * 0.5, z, s, DARK);
-    const model = this.part(b.build(), this.matte);
+    const model = this.part(b.build(), this.wall);
     model.position.set(0.5, -0.4, -10.4);
     model.rotation.y = 0.12;
     model.scale.setScalar(1.25);
@@ -1310,6 +1348,8 @@ export class Environment {
       if (material && material !== this.materials.hull && material !== this.materials.glow) material.dispose();
     });
     this.matte.dispose();
+    this.masonry?.dispose();
+    this.steelwork?.dispose();
     this.beacon.dispose();
   }
 }
