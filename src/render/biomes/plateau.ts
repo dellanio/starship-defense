@@ -4,6 +4,7 @@ import { groundHeight, noise2 } from '../terrain.ts';
 import { scatter } from '../scenery/scatter.ts';
 import { WeatherVolume } from '../scenery/weather.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
+import { asScenery } from '../sceneryLight.ts';
 
 /**
  * Phase 7, Ice Plateau (plan 2026-12-08-cenarios-4-10, Task 9): a windy day on the ice. Fumarole seracs, hollow towers of ice that breathe
@@ -74,8 +75,8 @@ export function createPlateau(ctx: BiomeContext): BiomeHandle {
   const frame = { x0: -16, x1: 16, z0: -14, z1: 9 };
   const area = { x0: -30, x1: 30, z0: -22, z1: 18 };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const ice = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
-  const snow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  const ice = asScenery(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 }), 'rock', { low, facet: 0.35, dust: 0.6, bump: 0.35, base: 0 });
+  const snow = asScenery(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), 'rock', { low, facet: 0, dust: 0.3, strata: 0.2, bump: 0.3, base: 0 });
   const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadow = false) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
     mesh.count = count;

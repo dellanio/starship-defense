@@ -6,6 +6,7 @@ import { scatter } from '../scenery/scatter.ts';
 import { WeatherVolume } from '../scenery/weather.ts';
 import { windMaterial, windPhases } from '../scenery/wind.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
+import { asScenery, clump } from '../sceneryLight.ts';
 
 /**
  * Phase 6, Acid Marsh (plan 2026-12-08-cenarios-4-10, Task 4): acid pools ringed with yellow crust, a carpet of silver moss, sentinel fans that
@@ -115,10 +116,10 @@ export function createMarsh(ctx: BiomeContext): BiomeHandle {
 
   // Silver moss: low cushions in drifts, from sage to a pale silver.
   const mossSpots = scatter({ rng, count: low ? 150 : 280, area, blocked: taken, minGap: 0.55 });
-  const moss = instanced(new THREE.IcosahedronGeometry(0.34, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }), mossSpots.length);
+  const moss = instanced(clump(), asScenery(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }), 'rock', { low, facet: 0, dust: 1, cap: 0, strata: 0, bump: 1.2, base: -0.05, sky: 1.6 }), mossSpots.length);
   mossSpots.forEach((spot, i) => {
     const k = spot.scale;
-    moss.setMatrixAt(i, m.compose(p.set(spot.x, ground(spot.x, spot.z) + 0.02, spot.z), q.setFromEuler(e.set(0, spot.yaw, 0)), s.set(0.7 + k, 0.22 + k * 0.12, 0.6 + k * 0.8)));
+    moss.setMatrixAt(i, m.compose(p.set(spot.x, ground(spot.x, spot.z) + 0.02, spot.z), q.setFromEuler(e.set(0, spot.yaw, 0)), s.set(0.7 + k, 0.22 + k * 0.12, 0.6 + k * 0.8).multiplyScalar(0.34)));
     moss.setColorAt(i, color.set(0x2c3a31).lerp(new THREE.Color(0x4d5f54), noise2(spot.x * 0.4, spot.z * 0.4)).multiplyScalar(0.75 + k * 0.15));
   });
   moss.receiveShadow = true;

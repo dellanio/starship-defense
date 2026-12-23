@@ -6,6 +6,7 @@ import { scatter } from '../scenery/scatter.ts';
 import { flowMaterial } from '../scenery/flow.ts';
 import { WeatherVolume } from '../scenery/weather.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
+import { asScenery } from '../sceneryLight.ts';
 
 /**
  * Phase 9, Ash Fields (plan 2026-12-08-cenarios-4-10, Task 11a): a dead plain of basalt under grey ash. Lava fissures run only through the
@@ -102,7 +103,7 @@ export function createAsh(ctx: BiomeContext): BiomeHandle {
   const lipGeometry = new THREE.BufferGeometry();
   lipGeometry.setAttribute('position', new THREE.Float32BufferAttribute(lipPos, 3));
   lipGeometry.computeVertexNormals();
-  const lipMaterial = new THREE.MeshStandardMaterial({ color: BASALT, roughness: 0.95, metalness: 0 });
+  const lipMaterial = asScenery(new THREE.MeshStandardMaterial({ color: BASALT, roughness: 0.95, metalness: 0 }), 'ground', { low });
   const lip = new THREE.Mesh(lipGeometry, lipMaterial);
   lip.receiveShadow = true;
   const lavaGeometry = new THREE.BufferGeometry();
@@ -133,7 +134,7 @@ export function createAsh(ctx: BiomeContext): BiomeHandle {
 
   // Basalt blocks beyond the board, columnar and cracked.
   const blocks = scatter({ rng, count: low ? 18 : 32, area, blocked: (x, z) => ctx.blocked(x, z) || nearLandmark(x, z), minGap: 1.6 });
-  const blockMesh = instanced(paint(new THREE.CylinderGeometry(0.5, 0.56, 1, 6, 1).translate(0, 0.5, 0), 0x141312, 0x3a3734, 0, 1), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, flatShading: true }), blocks.length, true);
+  const blockMesh = instanced(paint(new THREE.CylinderGeometry(0.5, 0.56, 1, 6, 1).translate(0, 0.5, 0), 0x141312, 0x3a3734, 0, 1), asScenery(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), 'rock', { low, facet: 0.9, dust: 0.6, base: 0 }), blocks.length, true);
   blocks.forEach((f, i) => {
     const h = 0.3 + (f.scale - 0.75) * 2.4;
     blockMesh.setMatrixAt(i, m.compose(p.set(f.x, ground(f.x, f.z) - 0.05, f.z), q.setFromEuler(e.set((noise2(f.x, f.z) - 0.5) * 0.3, f.yaw, (noise2(f.z, f.x) - 0.5) * 0.3)), s.set(0.35 + f.scale * 0.45, h, 0.35 + f.scale * 0.45)));

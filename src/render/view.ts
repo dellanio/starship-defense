@@ -26,6 +26,8 @@ import { Horde } from './horde.ts';
 import { CrateView } from './crates.ts';
 import { createMaterials, SHELL_RIM, shellLook, type Materials } from './kit.ts';
 import { PostPipeline, type Quality } from './post.ts';
+import { bakeBuildingSky, setBuildingSky } from './buildings.ts';
+import { setSceneryDust } from './sceneryLight.ts';
 import { Units } from './units.ts';
 import { Vfx } from './vfx.ts';
 import { Airframes } from './aircraft.ts';
@@ -97,6 +99,8 @@ export class View {
   private readonly ghosts = new Map<TowerKind, THREE.Group>();
   private readonly ghostMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
   private envTarget: THREE.WebGLRenderTarget | null = null;
+  /** The sky of the look on show, prefiltered to light the buildings (desktop), and the look it was made for. */
+  private buildingSky: { target: THREE.WebGLRenderTarget; look: Look } | null = null;
   private time = 0;
   private danger = 0;
   /** When the siege base was last bitten, so a long attack warns once instead of throbbing. */
@@ -154,6 +158,7 @@ export class View {
     this.scene.fog = new THREE.Fog(new THREE.Color(...LOOKS.aurora.fog.color), 30, 74);
     this.createLights();
     this.createEnvironmentMap();
+    this.lightBuildings();
     this.post = new PostPipeline(this.renderer, this.scene, this.rig.camera, quality);
 
     this.rangeMaterial = new THREE.ShaderMaterial({
@@ -217,7 +222,7 @@ export class View {
   private setMode(mode: 'lane' | 'siege'): void {
     if (mode === 'siege' && !this.siege) {
       const environment = new Environment(this.materials, createSeededRandom(11), this.quality === 'low', 'siege');
-      const structures = new Structures(this.materials, this.art.base);
+      const structures = new Structures(this.materials, this.art.base, this.quality === 'low');
       // Moving shadows only where the shadow map is redrawn every frame.
       const soldiers = new SoldierView(this.art.soldier.parts, this.art.soldier.maps, this.quality === 'high');
       const fx = new SiegeFx(this.materials);
@@ -357,6 +362,7 @@ export class View {
     }
     this.applyLook(look);
     this.scene.background = (this.stage?.environment ?? this.environment).bakeBackdrop(this.renderer);
+    this.lightBuildings();
     if (this.width) this.frame();
     this.setMode(this.mode);
   }
@@ -391,6 +397,22 @@ export class View {
   clearStage(): void {
     if (!this.stage && this.look === LOOKS.aurora && this.laneBoard === LANE_BOARD) return;
     this.applyStage(this.mode, LOOKS.aurora, this.mode === 'lane' ? FREE_LANE_MAP : FREE_SIEGE_MAP);
+  }
+
+  /** For the diagnostics: whose sky lights the buildings, through a map or through the shader, and whether their occlusion pass runs. */
+  get buildingLight(): { sky: string; map: boolean; occlusion: boolean } {
+    return { sky: this.look.id, map: this.buildingSky?.look === this.look, occlusion: this.post.occluding };
+  }
+
+  /** Every building is lit by the sky of the look on show. A phone works that sky out in the shader; desktop bakes it into a map. */
+  private lightBuildings(force = false): void {
+    if (!force && this.buildingSky?.look === this.look) return;
+    setBuildingSky(this.look);
+    setSceneryDust(this.look);
+    if (this.quality === 'low') return;
+    const previous = this.buildingSky?.target;
+    this.buildingSky = { target: bakeBuildingSky(this.renderer, (this.stage?.environment ?? this.environment).sky), look: this.look };
+    previous?.dispose();
   }
 
   /** Studio-style IBL made from emissive softboxes, so metals have something to reflect. */
@@ -431,6 +453,8 @@ export class View {
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.post.setSize(width, height, dpr);
+    // The first thing to go when the frame rate does not hold.
+    this.post.setOcclusion(this.resolutionScale > 0.75);
     this.frame();
   }
 
@@ -438,6 +462,7 @@ export class View {
   restore(): void {
     this.scene.background = (this.stage?.environment ?? this.environment).bakeBackdrop(this.renderer);
     this.createEnvironmentMap();
+    this.lightBuildings(true);
     this.shadowRefresh = 1;
   }
 
@@ -760,6 +785,7 @@ export class View {
     this.materials.hull.dispose();
     this.materials.glow.dispose();
     this.materials.textures.forEach((t) => t.dispose());
+    this.buildingSky?.target.dispose();
     this.envTarget?.dispose();
     this.renderer.dispose();
   }

@@ -5,6 +5,7 @@ import type { SiegeMap } from '../../sim/siege/siegeMap.ts';
 import { groundHeight, noise2 } from '../terrain.ts';
 import { scatter } from '../scenery/scatter.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
+import { asScenery } from '../sceneryLight.ts';
 
 /**
  * Phase 4, Mine Seven (plan 2026-12-08-cenarios-4-10, Task 7): dusk over a worked-out mine. Rail lines with ore carts run out from the shafts
@@ -71,7 +72,7 @@ export function createMine(ctx: BiomeContext): BiomeHandle {
   const taken = (x: number, z: number) => ctx.blocked(x, z) || (!!place && Math.hypot(x - place.x, z - place.z) < 3);
   const area = { x0: -30, x1: 30, z0: -24, z1: 24 };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), color = new THREE.Color();
-  const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.15 });
+  const matte = asScenery(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.15 }), 'rock', { low, facet: 0, dust: 0.35, strata: 0, bump: 0.4, base: 0 });
   owned.push({ geometry: new THREE.BufferGeometry(), material: matte });
   const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadow = false) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
@@ -139,7 +140,7 @@ export function createMine(ctx: BiomeContext): BiomeHandle {
   const hp = heapGeometry.attributes.position;
   for (let i = 0; i < hp.count; i++) { const k = 1 + (noise2(hp.getX(i) * 3 + 1, hp.getZ(i) * 3) - 0.5) * 0.35; hp.setXYZ(i, hp.getX(i) * k, hp.getY(i), hp.getZ(i) * k); }
   heapGeometry.translate(0, 0.5, 0).computeVertexNormals();
-  const heapMesh = instanced(heapGeometry, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, flatShading: true }), heaps.length);
+  const heapMesh = instanced(heapGeometry, asScenery(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }), 'rock', { low, facet: 0.35, dust: 0.4, base: 0.05 }), heaps.length);
   owned.push({ geometry: new THREE.BufferGeometry(), material: heapMesh.material as THREE.Material });
   heaps.forEach((h, i) => {
     const r = 1.2 + h.scale * 1.1;

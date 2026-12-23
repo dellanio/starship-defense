@@ -5,6 +5,7 @@ import { scatter } from '../scenery/scatter.ts';
 import { flowMaterial } from '../scenery/flow.ts';
 import { WeatherVolume } from '../scenery/weather.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
+import { asScenery } from '../sceneryLight.ts';
 
 /**
  * Phase 5, Fungus Grove (plan 2026-12-08-cenarios-4-10, Task 8): a damp half-light under giant fungi. Tall stalks in bone and grey ochre with
@@ -69,7 +70,7 @@ export function createGrove(ctx: BiomeContext): BiomeHandle {
   const tallTaken = (x: number, z: number) => taken(x, z) || (Math.abs(x) < 10.4 && z > -6.6 && z < 7.8);
   const area = { x0: -30, x1: 30, z0: -22, z1: 18 };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
+  const matte = asScenery(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 }), 'rock', { low, facet: 0, dust: 0.15, strata: 0.4, bump: 0.35, base: 0 });
   const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadow = false) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
     mesh.count = count;

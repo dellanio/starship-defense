@@ -3,6 +3,7 @@ import type { Side } from '../sim/combat.ts';
 import { BURROWS, COLS, ROWS, tileX, tileZ } from '../sim/siege/map.ts';
 import type { SiegeSim, Structure } from '../sim/siege/siege.ts';
 import type { BaseArt } from './baseModel.ts';
+import { asBuilding, ContactShade } from './buildings.ts';
 import { HealthBars } from './healthBars.ts';
 import { Builder, type Materials, type ModelPart } from './kit.ts';
 
@@ -166,7 +167,9 @@ export class Structures {
   private readonly baseMaterial: THREE.MeshStandardMaterial;
   private readonly beacon = new THREE.MeshBasicMaterial({ color: 0xff2a14 });
   /** Matte masonry: the walls must read against the sand at the tactical distance. */
-  private readonly stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.08 });
+  private readonly stone: THREE.MeshStandardMaterial;
+  private readonly shade = new ContactShade(CAPACITY + 1);
+  private readonly basePlot: { w: number; d: number };
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
@@ -175,7 +178,8 @@ export class Structures {
   private readonly tint = new THREE.Color();
   private barsOn = true;
 
-  constructor(materials: Materials, base: BaseArt) {
+  constructor(materials: Materials, base: BaseArt, low = false) {
+    this.stone = asBuilding(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.08 }), 'concrete', { low });
     const masonry: Materials = { ...materials, hull: this.stone };
     const pool = (part: ModelPart, capacity: number, shadows = true, name = '') => new Pool(this.group, part, masonry, capacity, shadows, name);
     this.pools = {
@@ -183,16 +187,18 @@ export class Structures {
       plate: pool(plate(), CAPACITY * 2, false), rubble: pool(rubble(), CAPACITY, false), footing: pool(footing(), CAPACITY, false),
     };
 
-    this.baseMaterial = new THREE.MeshStandardMaterial({
+    this.baseMaterial = asBuilding(new THREE.MeshStandardMaterial({
       color: new THREE.Color(1.35, 1.32, 1.25), map: base.maps.color, normalMap: base.maps.normal,
       roughnessMap: base.maps.orm, metalnessMap: base.maps.orm, roughness: 0.9, metalness: 0.3,
       emissiveMap: base.maps.glow, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 2.4,
-    });
+    }), 'textured', { low });
     const building = new THREE.Mesh(base.geometry, this.baseMaterial);
     building.name = 'siege-base';
     building.castShadow = true;
     building.receiveShadow = true;
-    this.group.add(building);
+    const box = base.geometry.boundingBox!;
+    this.basePlot = { w: (box.max.x - box.min.x) * 0.8, d: (box.max.z - box.min.z) * 0.8 };
+    this.group.add(building, this.shade.mesh);
     const alarm = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), this.beacon);
     alarm.position.set(0, base.geometry.boundingBox!.max.y + 0.05, 0);
     this.group.add(alarm);
@@ -230,6 +236,8 @@ export class Structures {
     const dt = Math.max(0, Math.min(0.1, time - this.lastTime));
     this.lastTime = time;
     this.bars.begin();
+    this.shade.begin();
+    this.shade.add({ x: 0, z: 0, ...this.basePlot, soft: 0.7 });
     for (const s of sim.structures) {
       const left = Math.max(0, s.hp / s.maxHp);
       if (left < 0.999) this.bars.add(s.x, s.kind === 'post' ? 1.6 : s.kind === 'tower' ? 1.3 : 0.95, s.z, left);
@@ -240,6 +248,10 @@ export class Structures {
       if (s.kind === 'tower') { this.pools.footing.add(this.compose(s.x, 0, s.z, 0), this.tint.setRGB(worn, worn, worn)); continue; }
       const slump = left < 0.33 ? 0.82 : 1;
       const links = wallLinks(at, s.col, s.row);
+      const post = s.kind === 'post', across = links.includes('N') || links.includes('S'), along = links.includes('E') || links.includes('W');
+      // A straight run of wall shades its two faces; a corner or a post shades all round.
+      if (post || (across && along)) this.shade.add({ x: s.x, z: s.z, w: 0.62, d: 0.62, soft: 0.36 });
+      else this.shade.add({ x: s.x, z: s.z, w: 1, d: 0.54, yaw: across ? PI / 2 : 0, soft: 0.34 }, true);
       const gate = s.kind === 'gate';
       let height = slump;
       if (gate) {
@@ -269,6 +281,7 @@ export class Structures {
     for (const r of sim.rubble) this.pools.rubble.add(this.compose(tileX(r.col), 0, tileZ(r.row), (r.col * 7 + r.row * 13) % 6), this.tint);
     for (const pool of Object.values(this.pools)) pool.end();
     this.bars.end(this.barsOn);
+    this.shade.end();
 
     let arrows = 0;
     const preparing = sim.canCallWave;
@@ -306,6 +319,7 @@ export class Structures {
     this.arrowMaterial.dispose();
     this.baseMaterial.dispose();
     this.stone.dispose();
+    this.shade.mesh.material.dispose();
     this.beacon.dispose();
     this.group.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) mesh.geometry.dispose(); });
   }

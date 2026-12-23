@@ -4,8 +4,10 @@ import { groundHeight, noise2 } from '../terrain.ts';
 import { scatter } from '../scenery/scatter.ts';
 import { WeatherVolume } from '../scenery/weather.ts';
 import { windMaterial, windPhases } from '../scenery/wind.ts';
+import { asBuilding } from '../buildings.ts';
 import { fanGeometry } from './marsh.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
+import { asScenery, clump } from '../sceneryLight.ts';
 
 /**
  * Phase 8, Fallen City (plan 2026-12-08-cenarios-4-10, Task 10): a rainy night in a colony town that fell. Broken concrete shells with rebar
@@ -70,7 +72,7 @@ export function createCity(ctx: BiomeContext): BiomeHandle {
   // The lane camera stands south: whatever is tall stays beyond the far edge of the board.
   const hides = (z: number) => ctx.layout === 'lane' && z > -board.flatZ;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const concrete = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+  const concrete = asBuilding(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }), 'concrete', { low });
   const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number, shadow = false) => {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, count));
     mesh.count = count;
@@ -103,10 +105,10 @@ export function createCity(ctx: BiomeContext): BiomeHandle {
   // The flora of Hadra taking the gaps: sage moss in drifts and teal fans.
   const color = new THREE.Color();
   const mossSpots = scatter({ rng, count: low ? 70 : 130, area, blocked: taken, minGap: 0.6 });
-  const moss = instanced(new THREE.IcosahedronGeometry(0.3, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }), mossSpots.length);
+  const moss = instanced(clump(), asScenery(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0 }), 'rock', { low, facet: 0, dust: 1, cap: 0, strata: 0, bump: 1.2, base: -0.05, sky: 1.6 }), mossSpots.length);
   mossSpots.forEach((f, i) => {
     const k = noise2(f.x * 0.6, f.z * 0.6);
-    moss.setMatrixAt(i, m.compose(p.set(f.x, ground(f.x, f.z) + 0.02, f.z), q.setFromEuler(e.set(0, f.yaw, 0)), s.set(0.7 + k, 0.2 + k * 0.1, 0.6 + k * 0.7)));
+    moss.setMatrixAt(i, m.compose(p.set(f.x, ground(f.x, f.z) + 0.02, f.z), q.setFromEuler(e.set(0, f.yaw, 0)), s.set(0.7 + k, 0.2 + k * 0.1, 0.6 + k * 0.7).multiplyScalar(0.3)));
     moss.setColorAt(i, color.set(0x3a4f46).lerp(new THREE.Color(0x667e72), k));
   });
   const fanSpots = scatter({ rng, count: low ? 14 : 26, area, blocked: taken, minGap: 1.2 });

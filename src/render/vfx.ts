@@ -40,8 +40,8 @@ class Particles {
     const material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: this.uniforms,
-      defines: additive ? {} : { SMOKE: 1 },
+      // Fire and smoke are one program: a second one would be compiled for a few lines.
+      uniforms: { ...this.uniforms, uSmoke: { value: !additive } },
       vertexShader: /* glsl */ `
         uniform float uTime;
         attribute vec4 aStart; attribute vec4 aVelocity; attribute vec4 aColor; attribute vec4 aShape;
@@ -74,20 +74,20 @@ class Particles {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying vec3 vColor; varying float vLife; varying float vHeight; varying float vSeed;
+        uniform bool uSmoke; varying vec2 vUv; varying vec3 vColor; varying float vLife; varying float vHeight; varying float vSeed;
         void main() {
           float r = length(vUv);
           if (r > 1.0) discard;
           float ground = smoothstep(-0.02, 0.16, vHeight);
-        #ifdef SMOKE
+          if (uSmoke) {
           float lobes = 0.74 + 0.26 * sin(atan(vUv.y, vUv.x + 1e-5) * 5.0 + vSeed * 20.0 + r * 4.0);
           float alpha = (1.0 - smoothstep(0.25, lobes, r)) * smoothstep(0.0, 0.18, vLife) * (1.0 - vLife) * 0.62;
           gl_FragColor = vec4(vColor, alpha * ground);
-        #else
+          } else {
           float core = pow(max(0.0001, 1.0 - r), 2.2);
           float fade = (1.0 - vLife) * (1.0 - vLife);
           gl_FragColor = vec4(vColor * (core * fade + pow(max(0.0001, 1.0 - r), 7.0) * fade) * ground, 1.0);
-        #endif
+          }
         }`,
     });
     this.mesh = new THREE.Mesh(geometry, material);
