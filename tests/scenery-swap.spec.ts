@@ -52,6 +52,8 @@ test('switching phases frees the old scenery', async ({ page }) => {
   await boot(page, errors);
   const visit = async (stage: string) => {
     await hooks(page, 'startStage', stage, false, stage);
+    // The landmark loads after the field: counted before it lands, the first visit would come out three textures short.
+    await page.waitForFunction(() => window.__THREE_GAME_DIAGNOSTICS__?.field?.landmarkModel === 'meshy', null, { timeout: 20_000 });
     await page.waitForTimeout(2500);
     return (await diag(page)).renderer;
   };
