@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 
 /**
- * Desktop: ambient occlusion in the corners, under the ledges and between the parts of buildings, worked out from the depth already drawn (the
- * scene is not drawn again). Building materials leave alpha 0 in the scene buffer, everything else 1, so nothing but a building is touched, and
- * smoke or a tracer passing in front of one covers the effect too.
+ * Desktop: ambient occlusion in the corners, under the ledges and between the parts of buildings, round stones and on the ground, worked out from the
+ * depth already drawn (the scene is not drawn again). Building and scenery materials leave alpha 0 in the scene buffer, everything else 1, so
+ * towers and insects are never darkened, and smoke or a tracer passing in front covers the effect too.
  */
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
