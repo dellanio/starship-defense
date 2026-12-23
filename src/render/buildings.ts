@@ -13,7 +13,8 @@ export type Surface = 'concrete' | 'metal' | 'facade' | 'textured';
 const srgb = (hex: number) => new THREE.Color(hex);
 const luminance = (c: THREE.Color | THREE.Vector3) => (c instanceof THREE.Color ? c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 : c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722);
 
-const shared = {
+/** The sky of the phase on show, as uniforms: buildings and scenery (sceneryLight.ts) read the same ones. */
+export const sharedSky = {
   uSkyHorizon: { value: new THREE.Vector3() }, uSkyLow: { value: new THREE.Vector3() }, uSkyZenith: { value: new THREE.Vector3() },
   uSkyGround: { value: new THREE.Vector3() }, uSkyKey: { value: new THREE.Vector3() }, uSkyKeyDir: { value: new THREE.Vector3(0, 1, 0) },
   uSkyGain: { value: 1 }, uLift: { value: 1 }, uRelief: { value: null as THREE.Texture | null },
@@ -21,7 +22,18 @@ const shared = {
 const lit = new Set<THREE.MeshStandardMaterial>();
 let sky: THREE.Texture | null = null;
 
-const envIntensity = (m: THREE.Material) => shared.uSkyGain.value * (m.userData.lifted ? shared.uLift.value : 1);
+const envIntensity = (m: THREE.Material) => sharedSky.uSkyGain.value * (m.userData.lifted ? sharedSky.uLift.value : 1) * (m.userData.skyShare ?? 1);
+
+/** Desktop: the material is lit by the baked sky of whatever phase is on show, until it is disposed. */
+export function joinSky(material: THREE.MeshStandardMaterial, share = 1): void {
+  material.userData.skyShare = share;
+  material.envMap = sky;
+  material.envMapIntensity = envIntensity(material);
+  lit.add(material);
+  material.addEventListener('dispose', () => lit.delete(material));
+}
+
+export const reliefMap = () => (sharedSky.uRelief.value ??= reliefTexture());
 
 /** Tiling relief: RG the surface normal, B its height, A cracks and pits. Periodic value noise, so it repeats without a seam. */
 function reliefTexture(size = 256): THREE.DataTexture {
@@ -58,7 +70,7 @@ function reliefTexture(size = 256): THREE.DataTexture {
 }
 
 /** The sky of the phase as light, for phones: a blurred gradient plus a wide lobe around the key light. Replaces three's texture lookups. */
-const ANALYTIC_SKY = /* glsl */ `
+export const ANALYTIC_SKY = /* glsl */ `
 uniform vec3 uSkyHorizon, uSkyLow, uSkyZenith, uSkyGround, uSkyKey, uSkyKeyDir; uniform float uSkyGain, uLift;
 vec3 skyLight(vec3 d, float blur) {
   float up = d.y;
@@ -74,7 +86,7 @@ vec3 getIBLRadiance(const in vec3 viewDir, const in vec3 normal, const in float 
   return skyLight(inverseTransformDirection(r, viewMatrix), roughness);
 }`;
 
-const RELIEF_TEXTURE = /* glsl */ `
+export const RELIEF_TEXTURE = /* glsl */ `
 uniform sampler2D uRelief;
 /** xyz: the push on the world normal; w: height. crack: cracks and pits. */
 vec4 relief(vec3 p, vec3 n, out float crack) {
@@ -85,7 +97,7 @@ vec4 relief(vec3 p, vec3 n, out float crack) {
   return vec4(vec3(0.0, a.y, a.x) * w.x + vec3(b.x, 0.0, b.y) * w.y + vec3(c.xy, 0.0) * w.z, a.b * w.x + b.b * w.y + c.b * w.z);
 }`;
 
-const RELIEF_NOISE = /* glsl */ `
+export const RELIEF_NOISE = /* glsl */ `
 float cell(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 /** Value noise and its slope. */
 vec4 slope(vec3 x) {
@@ -146,9 +158,9 @@ export function asBuilding(material: THREE.MeshStandardMaterial, surface: Surfac
   const uTune = { value: new THREE.Vector4(t.scale, t.bump, t.tone, t.rough) }, uGrime = { value: t.grime };
   // Concrete and metal differ only in these numbers: they share one program.
   const kind = surface === 'metal' ? 'concrete' : surface;
-  if (!low) shared.uRelief.value ??= reliefTexture();
+  if (!low) reliefMap();
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, { uTile, uTune, uGrime });
+    Object.assign(shader.uniforms, sharedSky, { uTile, uTune, uGrime });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBuild;')
       .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
@@ -187,11 +199,8 @@ export function asBuilding(material: THREE.MeshStandardMaterial, surface: Surfac
   };
   material.customProgramCacheKey = () => `building-1-${kind}-${low ? 'low' : 'high'}`;
   if (!low) {
-    material.envMap = sky;
     material.userData.lifted = surface === 'textured';
-    material.envMapIntensity = envIntensity(material);
-    lit.add(material);
-    material.addEventListener('dispose', () => lit.delete(material));
+    joinSky(material);
   }
   return material;
 }
@@ -200,27 +209,27 @@ export function asBuilding(material: THREE.MeshStandardMaterial, surface: Surfac
 export function setBuildingSky(look: Look): void {
   const night = !!(look as Partial<CampaignLook>).night;
   const key = srgb(look.lights.key.color), ground = srgb(look.ground.sand).multiplyScalar(night ? 0.1 : 0.32);
-  shared.uSkyHorizon.value.set(...look.sky.horizon);
-  shared.uSkyLow.value.set(...look.sky.low);
-  shared.uSkyZenith.value.set(...look.sky.zenith);
-  shared.uSkyGround.value.set(ground.r, ground.g, ground.b);
-  const mean = luminance(shared.uSkyHorizon.value) * 0.3 + luminance(shared.uSkyLow.value) * 0.3 + luminance(shared.uSkyZenith.value) * 0.4;
+  sharedSky.uSkyHorizon.value.set(...look.sky.horizon);
+  sharedSky.uSkyLow.value.set(...look.sky.low);
+  sharedSky.uSkyZenith.value.set(...look.sky.zenith);
+  sharedSky.uSkyGround.value.set(ground.r, ground.g, ground.b);
+  const mean = luminance(sharedSky.uSkyHorizon.value) * 0.3 + luminance(sharedSky.uSkyLow.value) * 0.3 + luminance(sharedSky.uSkyZenith.value) * 0.4;
   const strength = Math.max(0.05, mean) * 6;
-  shared.uSkyKey.value.set(key.r, key.g, key.b).multiplyScalar(strength);
-  shared.uSkyKeyDir.value.set(...look.lights.key.pos).normalize();
+  sharedSky.uSkyKey.value.set(key.r, key.g, key.b).multiplyScalar(strength);
+  sharedSky.uSkyKeyDir.value.set(...look.lights.key.pos).normalize();
   // The base and the landmarks are dark metal: at night they need more of the sky to read against the ground.
-  shared.uLift.value = night ? 2.2 : 1.1;
-  shared.uSkyGain.value = THREE.MathUtils.clamp((night ? 0.17 : 0.34) / Math.max(1e-3, mean), 0.4, 8);
+  sharedSky.uLift.value = night ? 2.2 : 1.1;
+  sharedSky.uSkyGain.value = THREE.MathUtils.clamp((night ? 0.17 : 0.34) / Math.max(1e-3, mean), 0.4, 8);
 }
 
 /** Desktop: draws the sky, the ground and the glow of the key light once and prefilters them into the buildings' environment map. */
 export function bakeBuildingSky(renderer: THREE.WebGLRenderer, backdrop: THREE.Object3D): THREE.WebGLRenderTarget {
   const room = new THREE.Scene(), holder = backdrop.parent;
   const colour = (v: THREE.Vector3) => new THREE.Color(v.x, v.y, v.z);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: colour(shared.uSkyGround.value) }));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: colour(sharedSky.uSkyGround.value) }));
   ground.position.y = -1.5;
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(16, 16, 12), new THREE.MeshBasicMaterial({ color: colour(shared.uSkyKey.value).multiplyScalar(3) }));
-  glow.position.copy(shared.uSkyKeyDir.value).multiplyScalar(80);
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(16, 16, 12), new THREE.MeshBasicMaterial({ color: colour(sharedSky.uSkyKey.value).multiplyScalar(3) }));
+  glow.position.copy(sharedSky.uSkyKeyDir.value).multiplyScalar(80);
   room.add(backdrop, ground, glow);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const target = pmrem.fromScene(room, 0.02, 0.1, 420);

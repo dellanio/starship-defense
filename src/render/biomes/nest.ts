@@ -4,6 +4,7 @@ import { scatter } from '../scenery/scatter.ts';
 import { flowMaterial } from '../scenery/flow.ts';
 import { WeatherVolume } from '../scenery/weather.ts';
 import type { BiomeContext, BiomeHandle } from './index.ts';
+import { asScenery } from '../sceneryLight.ts';
 
 /**
  * Phase 10, Mother Nest (plan 2026-12-08-cenarios-4-10, Task 11b): a cavern dug by the swarm, with no sky. Organic walls close round the field
@@ -62,7 +63,7 @@ export function createNest(ctx: BiomeContext): BiomeHandle {
   wall.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   wall.setIndex(idx);
   wall.computeVertexNormals();
-  const wallMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
+  const wallMaterial = asScenery(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide }), 'rock', { low, facet: 0, dust: 0, strata: 0.8, bump: 0.9 });
   const wallMesh = new THREE.Mesh(wall, wallMaterial);
   wallMesh.receiveShadow = true;
   owned.push({ geometry: wall, material: wallMaterial });

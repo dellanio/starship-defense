@@ -13,6 +13,7 @@ import type { LandmarkArt } from './landmarks.ts';
 import { groundHeight, noise2, outside, smoothstep } from './terrain.ts';
 import { BIOMES, type BiomeHandle } from './biomes/index.ts';
 import { asBuilding, ContactShade, STOREY, type Footprint } from './buildings.ts';
+import { asScenery, shadeAround, smoothNormals, uFlow } from './sceneryLight.ts';
 import { playable } from './scenery/scatter.ts';
 import { windTime } from './scenery/wind.ts';
 
@@ -43,8 +44,7 @@ function stone(size: number, seed: number): THREE.BufferGeometry {
     const push = 0.68 + 0.62 * noise2(x * 2.3 + y * 1.7 + seed, z * 2.3 - y * 1.1 + seed * 0.37);
     position.setXYZ(i, x * size * push, y * size * push, z * size * push);
   }
-  geometry.computeVertexNormals();
-  return geometry;
+  return smoothNormals(geometry);
 }
 
 /** A prop split by surface: dull earth and concrete, painted metal, and lamps. */
@@ -59,7 +59,10 @@ export class Environment {
   private readonly danger = { value: 0 };
   private readonly burrowPulse = { value: 0 };
   private readonly ampMarkers: THREE.Object3D[] = [];
-  private readonly matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 });
+  private readonly matte: THREE.MeshStandardMaterial;
+  /** Stones big enough to shade the ground they stand on. */
+  private readonly stones: { x: number; z: number; r: number }[] = [];
+  private terrain: THREE.BufferGeometry | null = null;
   /** Concrete and painted metal of the constructions, lit and weathered as buildings (buildings.ts); made when first asked for. */
   private masonry: THREE.MeshStandardMaterial | null = null;
   private steelwork: THREE.MeshStandardMaterial | null = null;
@@ -99,6 +102,7 @@ export class Environment {
     layout: 'lane' | 'siege' = 'lane', look: Look = LOOKS.aurora, map?: LaneMap | SiegeMap) {
     this.board = layout === 'lane' ? LANE_BOARD : SIEGE_BOARD;
     // A landmark placed for the siege's camera would stand before the lane's: there it moves to the far side.
+    this.matte = asScenery(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 }), 'rock', { low: lowQuality, dust: 0.5 });
     this.look = layout === 'lane' && look.place && look.place.z > 0 ? { ...look, place: { ...look.place, z: -look.place.z - 2.5 } } : look;
     this.night = (look as Partial<CampaignLook>).night ?? null;
     this.rock = look.rocks.tone;
@@ -134,6 +138,7 @@ export class Environment {
       Object.assign(this.info, this.biome.info);
     }
     this.createContactShade();
+    if (this.terrain) shadeAround(this.terrain, this.stones);
   }
 
   private part(part: ModelPart, hull: THREE.Material = this.materials.hull, shadows = true, parent: THREE.Object3D = this.group): THREE.Group {
@@ -359,6 +364,8 @@ export class Environment {
       };
     }
     material.customProgramCacheKey = () => (relief ? `relief-${relief}-` : '') + (salt ? 'salt-flats' : wet || paved || cells ? `wet-ground-${wet}-paved-${paved}-cells-${cells}` : 'desert-sand');
+    asScenery(material, 'ground', { low: this.lowQuality });
+    this.terrain = geometry;
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     this.group.add(mesh);
@@ -480,11 +487,11 @@ export class Environment {
 
   private createRoad(road: PathPoint[]): void {
     // The trodden lane is the lightest ground, so the dark shells stand out on it.
-    const earth = new THREE.MeshStandardMaterial({ color: this.look.road?.bed ?? 0x8c6544, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+    const earth = asScenery(new THREE.MeshStandardMaterial({ color: this.look.road?.bed ?? 0x8c6544, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 'ground', { low: this.lowQuality, bump: 0.3 });
     const bed = new THREE.Mesh(this.ribbon([[-0.46, 0.004], [0, 0.002], [0.46, 0.004]], road), earth);
     bed.receiveShadow = true;
     this.group.add(bed);
-    const bank = new THREE.MeshStandardMaterial({ color: this.look.road?.bank ?? 0x5c3420, roughness: 1, metalness: 0, side: THREE.DoubleSide, flatShading: true });
+    const bank = asScenery(new THREE.MeshStandardMaterial({ color: this.look.road?.bank ?? 0x5c3420, roughness: 1, metalness: 0, side: THREE.DoubleSide }), 'ground', { low: this.lowQuality, bump: 0.7 });
     for (const side of [-1, 1]) {
       const berm = new THREE.Mesh(this.ribbon([[side * 0.43, 0.003], [side * 0.495, 0.075], [side * 0.575, -0.02]], road), bank);
       berm.receiveShadow = true;
@@ -590,7 +597,7 @@ export class Environment {
     }
     if (map.vents.length) {
       // A cracked cone of dark rock with embers in its throat; the ring that shows its reach is drawn by the view while it burns.
-      const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+      const rock = this.matte;
       const vent = new Builder(!this.lowQuality);
       vent.cyl(0.2, 0.46, 0.22, 7, 0x2a2420, [0, 0.11, 0]);
       for (let i = 0; i < 5; i++) {
@@ -816,6 +823,7 @@ export class Environment {
     this.info.burrows += 1;
     const burrow = new THREE.Group();
     burrow.position.set(x, 0, z);
+    this.stones.push({ x: x - Math.cos(yaw) * 0.6, z: z + Math.sin(yaw) * 0.6, r: 1.1 });
     burrow.rotation.y = yaw;
     this.group.add(burrow);
     const matte = new Builder(!this.lowQuality);
@@ -874,9 +882,11 @@ export class Environment {
     const geometry = tick.build().hull!;
     const open: siege.Tile[] = [];
     for (let col = 0; col < cols; col++) for (let row = 0; row < rows; row++) if (this.siegeMap.buildable(col, row)) open.push({ col, row });
-    const ticks = new THREE.InstancedMesh(geometry, this.matte, open.length);
+    // Paint marks a player builds by: no dust and no relief on them.
+    const ticks = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 }), open.length);
     const m = new THREE.Matrix4();
     open.forEach((t, i) => ticks.setMatrixAt(i, m.makeTranslation(siege.tileX(t.col), 0, siege.tileZ(t.row))));
+    ticks.name = 'build-marks';
     ticks.receiveShadow = true;
     this.group.add(ticks);
     const rocks = new Builder(!this.lowQuality);
@@ -884,6 +894,7 @@ export class Environment {
     for (const t of this.siegeMap.rockList) {
       if (this.siegeMap.isTall(t.col, t.row)) continue;
       const x = siege.tileX(t.col), z = siege.tileZ(t.row);
+      this.stones.push({ x, z, r: 0.45 });
       this.boulder(rocks, x, 0.22, z, 0.42);
       this.boulder(rocks, x + (this.rng() - 0.5) * 0.4, 0.1, z + (this.rng() - 0.5) * 0.4, 0.22, this.rockDark);
     }
@@ -956,8 +967,8 @@ export class Environment {
     this.info.barren = map.barrenList.length;
     this.info.buildings = map.tallList.length;
     // Acid: a dull yellow-green sheet with a wet shine, no light of its own.
-    if (map.acidList.length) pool(map.acidList, 0x36400f, 0x77802f, new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false }), 0.05);
-    if (map.mudList.length) pool(map.mudList, 0x271c13, 0x3a2c1f, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, transparent: true, opacity: 0.92, depthWrite: false }), 0.045);
+    if (map.acidList.length) pool(map.acidList, 0x36400f, 0x77802f, asScenery(new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0, transparent: true, opacity: 0.9, depthWrite: false }), 'pool', { low: this.lowQuality }), 0.05);
+    if (map.mudList.length) pool(map.mudList, 0x271c13, 0x3a2c1f, asScenery(new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, transparent: true, opacity: 0.92, depthWrite: false }), 'pool', { low: this.lowQuality }), 0.045);
     if (map.barrenList.length) {
       // Ballast with two rails and sleepers along the run of the line; a lone tile is a pit with a plank rim.
       sheet(map.barrenList, new THREE.MeshStandardMaterial({ color: 0x24221f, roughness: 1, metalness: 0 }), 0.04, 1);
@@ -1012,11 +1023,11 @@ export class Environment {
   /** Loose stones across the desert and a few tall stacks further out. */
   private createRocks(): void {
     const geometry = stone(1, 5);
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, flatShading: true });
+    const material = asScenery(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 }), 'rock', { low: this.lowQuality, base: -0.33 });
     const count = this.lowQuality ? 110 : 260;
     const stacks = this.lowQuality ? 16 : 34;
     // A phone draws the loose stones, a few pixels each, with the plainest geometry there is.
-    const loose = new THREE.InstancedMesh(this.lowQuality ? new THREE.IcosahedronGeometry(1, 0) : geometry, material, count);
+    const loose = new THREE.InstancedMesh(this.lowQuality ? smoothNormals(new THREE.IcosahedronGeometry(1, 0)) : geometry, material, count);
     const high = new THREE.InstancedMesh(geometry, material, stacks);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
     const color = new THREE.Color();
@@ -1031,6 +1042,7 @@ export class Environment {
         if (tall ? d > 9 : d > 0.45 && (Math.abs(x) > this.board.flatX || Math.abs(z) > this.board.flatZ)) break;
       }
       const size = tall ? 0.7 + this.rng() * 1.2 : 0.06 + this.rng() ** 3 * 0.5;
+      if (size > 0.16) this.stones.push({ x, z, r: size });
       p.set(x, groundHeight(x, z, this.board) + size * (tall ? 0.5 : 0.2), z);
       q.setFromEuler(e.set(this.rng() * (tall ? 0.3 : PI), this.rng() * PI, this.rng() * (tall ? 0.3 : PI)));
       s.set(size, size * (tall ? 1.1 + this.rng() : 0.6), size * (0.7 + this.rng() * 0.5));
@@ -1067,7 +1079,7 @@ export class Environment {
 
   /** Broken rock: a jagged lip along the road, and stratified ledges round the flat ground, tallest where the camera never looks across them. */
   private createRelief(layout: 'lane' | 'siege'): void {
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0, flatShading: true });
+    const material = asScenery(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 }), 'rock', { low: this.lowQuality });
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), color = new THREE.Color();
     const put = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, tilt: number, dark: number) => {
       mesh.setMatrixAt(i, m.compose(p.set(x, y, z), q.setFromEuler(e.set((this.rng() - 0.5) * tilt, this.rng() * PI * 2, (this.rng() - 0.5) * tilt)), s.set(sx, sy, sz)));
@@ -1086,7 +1098,7 @@ export class Environment {
           if (!pad(x, z) || this.rng() < 0.6) spots.push([x, z]);
         }
       }
-      const lip = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), material, Math.max(1, spots.length));
+      const lip = new THREE.InstancedMesh(smoothNormals(new THREE.IcosahedronGeometry(1, 0)), material, Math.max(1, spots.length));
       spots.forEach(([x, z], i) => { const r = 0.045 + this.rng() ** 2 * 0.085; put(lip, i, x, r * 0.3, z, r, r * (0.7 + this.rng() * 0.8), r, 1.4, 0.8); });
       show(lip, spots.length, false, 'trench-lip');
     }
@@ -1099,7 +1111,7 @@ export class Environment {
       const y = bend.getY(i), bed = Math.round(y * 2.4) / 2.4, step = 1 + 0.16 * (Math.round(y * 2.4) % 2);
       bend.setXYZ(i, bend.getX(i) * step, (y * 0.3 + bed * 0.7) * 0.62, bend.getZ(i) * step);
     }
-    slab.computeVertexNormals();
+    smoothNormals(slab);
     const ledges = new THREE.InstancedMesh(slab, material, cliffs * 3);
     let n = 0;
     const { flatX, flatZ } = this.board;
@@ -1117,6 +1129,7 @@ export class Environment {
       // The camera stands south (lane) or south-east (siege): rock on that side stays low.
       const front = layout === 'lane' ? z > flatZ : x > flatX || z > flatZ;
       const wide = (0.4 + this.rng() * 0.85) * (front ? 0.6 : 1), tall = (front ? 0.34 : 0.7) + this.rng() * (front ? 0.3 : 1.1);
+      this.stones.push({ x, z, r: wide });
       let y = groundHeight(x, z, this.board) - 0.1;
       const layers = front ? 1 : 2;
       for (let k = 0; k < layers; k++) {
@@ -1308,6 +1321,7 @@ export class Environment {
   update(time: number, danger: number, burrow: number, enemies: readonly { x: number; z: number }[] = [], camera: THREE.Camera | null = null, scenery = time): void {
     this.info.sceneryTime = scenery;
     windTime.value = scenery;
+    uFlow.value = (scenery * 0.006) % 1000;
     if (this.biome) { this.biome.update(scenery, danger, enemies, camera); Object.assign(this.info, this.biome.info); }
     if (this.heat) {
       const time = scenery;

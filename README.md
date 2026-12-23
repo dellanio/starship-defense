@@ -128,7 +128,8 @@ panel nor the test hooks.
 - `src/sim/` - rules at a fixed 60 Hz step, seeded, no Three.js; runs in Node. `combat.ts` is shared by the lane
   (`sim.ts`) and the siege (`siege/`; the soldiers move and fight in `soldiers.ts`, `orders.ts` sends them)
 - `src/render/` - model loading and gait, instanced units, ballistics and effects, environment, post, camera
-  (`buildings.ts` is the material of every construction: the phase's sky as light, relief, grime, contact shade)
+  (`buildings.ts` is the material of every construction: the phase's sky as light, relief, grime, contact shade;
+  `sceneryLight.ts` gives rock, ground and pools the same light)
 - `src/assets/`, `tools/`, `art/` - turret and insect models and their sources
 - `src/ui/`, `src/audio/` - DOM HUD and Web Audio synthesis
 - `src/game/` - input, state flow, saves, test scenarios

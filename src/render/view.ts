@@ -27,6 +27,7 @@ import { CrateView } from './crates.ts';
 import { createMaterials, SHELL_RIM, shellLook, type Materials } from './kit.ts';
 import { PostPipeline, type Quality } from './post.ts';
 import { bakeBuildingSky, setBuildingSky } from './buildings.ts';
+import { setSceneryDust } from './sceneryLight.ts';
 import { Units } from './units.ts';
 import { Vfx } from './vfx.ts';
 import { Airframes } from './aircraft.ts';
@@ -407,6 +408,7 @@ export class View {
   private lightBuildings(force = false): void {
     if (!force && this.buildingSky?.look === this.look) return;
     setBuildingSky(this.look);
+    setSceneryDust(this.look);
     if (this.quality === 'low') return;
     const previous = this.buildingSky?.target;
     this.buildingSky = { target: bakeBuildingSky(this.renderer, (this.stage?.environment ?? this.environment).sky), look: this.look };
