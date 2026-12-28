@@ -1,3 +1,4 @@
+import { BLOW } from '../sim/blows.ts';
 import * as THREE from 'three';
 import { ENEMIES, TOWERS } from '../sim/config.ts';
 import { muzzleHeight, muzzleReach, type Projectile, type Ray, type SimEvent, type Tower, type Zone } from '../sim/sim.ts';
@@ -773,6 +774,35 @@ export class Vfx {
         } else if (op === 'recover') {
           this.puff(x, 0.2, z, 6, 1.0, 0.7, 0.9);
         }
+        break;
+      }
+      case 'blow': {
+        const { x, z, op, id, marks } = event;
+        if (op === 'warn') {
+          // The marks close in for exactly as long as the warning lasts.
+          for (const m of marks) { this.decals.add('reticle', m.x, m.z, m.r * 1.7 + 0.35, m.r + 0.2, BLOW.warn, C.danger, 1.5, 0.08); this.decals.add('wave', m.x, m.z, m.r + 0.2, 0.15, BLOW.warn, C.danger, 0.9); }
+          this.puff(x, 0.15, z, 6, 1.0, 0.6, 1.0);
+          break;
+        }
+        if (op === 'over') { this.puff(x, 0.2, z, 5, 0.9, 0.6, 0.8); break; }
+        if (op === 'broken') {
+          this.decals.add('wave', x, z, 0.3, 2.4, 0.6, C.gold, 1.8);
+          this.flare(x, 0.9, z, C.gold, 2.0, 0.22, 2);
+          this.burst(x, 0.9, z, C.spark, 26, 4.4, 0.6, 0.07, 2.2, 7, 0.5);
+          this.feedback.shake(0.2);
+          break;
+        }
+        for (const m of marks) {
+          const wide = m.r > 1;
+          if (id === 'rally') { this.decals.add('wave', m.x, m.z, 0.3, m.r, 0.6, C.danger, 1.6); continue; }
+          this.rubble(m.x, m.z, wide ? 18 : 9, wide ? 3 : 1.8, 0.9);
+          this.puff(m.x, 0.2, m.z, wide ? 10 : 5, wide ? 1.3 : 0.7, 0.8, 1.2);
+          this.decals.add('wave', m.x, m.z, 0.2, m.r * (wide ? 1 : 1.8), 0.45, C.hot, 1.2);
+          if (id === 'barrage' || id === 'clutch') this.burst(m.x, 0.45, m.z, C.goo, 18, 3.2, 0.5, 0.08, 1.8, 7, 0.25);
+        }
+        this.v.set(x, 0.4, z);
+        this.feedback.shockwave(this.v, 0.5);
+        this.feedback.shake(0.35);
         break;
       }
       case 'wall': {

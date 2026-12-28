@@ -66,6 +66,8 @@ interface Window {
     /** Puts `count` bugs of a kind on the field now (the waves do not carry every kind yet). */
     spawnBugs: (kind: string, count?: number, hpScale?: number) => void;
     startLaneStage: (waypoints: [number, number][]) => void;
+    faceBoss: () => void;
+    blow: () => 'ready' | 'warn' | 'open' | null;
     /** Starts a free-play stage offering exactly these towers; names that are not towers yet get Sentinel stand-ins spread over the divisions. */
     startArsenal: (arsenal: string[], mode?: 'lane' | 'siege') => void;
     finishRun: (won: boolean, integrity?: number) => void;

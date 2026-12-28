@@ -51,5 +51,5 @@ export const PHASE1: LaneStage = {
   // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
   // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
   // Set on 2026-12-22 for the tides, the skills and the climbing pay (survival.ts), with scripts/autotune.ts.
-  hp: { cadet: 1.491, commander: 2.405, ace: 2.359 },
+  hp: { cadet: 1.491, commander: 2.513, ace: 2.477 },
 };

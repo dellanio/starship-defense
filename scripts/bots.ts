@@ -243,8 +243,12 @@ export function play(difficulty: Difficulty, name: ProfileName, seed: number, st
     }
     // The Ram stands still while it warns, is stunned or hits the base: that is when a strike lands.
     const ram = sim.enemies.find((e) => e.boss);
+    // Any other boss stands still while it winds up, and a strike then breaks its blow.
+    const winding = sim.enemies.find((e) => e.blow?.phase === 'warn');
     if (profile.strike && sim.strikeEnabled && tick % 30 === 0 && sim.strikeCooldown === 0 && ram && ['warn', 'stun', 'base'].includes(ram.boss!.phase)) {
       sim.strike(ram.x, ram.z);
+    } else if (profile.strike && sim.strikeEnabled && tick % 30 === 0 && sim.strikeCooldown === 0 && winding) {
+      sim.strike(winding.x, winding.z);
     } else if (profile.strike && sim.strikeEnabled && tick % 30 === 0 && sim.strikeCooldown === 0 && sim.enemies.length >= 8) {
       const lead = [...sim.enemies].sort((a, b) => b.dist - a.dist)[3];
       sim.strike(lead.x, lead.z);

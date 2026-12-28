@@ -279,7 +279,8 @@ export function playSiege(
     if (aims && tick % Math.max(30, every) === 0 && sim.strikeCooldown === 0 && sim.enemies.length) {
       // The artillery goes on whatever is biting the base; otherwise on the front of a big pack.
       const near = [...sim.enemies].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-      const target = near[0].attacking && Math.hypot(near[0].x, near[0].z) < 2.6 ? near[0] : near.length >= 10 ? near[4] : null;
+      // A boss winding up comes first: a strike breaks its blow.
+      const target = near.find((e) => e.blow?.phase === 'warn') ?? (near[0].attacking && Math.hypot(near[0].x, near[0].z) < 2.6 ? near[0] : near.length >= 10 ? near[4] : null);
       if (target) sim.strike(target.x, target.z);
     }
     if (defence && how.strike && tick % 30 === 0) leadSquad(sim, !anywhere);

@@ -1,3 +1,4 @@
+import { BARRAGE_GUNS, BLOW, BLOWS, type BlowId, type BlowMark, type BlowSpec, type BlowState } from './blows.ts';
 import { createSeededRandom } from '../utils/random.ts';
 import { MECHANICS } from './mech/index.ts';
 import { CARDS, applyTowerMods, cardSum, drawOffer, stackMods, type CardId, type OfferCard, type TowerMods } from './cards.ts';
@@ -41,6 +42,8 @@ export interface Enemy {
   chill?: number;
   /** A mini boss or a boss (ELITE). */
   elite?: Champion;
+  /** A boss with a blow of its own (blows.ts): where it is in the cycle. */
+  blow?: BlowState;
   /** How many times its wave was multiplied: it is that much weaker, cheaper and softer (siege/config.ts thin). Absent: 1. */
   swell?: number;
   /** Seconds left driven on by a Howler. */
@@ -220,6 +223,8 @@ export type SimEvent =
   | { type: 'strikeImpact'; x: number; z: number; radius: number }
   | { type: 'bossPhase'; x: number; z: number }
   | { type: 'boss'; op: 'warn' | 'charge' | 'impact' | 'stun' | 'recover' | 'rage' | 'base'; x: number; z: number }
+  /** A boss's blow: the warning with its marks, the hit, the warning broken by a Strike or an EMP, and its guard back up. */
+  | { type: 'blow'; op: 'warn' | 'hit' | 'broken' | 'over'; name: string; id: BlowId; x: number; z: number; marks: readonly BlowMark[] }
   | { type: 'offer'; cards: OfferCard[] }
   /** A campaign combo went off on a bug: Thermal Shock carries the Cryo that chilled it and the Tesla that struck. */
   | { type: 'combo'; combo: 'thermal' | 'flashpoint'; x: number; y: number; z: number; from?: { x: number; z: number }; to?: { x: number; z: number }; radius?: number }
@@ -424,10 +429,84 @@ export abstract class CombatSim {
   // ----------------------------------------------------------------- the newer bugs
 
   /** Makes this bug a champion: tougher, dearer, hard to stop (its health comes from the wave). */
-  protected crown(e: Enemy, champion: Champion): void {
+  crown(e: Enemy, champion: Champion): void {
     e.elite = champion;
     e.swell = 1;
+    if (BLOWS[champion.name]) e.blow = { phase: 'ready', timer: BLOW.first, marks: [] };
   }
+
+  /** A boss that warns or has its guard down stands where it is and does nothing else. */
+  protected held(e: Enemy): boolean { return !!e.blow && e.blow.phase !== 'ready'; }
+
+  private blowEvent(op: Extract<SimEvent, { type: 'blow' }>['op'], e: Enemy): void {
+    const name = e.elite!.name;
+    this.events.push({ type: 'blow', op, name, id: BLOWS[name].id, x: e.x, z: e.z, marks: e.blow!.marks });
+  }
+
+  /** What the blow would fall on from here, or nothing if it is not worth stopping for yet. */
+  private aimBlow(e: Enemy, spec: BlowSpec): BlowMark[] {
+    const near = this.towers.map((t) => ({ t, d: Math.hypot(t.x - e.x, t.z - e.z) })).filter((o) => o.d <= spec.reach).sort((a, b) => a.d - b.d || a.t.id - b.t.id);
+    const on = ({ t }: { t: Tower }): BlowMark => ({ x: t.x, z: t.z, r: 0.55, tower: t.id });
+    switch (spec.id) {
+      case 'rally': return this.enemies.some((o) => o.alive && o !== e && Math.hypot(o.x - e.x, o.z - e.z) <= spec.reach) ? [{ x: e.x, z: e.z, r: spec.reach }] : [];
+      case 'clutch': { const at = this.nursery(e); return at ? [{ ...at, r: 0.9 }] : []; }
+      case 'barrage': return near.slice(0, BARRAGE_GUNS).map(on);
+      case 'undermine': return near.slice(0, 1).map(on);
+      case 'reap': return near.sort((a, b) => b.t.spent - a.t.spent || a.d - b.d || a.t.id - b.t.id).slice(0, 1).map(on);
+      default: return near.length || this.builtNear(e.x, e.z, spec.reach) ? [{ x: e.x, z: e.z, r: spec.reach }] : [];
+    }
+  }
+
+  private landBlow(e: Enemy, spec: BlowSpec): void {
+    if (spec.id === 'rally') { for (const o of this.enemies) if (o.alive && o !== e && !o.boss && Math.hypot(o.x - e.x, o.z - e.z) <= spec.reach) o.haste = Math.max(o.haste ?? 0, spec.haste!); return; }
+    if (spec.id === 'clutch') { this.lay(e, spec.brood!); return; }
+    for (const mark of e.blow!.marks) {
+      // A gun sold in time is out of the way; the spot is hit all the same.
+      for (const t of this.towers) if (mark.tower !== undefined ? t.id === mark.tower : Math.hypot(t.x - mark.x, t.z - mark.z) <= mark.r) t.jam = Math.max(t.jam ?? 0, spec.jam!);
+      if (spec.id === 'barrage') this.spit(e, mark.x, mark.z);
+      if (spec.wound) this.wound(mark, spec.wound);
+    }
+  }
+
+  private stepBlow(e: Enemy, b: BlowState, dt: number): void {
+    const spec = BLOWS[e.elite!.name];
+    b.timer -= dt;
+    if (b.phase === 'ready') {
+      if (b.timer > 0 || e.underground || e.stun > 0) return;
+      b.marks = this.aimBlow(e, spec);
+      if (!b.marks.length) return;
+      b.phase = 'warn';
+      b.timer = BLOW.warn;
+      this.blowEvent('warn', e);
+    } else if (b.timer > 0) this.reveal(e, 0.3); // Nothing hides while it does this.
+    else if (b.phase === 'warn') {
+      this.landBlow(e, spec);
+      b.phase = 'open';
+      b.timer = BLOW.open;
+      this.blowEvent('hit', e);
+    } else {
+      b.phase = 'ready';
+      b.timer = e.hp < e.maxHp / 2 ? BLOW.hurried : BLOW.every;
+      this.blowEvent('over', e);
+    }
+  }
+
+  /** An artillery Strike or an EMP during the warning: the blow never lands and its guard stays down for longer. */
+  private breakBlow(e: Enemy): void {
+    const b = e.blow;
+    if (!e.alive || b?.phase !== 'warn') return;
+    b.phase = 'open';
+    b.timer = BLOW.broken;
+    this.blowEvent('broken', e);
+  }
+
+  /** Where a boss would lay its clutch, or null if there is no room for it. */
+  protected abstract nursery(e: Enemy): { x: number; z: number } | null;
+  protected abstract lay(e: Enemy, count: number): void;
+  /** Whether anything a blow could break stands there, guns apart. */
+  protected builtNear(_x: number, _z: number, _r: number): boolean { return false; }
+  /** Takes a share of the full health of whatever stands inside the mark; only a siege has such things. */
+  protected wound(_mark: BlowMark, _share: number): void {}
 
   /** Lives a bug takes when it gets through, before fractions add up. */
   protected leakOf(e: Enemy): number {
@@ -596,6 +675,7 @@ export abstract class CombatSim {
     this.empCooldown = ABILITIES.emp.cooldown;
     for (const e of this.enemies) {
       if (!e.alive || e.underground) continue;
+      this.breakBlow(e);
       if (!this.applyStun(e, ABILITIES.emp.stun)) {
         e.slow = Math.max(e.slow, ABILITIES.emp.bossSlow);
         e.slowTime = Math.max(e.slowTime, ABILITIES.emp.stun);
@@ -946,7 +1026,7 @@ export abstract class CombatSim {
 
   /** Armor against ordinary rounds: the Ram loses it while stunned, and acid corrodes it (never below zero). */
   protected armorOf(e: Enemy): number {
-    const armor = e.boss?.armorOff ? 0 : ENEMIES[e.kind].armor + (e.elite && !e.boss && e.kind !== 'leviathan' ? ELITE[e.elite.rank].armor : 0);
+    const armor = e.boss?.armorOff || e.blow?.phase === 'open' ? 0 : ENEMIES[e.kind].armor + (e.elite && !e.boss && e.kind !== 'leviathan' ? ELITE[e.elite.rank].armor : 0);
     return e.coat && e.coat.corrode > 0 ? Math.max(0, armor - e.coat.corrode) : armor;
   }
 
@@ -1033,7 +1113,7 @@ export abstract class CombatSim {
    * on the step before stays on the surface (in the siege it must surface to cross or chew a wall).
    */
   private cycle(e: Enemy): void {
-    e.underground = !e.attacking && e.age % (BURROW.surfaced + BURROW.underground) >= BURROW.surfaced;
+    e.underground = !e.attacking && !this.held(e) && e.age % (BURROW.surfaced + BURROW.underground) >= BURROW.surfaced;
   }
 
   /** Hit flash, slow wearing off and shields recharging; the same in both modes. */
@@ -1050,11 +1130,12 @@ export abstract class CombatSim {
     if (e.chill) e.chill = Math.max(0, e.chill - dt);
     if (e.haste) e.haste = Math.max(0, e.haste - dt);
     if (e.alive && ENEMIES[e.kind].special) this.stepTrait(e, dt);
+    if (e.alive && e.blow) this.stepBlow(e, e.blow, dt);
   }
 
   /** How much of its speed a bug keeps while slowed; the Queen shrugs off half, and a stunned bug keeps none. */
   protected pace(e: Enemy): number {
-    if (e.stun > 0) return 0;
+    if (e.stun > 0 || this.held(e)) return 0;
     // Below ground a Burrower is faster and nothing slows it.
     if (e.underground) return BURROW.speed / ENEMIES[e.kind].speed;
     const pace = 1 - e.slow * (e.kind === 'leviathan' || e.kind === 'ram' || e.elite ? 0.5 : 1);
@@ -1180,7 +1261,8 @@ export abstract class CombatSim {
     const spec = ENEMIES[e.kind];
     e.hitFlash = 1;
     e.shieldDelay = 3;
-    let remaining = amount;
+    const guard = e.blow?.phase;
+    let remaining = guard === 'open' ? amount * BLOW.bare : guard === 'warn' ? amount * BLOW.braced : amount;
     let taken = 0;
     if (e.shield > 0) {
       const absorbed = Math.min(e.shield, remaining);
@@ -1335,6 +1417,7 @@ export abstract class CombatSim {
           this.damage(e, this.strikeDamage, null, true);
           // The shells show what they land on: a camouflaged bug is revealed to every tower for a few seconds (a buried one stays hidden).
           if (!e.underground) this.reveal(e, STRIKE.reveal);
+          this.breakBlow(e);
         }
       }
     }

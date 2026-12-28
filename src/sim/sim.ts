@@ -11,6 +11,9 @@ import { FREE_LANE_STAGE, type Carry, type LaneStage } from './stage.ts';
 export { CombatSim, SPEED, muzzleHeight, muzzleReach } from './combat.ts';
 export type { BossPhase, BossState, Enemy, Phase, Projectile, Ray, Side, SimEvent, Strike, Tower, WavePreview, Zone } from './combat.ts';
 
+/** How far down the road a boss lays its clutch: past the guns that are shooting at it. */
+const CLUTCH_AHEAD = 2.4;
+
 interface Spawn { time: number; kind: EnemyKind; hpScale: number; route: number; swell?: number; elite?: Champion }
 
 export class Sim extends CombatSim {
@@ -74,6 +77,18 @@ export class Sim extends CombatSim {
 
   protected burst(e: Enemy, count: number, hp: number): void {
     for (let i = 0; i < count; i++) this.hatch(e, hp, Math.max(0, e.dist - 0.1 - i * 0.16));
+  }
+
+  /** On the road ahead of her, if there is road enough left. */
+  protected nursery(e: Enemy): { x: number; z: number } | null {
+    const at = e.dist + CLUTCH_AHEAD;
+    if (e.dist < 1 || at + 2 > this.routeOf(e).length) return null;
+    this.routeOf(e).samplePath(at, this.probe);
+    return { x: this.probe.x, z: this.probe.z };
+  }
+
+  protected lay(e: Enemy, count: number): void {
+    for (let i = 0; i < count; i++) this.hatch(e, TRAITS.bloater.hp, e.dist + CLUTCH_AHEAD + (i - (count - 1) / 2) * 0.24);
   }
 
   private hatch(e: Enemy, hp: number, dist: number): void {
@@ -284,7 +299,7 @@ export class Sim extends CombatSim {
 
   protected predict(e: Enemy, seconds: number, out: { x: number; z: number }): void {
     // The Ram stands still while it warns, is stunned or hits the base, and charges faster than it walks.
-    const rate = e.boss ? (e.boss.phase === 'charge' ? ENEMIES.ram.speed * RAM.charge : e.boss.phase === 'walk' ? ENEMIES.ram.speed * this.pace(e) : 0) : ENEMIES[e.kind].speed * (this.map.ice.length ? this.pace(e) : 1 - e.slow);
+    const rate = this.held(e) ? 0 : e.boss ? (e.boss.phase === 'charge' ? ENEMIES.ram.speed * RAM.charge : e.boss.phase === 'walk' ? ENEMIES.ram.speed * this.pace(e) : 0) : ENEMIES[e.kind].speed * (this.map.ice.length ? this.pace(e) : 1 - e.slow);
     this.routeOf(e).samplePath(e.dist + rate * seconds, this.probe);
     out.x = this.probe.x - this.probe.dz * e.lane;
     out.z = this.probe.z + this.probe.dx * e.lane;
@@ -393,7 +408,7 @@ export class Sim extends CombatSim {
       }
       e.dist += spec.speed * this.pace(e) * dt;
       this.locate(e);
-      if (e.kind === 'spitter' && !e.trait && e.stun <= 0) this.spitAtGuns(e);
+      if (e.kind === 'spitter' && !e.trait && e.stun <= 0 && !this.held(e)) this.spitAtGuns(e);
       if (e.dist >= this.routeOf(e).length) {
         e.alive = false;
         const damage = this.breach(e);

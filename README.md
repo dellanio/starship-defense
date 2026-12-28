@@ -126,7 +126,8 @@ panel nor the test hooks.
 ## Layout
 
 - `src/sim/` - rules at a fixed 60 Hz step, seeded, no Three.js; runs in Node. `combat.ts` is shared by the lane
-  (`sim.ts`) and the siege (`siege/`; the soldiers move and fight in `soldiers.ts`, `orders.ts` sends them)
+  (`sim.ts`) and the siege (`siege/`; the soldiers move and fight in `soldiers.ts`, `orders.ts` sends them);
+  `blows.ts` holds what each boss does besides being large
 - `src/render/` - model loading and gait, instanced units, ballistics and effects, environment, post, camera
   (`buildings.ts` is the material of every construction: the phase's sky as light, relief, grime, contact shade;
   `sceneryLight.ts` gives rock, ground and pools the same light)

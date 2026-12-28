@@ -85,7 +85,7 @@ export const PHASE7: LaneStage = {
   // Stage 4 of the challenging-phases design (2026-12-12): Commander expert 65-85%, Ace expert 30-60%. The win rate falls off a cliff
   // within a few hundredths of these factors, so they are re-measured (tests/campaign-balance.spec.ts) whenever the phase changes.
   // Set on 2026-12-22 for the tides, the skills and the climbing pay (survival.ts), with scripts/autotune.ts.
-  hp: { cadet: 1.219, commander: 1.966, ace: 1.67 },
+  hp: { cadet: 1.219, commander: 1.966, ace: 1.52 },
   pattern: 'OPPBPPBF',
   // Field Orders after waves 3 and 6; Prototype Clearance lends a tower of phase 8.
   cards: { after: [3, 6], prototypes: prototypeCandidates(7) },
