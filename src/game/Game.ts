@@ -4,6 +4,7 @@ import { Loop } from '../core/Loop.ts';
 import type { Art } from '../render/towerModels.ts';
 import type { Quality } from '../render/post.ts';
 import { FOCUS, FocusPlanner, sideCenter, sidePressure, type Focus, type FocusBug, type FocusInput } from '../render/focus.ts';
+import { BLOWS } from '../sim/blows.ts';
 import { PHASES, challengesMet, endingOf, isOpen, medalFor, newRunLog, noteEvent, recordChallenges, recordResult, watchRun, type Challenge, type Phase, carryOn, freshCarry, skillPoints } from './campaign.ts';
 import { speakPortuguese } from '../ui/i18n.ts';
 import { buyRank, pointsSpent, type SkillRanks } from '../sim/skills.ts';
@@ -23,7 +24,7 @@ import { Sim } from '../sim/sim.ts';
 import { Ui, type AlertView, type BuildKind, type Screen, type UiAction } from '../ui/ui.ts';
 import { Input } from './input.ts';
 import { bestKey, loadSave, writeSave, heldSkills } from './storage.ts';
-import { armStage, buildScenario, crowd, laneCrowd, TEST_STATES } from './scenarios.ts';
+import { armStage, buildScenario, crowd, faceBoss, laneCrowd, TEST_STATES } from './scenarios.ts';
 import { LOOKS, type Look, type LookId } from '../render/looks.ts';
 import { CAMPAIGN_LOOKS } from '../render/campaignLooks.ts';
 import { loadLandmark } from '../render/landmarks.ts';
@@ -328,7 +329,11 @@ export class Game {
     this.layoutDirty = true;
   }
 
+  /** How often each boss's blow has been announced in this run. */
+  private readonly blowsTold = new Map<string, number>();
+
   private resetRunState(): void {
+    this.blowsTold.clear();
     this.runLog = newRunLog();
     this.runMet = [];
     this.setFreeCamera(false);
@@ -929,6 +934,15 @@ export class Game {
         this.ui.banner('Supplies recovered', event.kind === 'credits' ? `+${event.value} credits` : event.kind === 'repair' ? `+${event.value} integrity` : 'Abilities recharged', 'good');
         this.ui.pulse(event.kind === 'repair' ? 'core' : 'credits');
         break;
+      case 'blow':
+        if (event.op === 'warn') {
+          // Said in full twice; after that the marks, the sound and the boss bar are enough, and the letters stay off the fight.
+          const told = this.blowsTold.get(event.name) ?? 0;
+          this.blowsTold.set(event.name, told + 1);
+          if (told < 2) this.ui.banner(`${event.name}: ${BLOWS[event.name].title}`, this.sim.dynamics?.abilities ? 'Strike or EMP breaks it' : 'A Strike breaks it', 'danger');
+        }
+        else if (event.op === 'broken') { this.ui.banner('Blow broken', 'Its guard is down', 'good'); navigator.vibrate?.(40); }
+        break;
       case 'bossPhase': this.ui.banner('Brood released', '', 'danger'); break;
       case 'escort':
         if (event.op === 'out') this.ui.banner('Survivors on the road', 'Keep the swarm off the transport', 'info');
@@ -1169,6 +1183,10 @@ export class Game {
         this.render();
         return { state: id };
       },
+      /** Puts the boss of the running stage on the field (development builds only). */
+      faceBoss: () => faceBoss(this.sim as Sim | SiegeSim),
+      /** Where the first boss with a blow is in its cycle, or null. */
+      blow: () => this.sim.enemies.find((e) => e.blow)?.blow?.phase ?? null,
       /** Starts a one-wave lane stage with these waypoints (development builds only). */
       startLaneStage: (waypoints: [number, number][]) => {
         this.seed += 1;

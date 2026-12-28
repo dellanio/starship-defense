@@ -470,6 +470,20 @@ export class AudioEngine {
           this.noise({ duration: 0.12, gain: 0.08, from: 1800, to: 500, type: 'lowpass' });
         }
         break;
+      case 'blow':
+        // The Ram's voice for every boss: a rumble that swells under the warning, a crash when it lands, a falling note when it is broken.
+        if (event.op === 'warn') {
+          this.tone({ type: 'sawtooth', from: 44, to: 74, duration: 2.1, gain: 0.26, attack: 0.7, filter: 300 });
+          this.noise({ duration: 2.1, gain: 0.08, from: 200, to: 620, type: 'lowpass', attack: 1.2 });
+        } else if (event.op === 'hit') {
+          if (this.sample('boom', { gain: 0.7, rate: 0.8 })) return;
+          this.noise({ duration: 0.6, gain: 0.36, from: 1500, to: 80, type: 'lowpass' });
+          this.tone({ from: 110, to: 32, duration: 0.5, gain: 0.4 });
+        } else if (event.op === 'broken') {
+          this.tone({ type: 'triangle', from: 320, to: 80, duration: 0.6, gain: 0.2, filter: 1100 });
+          this.chime([523, 784], 0.1);
+        }
+        break;
       case 'strikeMark':
         // Incoming salvo whistling down, landing with the damage.
         this.tone({ type: 'sine', from: 1900, to: 520, duration: 0.85, gain: 0.1, attack: 0.5 });

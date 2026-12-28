@@ -17,7 +17,9 @@ export function leadSquad(sim: CombatSim, placed: boolean): void {
   if (sim.abilitiesEnabled && sim.empCooldown <= 0) {
     // EMP when a pack is at the door (a siege) or far down the road (a lane), or once the base is in trouble.
     const close = live.filter((e) => (core ? Math.hypot(e.x, e.z) < 5.5 : e.x > 3)).length;
-    if (close >= 10 || (close >= 4 && sim.lives < sim.maxLives * 0.5)) sim.emp();
+    // A boss winding up, with no artillery to break its blow.
+    if (live.some((e) => e.blow?.phase === 'warn') && sim.strikeCooldown > 1) sim.emp();
+    else if (close >= 10 || (close >= 4 && sim.lives < sim.maxLives * 0.5)) sim.emp();
   }
   if (c.stance === 'down') return;
   // The gun that most of the swarm is within reach of: he stands behind it, and Supply falls on it.

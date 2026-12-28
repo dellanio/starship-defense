@@ -308,6 +308,7 @@ const SHELL = `
     <p><b>Ammo dumps</b> add 30% damage. <b>Strike</b> drops an artillery salvo on an area. Calling a wave early pays a bonus.</p>
     <p><b>Siege:</b> bugs come from the marked sides. They walk round short detours and chew through everything else. Drag with the <b>Wall</b> to draw a run; repair between waves with <b>E</b> or Repair all. <b>Soldiers</b> act on their own: they sortie through quiet gates and shoot from the walls. With the wall in hand, move the view with the right button or two fingers.</p>
     <p><b>Campaign:</b> every phase starts with a way in: win it, and the credits and the card you earned go on with you. Waves overlap; the field empties only at the end of a tide, when you repair and pick a card.</p>
+    <p><b>Bosses</b> stop and mark the ground before a blow. A <b>Strike</b> on the boss, or an <b>EMP</b>, breaks it. Right after a blow its guard is down: no armor, and every hit bites deeper.</p>
     <p>The Commander shoots, rallies the towers beside him and opens supply crates by standing next to them. Medals and challenges earn points for his skills.</p>
     <p class="keys desktop-only">1–6 build · 7 soldier · E repair · U upgrade · X sell · T targeting · Q strike · G supply drop · V EMP · H Commander · Space next wave · F speed · P pause · C free camera · wheel zoom · drag pan</p>
     <p class="keys touch-only">Tap a tower, tap a pad, then Deploy. Tap a built tower to upgrade it. Pinch to zoom, drag to pan. The camera button lets you look around.</p>
@@ -820,7 +821,8 @@ export class Ui {
     const boss = sim.enemies.filter((e) => e.kind === 'leviathan' || e.kind === 'ram' || e.elite)
       .sort((a, b) => Number(b.elite?.rank !== 'mini') - Number(a.elite?.rank !== 'mini') || a.hp / a.maxHp - b.hp / b.maxHp)[0];
     this.el('#boss').hidden = !boss;
-    if (boss) this.text('bossName', boss.elite?.name ?? ENEMIES[boss.kind].name);
+    const guard = boss?.blow?.phase === 'warn' ? ' · Winding up' : boss?.blow?.phase === 'open' ? ' · Guard down' : '';
+    if (boss) this.text('bossName', (boss.elite?.name ?? ENEMIES[boss.kind].name) + guard);
     if (boss) this.els.get('boss')!.style.width = `${((boss.hp + boss.shield) / (boss.maxHp + boss.maxShield)) * 100}%`;
 
     const confirm = this.el('#confirm');
@@ -992,7 +994,7 @@ export class Ui {
     if (sim.offline(tower)) stats += `<div class="dyn"><dt>Vent</dt><dd>Shut down this wave</dd></div>`;
     else if (walled(sim)) stats += `<div class="dyn"><dt>Line of fire</dt><dd>${ARCING.includes(tower.kind) ? 'Fires over the rock' : 'Rock blocks it'}</dd></div>`;
     if (sim.rallied(tower)) stats += `<div class="dyn"><dt>Rally</dt><dd>Commander: +${Math.round((COMMANDER.rallyRate + sim.skillSum((k) => k.hero?.rallyRate)) * 100)}% fire rate</dd></div>`;
-    if (tower.jam) stats += `<div class="dyn"><dt>Jammed</dt><dd>Acid in the action</dd></div>`;
+    if (tower.jam) stats += `<div class="dyn"><dt>Jammed</dt><dd>Cannot fire: ${Math.ceil(tower.jam)} s</dd></div>`;
     if (sim.dynamics?.combos && tower.kind === 'tesla' && sim.linkedCryo(tower)) stats += `<div class="dyn"><dt>Combo</dt><dd>Thermal Shock ×2</dd></div>`;
     if (sim.dynamics?.combos && tower.kind === 'incin') stats += `<div class="dyn"><dt>Combo</dt><dd>Lights Polymer coats</dd></div>`;
     const standing = siegeOf(sim)?.structureAt(tower.col, tower.row);

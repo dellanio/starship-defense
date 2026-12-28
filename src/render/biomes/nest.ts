@@ -39,7 +39,7 @@ export function createNest(ctx: BiomeContext): BiomeHandle {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
 
   // The wall: a lumpy band leaning inward over the field, dark flesh low and lighter ridges high.
-  const segments = low ? 96 : 160, rings = 6, height = 12;
+  const segments = low ? 72 : 160, rings = 6, height = 12;
   const wall = new THREE.BufferGeometry();
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const low0 = new THREE.Color(FLESH), high0 = new THREE.Color(RIDGE), c = new THREE.Color();
@@ -71,7 +71,7 @@ export function createNest(ctx: BiomeContext): BiomeHandle {
 
   // Amber veins on the wall, only above 1.5 units, breathing.
   const veinCount = low ? 26 : 44;
-  const veinGeometry = new THREE.SphereGeometry(1, 10, 6);
+  const veinGeometry = low ? new THREE.SphereGeometry(1, 7, 4) : new THREE.SphereGeometry(1, 10, 6);
   const glow = flowMaterial({ dark: 0x24120a, hot: new THREE.Color(AMBER).multiplyScalar(0.55).getHex(), speed: 0.06, pulse: 0.7 });
   const veins = new THREE.InstancedMesh(veinGeometry, glow, veinCount);
   const veinBase: { x: number; y: number; z: number; a: number; w: number; h: number; phase: number }[] = [];
@@ -97,7 +97,7 @@ export function createNest(ctx: BiomeContext): BiomeHandle {
   const threadMaterial = new THREE.MeshStandardMaterial({ color: 0xbfb29a, roughness: 0.6, metalness: 0 });
   const threads = new THREE.InstancedMesh(threadGeometry, threadMaterial, Math.max(1, threadSpots.length));
   threads.count = threadSpots.length;
-  const dropGeometry = new THREE.SphereGeometry(0.07, 6, 4).scale(1, 1.5, 1);
+  const dropGeometry = new THREE.SphereGeometry(0.07, low ? 4 : 6, low ? 2 : 4).scale(1, 1.5, 1);
   const dropMaterial = new THREE.MeshStandardMaterial({ color: 0xd8c49a, roughness: 0.25, metalness: 0 });
   const drops = new THREE.InstancedMesh(dropGeometry, dropMaterial, Math.max(1, threadSpots.length));
   drops.count = threadSpots.length;
@@ -107,7 +107,7 @@ export function createNest(ctx: BiomeContext): BiomeHandle {
 
   // Resin knots and egg clusters along the foot of the wall.
   const eggSpots = scatter({ rng, count: low ? 30 : 56, area: { x0: -21, x1: 21, z0: -18, z1: 18 }, blocked: (x, z) => ctx.blocked(x, z) || nearLandmark(x, z) || !inside(x, z), minGap: 0.8 });
-  const eggGeometry = new THREE.SphereGeometry(0.22, 8, 6).scale(1, 1.25, 1).translate(0, 0.2, 0);
+  const eggGeometry = new THREE.SphereGeometry(0.22, low ? 6 : 8, low ? 4 : 6).scale(1, 1.25, 1).translate(0, 0.2, 0);
   const eggMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0 });
   const eggs = new THREE.InstancedMesh(eggGeometry, eggMaterial, Math.max(1, eggSpots.length));
   eggs.count = eggSpots.length;

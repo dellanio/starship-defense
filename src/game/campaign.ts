@@ -205,11 +205,19 @@ export const PHASES: Phase[] = [
   },
 ];
 
-/** What the last phase of an act closes on, shown before the journey. Only Act I has its closing so far. */
-export const ACT_ENDINGS: Partial<Record<Phase['act'], { title: string; text: string[] }>> = {
+/** What the last phase of an act closes on, shown before the journey. */
+export const ACT_ENDINGS: Record<Phase['act'], { title: string; text: string[] }> = {
   1: {
     title: 'The canyon goes quiet',
     text: ['Aurora Road, the Salt Flats, Echo Canyon: three places where every voice had stopped. The squad has just left that silence behind. The radio repeats nothing now, and the ground under the trench has begun to hum. Whatever answers next is coming from below.'],
+  },
+  2: {
+    title: 'The floor holds',
+    text: ['Mine Seven and the Grove have gone still. The shafts are shut, the sheds are empty, and the squad knows now what it is fighting: not a plague, but something that digs, breeds and gives orders. On the way out the radio finds a living voice for the first time. It comes from the marsh, and it is counting the days.'],
+  },
+  3: {
+    title: 'Someone answered',
+    text: ['The team at the marsh, the call from the Plateau, the transports out of the city: there are people left on Hadra, and tonight they are in the air. The line does not go with them. Every trail the squad has crossed since Aurora Road runs the same way, down through burnt ground, to the place it all comes from.'],
   },
   4: {
     title: 'The nest is sealed',
@@ -217,8 +225,8 @@ export const ACT_ENDINGS: Partial<Record<Phase['act'], { title: string; text: st
   },
 };
 
-/** The closing that follows a win of this phase, if it is the last of its act and that act has one. */
-export const endingOf = (phase: Phase) => (PHASES[phase.n]?.act !== phase.act ? ACT_ENDINGS[phase.act] : undefined);
+/** The closing that follows a win of this phase, if it is the last of its act. */
+export const endingOf = (phase: Phase): { title: string; text: string[] } | undefined => (PHASES[phase.n]?.act !== phase.act ? ACT_ENDINGS[phase.act] : undefined);
 
 const key = (phase: Phase, difficulty: Difficulty) => `${phase.id}:${difficulty}`;
 

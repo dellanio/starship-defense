@@ -1,4 +1,4 @@
-import { CATALOG_ORDER, WAVES, type Difficulty, type EnemyKind, type TowerKind } from '../sim/config.ts';
+import { CATALOG_ORDER, WAVES, type Difficulty, type EnemyKind, type TowerKind, type WaveGroup } from '../sim/config.ts';
 import type { CombatSim } from '../sim/combat.ts';
 import { SOLDIER } from '../sim/siege/config.ts';
 import { START } from '../sim/siege/map.ts';
@@ -213,4 +213,17 @@ export function armStage(sim: CombatSim): void {
     if (tower) sim.upgrade(tower.id);
   }
   sim.credits = credits;
+}
+
+/** The boss of the stage out on the field, near the guns and with health to spare: its blow comes at once. */
+export function faceBoss(sim: Sim | SiegeSim): void {
+  const seat = (sim.stage.waves as WaveGroup[][]).flat().filter((g) => g.elite?.rank === 'boss').at(-1);
+  if (!seat) throw new Error('This stage has no such boss');
+  sim.lives = sim.maxLives = 9999;
+  if (sim.wave === 0) sim.callWave();
+  const boss = sim instanceof SiegeSim ? sim.spawn(seat.kind, seat.hpScale, { x: 6.5, z: 0 }) : sim.spawn(seat.kind, seat.hpScale, sim.map.pathLength * 0.4);
+  boss.hp = boss.maxHp *= 20;
+  sim.crown(boss, seat.elite!);
+  // A slow machine should not have to play out the seconds before it.
+  if (boss.blow) boss.blow.timer = 0.5;
 }

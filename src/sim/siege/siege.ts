@@ -1,3 +1,4 @@
+import type { BlowMark } from '../blows.ts';
 import { ELITE, ENEMIES, SELL_REFUND, TOWERS, TRAITS, type Champion, type Difficulty, type EnemyKind, type TowerKind } from '../config.ts';
 import { CombatSim, type Enemy, type MineSpot, type Side, type Tower, type WavePreview } from '../combat.ts';
 import {
@@ -570,13 +571,20 @@ export class SiegeSim extends CombatSim {
     }
   }
 
+  protected nursery(e: Enemy): { x: number; z: number } | null { return { x: e.x, z: e.z }; }
+  protected lay(e: Enemy, count: number): void { this.burst(e, Math.min(count, MAX_ALIVE - this.alive), TRAITS.bloater.hp); }
+  protected override builtNear(x: number, z: number, r: number): boolean { return this.structures.some((s) => Math.hypot(s.x - x, s.z - z) <= r); }
+  protected override wound(mark: BlowMark, share: number): void {
+    for (const s of [...this.structures]) if (mark.tower !== undefined ? s.tower === mark.tower : Math.hypot(s.x - mark.x, s.z - mark.z) <= mark.r) this.damageStructure(s, s.maxHp * share);
+  }
+
   /** A Spitter stands off and spits over whatever is between it and the nearest wall or tower. Says whether it is standing. */
   private standOff(e: Enemy): boolean {
     let best: Structure | null = null, near: number = TRAITS.spitter.range;
     for (const s of this.structures) { const d = Math.hypot(s.x - e.x, s.z - e.z); if (d <= near) { near = d; best = s; } }
     if (!best) return false;
     this.face(e, best.x, best.z);
-    if (!e.trait && e.stun <= 0) {
+    if (!e.trait && e.stun <= 0 && !this.held(e)) {
       this.spit(e, best.x, best.z);
       this.damageStructure(best, SIEGE_ENEMIES.spitter.structure * TRAITS.spitter.every * this.jaws(e));
     }
@@ -592,7 +600,7 @@ export class SiegeSim extends CombatSim {
   }
 
   protected predict(e: Enemy, seconds: number, out: { x: number; z: number }): void {
-    const travel = e.attacking ? 0 : ENEMIES[e.kind].speed * (1 - e.slow) * seconds;
+    const travel = e.attacking || this.held(e) ? 0 : ENEMIES[e.kind].speed * (1 - e.slow) * seconds;
     out.x = e.x + e.dx * travel;
     out.z = e.z + e.dz * travel;
   }
