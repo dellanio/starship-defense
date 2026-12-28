@@ -53,7 +53,7 @@ test('the pressure follows the sawtooth: .5 opener, pressure 1.15-1.3, a .7 brea
   const pi = PHASE4.waves.map((_, i) => pressureIndex(PHASE4, 'commander', i + 1));
   const want = [0.51, 1.15, 1.26, 0.72, 1.22, 1.32, 1.33];
   const k = (PHASE4.hp?.commander ?? 1) / 1.2;
-  expect(PHASE4.hp?.commander, 'set on 2026-12-22 for the tides, the skills and the climbing pay (was 1.65)').toBe(2.746);
+  expect(PHASE4.hp?.commander, 'set on 2026-12-27 for the bosses that stop and strike (was 2.746)').toBe(3.295);
   want.forEach((w, i) => expect(pi[i] / k, `wave ${i + 1}`).toBeCloseTo(w, 1));
   // The three waves of the second block are never easier than the breather's neighbours.
   expect(pi[3]).toBeLessThan(0.65 * Math.min(pi[2], pi[4]));

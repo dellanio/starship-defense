@@ -343,6 +343,15 @@ test('the Ram arrives with wave 7, announced, and its bar shows', async ({ page,
   expect(errors).toEqual([]);
 });
 
+/** Next after the last phase of an act: its closing, then the journey, where the phase that opens the next act is picked. */
+async function throughClosing(page: Page, isMobile: boolean, title: string, next: number): Promise<void> {
+  await screenActive(page, 'closing');
+  await expect(page.locator('section[data-screen="closing"] h2')).toHaveText(title);
+  await press(page, 'section[data-screen="closing"] [data-act="continue"]', isMobile);
+  await screenActive(page, 'journey');
+  await press(page, `[data-el="journeyList"] [data-phase="${next}"]`, isMobile);
+}
+
 test('winning phase 3 leads to the Act I closing, always skippable; a defeat or another phase never shows it', async ({ page, isMobile }) => {
   test.setTimeout(150_000);
   const errors = await boot(page);
@@ -473,6 +482,7 @@ test('phase 6 opens only after phase 5 is won, a siege in the marsh: three burro
   await deploy(page, isMobile);
   await winPhase(page, 0.9);
   await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+  await throughClosing(page, isMobile, 'The floor holds', 6);
   await screenActive(page, 'briefing');
   await expect(page.locator('section[data-screen="briefing"] h2')).toHaveText('Acid Marsh');
   await expect(page.locator('[data-el="story"] p')).toHaveCount(3);
@@ -502,6 +512,7 @@ test('phase 7 opens only after phase 6 is won, a lane on the ice plateau: two ro
     await deploy(page, isMobile);
     await winPhase(page, 0.9);
     await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+    if (next === 6) await throughClosing(page, isMobile, 'The floor holds', 6);
     await screenActive(page, 'briefing');
     expect((await diag(page)).screen, `briefing of phase ${next}`).toBe('briefing');
   }
@@ -544,6 +555,7 @@ test('phase 8 opens only after phase 7 is won, a siege in the fallen city: four 
     await deploy(page, isMobile);
     await winPhase(page, 0.9);
     await press(page, 'section[data-screen="victory"] [data-act="next"]', isMobile);
+    if (next === 6) await throughClosing(page, isMobile, 'The floor holds', 6);
     await screenActive(page, 'briefing');
     expect((await diag(page)).screen, `briefing of phase ${next}`).toBe('briefing');
   }
